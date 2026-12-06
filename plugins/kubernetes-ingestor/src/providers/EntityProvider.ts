@@ -303,10 +303,37 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       }
       allEntities = allEntities.concat(crdData.flatMap(crd => this.translateCRDVersionsToAPI(crd)));
 
-      const currentRefs = new Set(allEntities.map(e => this.xrdToRef(e)));
-      const prevRefs = await this.readXrdRefs();
+      const byRef = new Map<string, Entity>();
+      for (const e of allEntities) byRef.set(this.xrdToRef(e), e);
+      const entities = [...byRef.values()];
+      const currentRefs = new Set(byRef.keys());
 
-      const added = allEntities.filter(e => !prevRefs.has(this.xrdToRef(e)));
+      // A missing refs key (not an empty set) means there is no record of a
+      // previous run, e.g. after a restart with the in-memory cache. Apply a full
+      // mutation so the catalog removes whatever this provider no longer
+      // supplies. Skipped when nothing was fetched, so a silently empty fetch
+      // cannot wipe every entity.
+      const storedRefs = this.cache
+        ? await this.cache.get<string[]>(this.xrdRefsKey)
+        : undefined;
+      if (storedRefs === undefined && entities.length > 0) {
+        await this.connection.applyMutation({
+          type: 'full',
+          entities: wrap(entities),
+        });
+        await this.writeXrdRefs(currentRefs);
+        this.logger.info(
+          `XRD full sync (no previous ref state): ${entities.length} entities`,
+        );
+        return;
+      }
+
+      const prevRefs = new Set(storedRefs ?? []);
+      // Re-emit every current entity, not only the new refs: the catalog's delta
+      // upsert skips unchanged entities, and this is the only way changes to
+      // already-ingested resources reach the catalog.
+      const added = entities;
+      const newCount = [...currentRefs].filter(r => !prevRefs.has(r)).length;
       const removed = [...prevRefs]
         .filter(r => !currentRefs.has(r))
         .map(r => this.xrdBuildStub(r));
@@ -319,7 +346,7 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       await this.writeXrdRefs(currentRefs);
 
       this.logger.info(
-        `XRD delta sync: +${added.length} / -${removed.length} (total=${allEntities.length})`,
+        `XRD delta sync: upserted=${added.length} (new=${newCount}) / removed=${removed.length}`,
       );
     } catch (error) {
       this.logger.error(`Failed to run TemplateEntityProvider: ${error}`);
@@ -2536,6 +2563,13 @@ export class KubernetesEntityProvider implements EntityProvider {
   private cachedClaimKindLookup: Set<string> = new Set();
   private mutationMutex: Promise<void> = Promise.resolve();
   private fullSyncCompleted = false;
+  /**
+   * Set when the ref cache was cold (no record of a previous run) but a full
+   * mutation could not be applied yet, e.g. because a cluster fetch failed.
+   * Kept in memory so the full mutation is retried on the next run even though
+   * that run will already see a warm cache.
+   */
+  private pendingFullSync = false;
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2606,6 +2640,16 @@ export class KubernetesEntityProvider implements EntityProvider {
   private async readKnownClusters(): Promise<Set<string>> {
     const stored = await this.cache?.get<string[]>(this.knownClustersKey);
     return new Set(stored ?? []);
+  }
+  /**
+   * The ref cache is cold when it holds no record of a previous run at all
+   * (missing key, not an empty set): the provider has lost its state, for
+   * example after a restart with the in-memory cache, so deletions that
+   * happened meanwhile cannot be computed as a delta.
+   */
+  private async isRefCacheCold(): Promise<boolean> {
+    if (!this.cache) return true;
+    return (await this.cache.get<string[]>(this.knownClustersKey)) === undefined;
   }
   private async writeKnownClusters(clusters: Set<string>): Promise<void> {
     await this.cache?.set(this.knownClustersKey, [...clusters]);
@@ -2745,6 +2789,12 @@ export class KubernetesEntityProvider implements EntityProvider {
     return `${entity.kind.toLowerCase()}:${ns}/${entity.metadata.name}`;
   }
 
+  private dedupeByRef(entities: Entity[]): Entity[] {
+    const byRef = new Map<string, Entity>();
+    for (const entity of entities) byRef.set(this.toRef(entity), entity);
+    return [...byRef.values()];
+  }
+
   private buildStub(ref: string): Entity {
     const parsed = parseEntityRef(ref, { defaultKind: 'Component', defaultNamespace: 'default' });
     return {
@@ -2859,6 +2909,7 @@ export class KubernetesEntityProvider implements EntityProvider {
       // Discover active clusters
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
       let activeClusters: string[];
+      let clusterDiscoveryFailed = false;
       if (allowedClusters) {
         activeClusters = allowedClusters;
       } else {
@@ -2867,56 +2918,117 @@ export class KubernetesEntityProvider implements EntityProvider {
         } catch (error) {
           this.logger.error('Failed to discover clusters', error instanceof Error ? error : { error: String(error) });
           activeClusters = [];
+          clusterDiscoveryFailed = true;
         }
       }
 
       const activeClusterSet = new Set(activeClusters);
 
-      // Fetch + translate + delta-mutate per cluster in parallel
-      await Promise.allSettled(activeClusters.map(async clusterName => {
+      // Fetch + translate per cluster in parallel. Mutations are applied below,
+      // once we know whether this run must be a full or a delta mutation.
+      const clusterResults = await Promise.all(activeClusters.map(async clusterName => {
         try {
           const resources = await kubernetesDataProvider.fetchForCluster(clusterName, baseWorkloadTypes);
 
           const entities: Entity[] = [];
-          let claimCount = 0; let compositeCount = 0; let k8sCount = 0; let kroCount = 0;
+          const counts = { k8s: 0, claims: 0, composites: 0, kro: 0 };
           for (const k8s of resources) {
             if (!k8s) continue;
             const { entities: translated, resourceType } = await this.classifyAndTranslateResource(
               k8s, isCrossplaneEnabled, isKROEnabled, compositeKindLookup, rgdLookup, crdMapping,
             );
-            if (resourceType === 'claim' && translated.length > 0) claimCount++;
-            else if (resourceType === 'composite' && translated.length > 0) compositeCount++;
-            else if (resourceType === 'kro') kroCount++;
-            else if (resourceType === 'k8s') k8sCount++;
+            if (resourceType === 'claim' && translated.length > 0) counts.claims++;
+            else if (resourceType === 'composite' && translated.length > 0) counts.composites++;
+            else if (resourceType === 'kro') counts.kro++;
+            else if (resourceType === 'k8s') counts.k8s++;
             entities.push(...translated);
           }
+          return { clusterName, ok: true as const, entities: this.dedupeByRef(entities), counts };
+        } catch (error) {
+          this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
+          return { clusterName, ok: false as const };
+        }
+      }));
 
-          const currentRefs = new Set(entities.map(e => this.toRef(e)));
-          const prevRefs = await this.readClusterRefs(clusterName);
+      const okResults = clusterResults.filter(
+        (r): r is Extract<typeof r, { ok: true }> => r.ok,
+      );
+      const needsFullSync = this.pendingFullSync || (await this.isRefCacheCold());
+      const canFullSync =
+        !clusterDiscoveryFailed &&
+        activeClusters.length > 0 &&
+        okResults.length === activeClusters.length;
 
-          const added = entities.filter(e => !prevRefs.has(this.toRef(e)));
+      if (needsFullSync && canFullSync) {
+        // The ref cache holds no record of a previous run, so deletions that
+        // happened while that state was lost cannot be computed as a delta.
+        // Apply one full mutation: the catalog then removes every entity this
+        // provider no longer supplies. Only done when every cluster fetched
+        // successfully, so a transient failure cannot wipe live entities.
+        const allEntities = this.dedupeByRef(okResults.flatMap(r => r.entities));
+        const lock = this.acquireMutationLock();
+        await lock.promise;
+        try {
+          await this.connection.applyMutation({
+            type: 'full',
+            entities: allEntities.map(entity => ({
+              entity,
+              locationKey: `provider:${this.getProviderName()}`,
+            })),
+          });
+          for (const r of okResults) {
+            await this.writeClusterRefs(r.clusterName, new Set(r.entities.map(e => this.toRef(e))));
+            await this.writeMisses(r.clusterName, 0);
+          }
+        } finally {
+          lock.release();
+        }
+        this.pendingFullSync = false;
+        this.logger.info(
+          `Full sync (no previous ref state) across ${okResults.length} cluster(s): ${allEntities.length} entities`,
+        );
+      } else {
+        if (needsFullSync) {
+          // Fall back to per-cluster deltas for the healthy clusters, and retry
+          // the full mutation on the next run.
+          this.pendingFullSync = true;
+          this.logger.warn(
+            'Ref cache has no previous state but not every cluster could be fetched; ' +
+            'applying per-cluster deltas and retrying a full sync on the next run',
+          );
+        }
+        for (const r of okResults) {
+          const currentRefs = new Set(r.entities.map(e => this.toRef(e)));
+          const prevRefs = await this.readClusterRefs(r.clusterName);
+
+          // Re-emit every current entity, not only the new refs: the catalog's
+          // delta upsert skips entities whose content is unchanged, and this is
+          // the only way changes to already-ingested resources reach the catalog.
+          const added = r.entities;
+          const newCount = [...currentRefs].filter(ref => !prevRefs.has(ref)).length;
           const removed = [...prevRefs]
-            .filter(r => !currentRefs.has(r))
-            .map(r => this.buildStub(r));
+            .filter(ref => !currentRefs.has(ref))
+            .map(ref => this.buildStub(ref));
 
           const lock = this.acquireMutationLock();
           await lock.promise;
           try {
             await this.applyDeltaMutation(added, removed);
-            await this.writeClusterRefs(clusterName, currentRefs);
-            await this.writeMisses(clusterName, 0);
+            await this.writeClusterRefs(r.clusterName, currentRefs);
+            await this.writeMisses(r.clusterName, 0);
+          } catch (error) {
+            this.logger.error(`Failed to sync cluster ${r.clusterName}: ${error}`);
+            continue;
           } finally {
             lock.release();
           }
 
           this.logger.info(
-            `Delta sync for cluster ${clusterName}: +${added.length} / -${removed.length} ` +
-            `(k8s=${k8sCount} claims=${claimCount} composites=${compositeCount} kro=${kroCount})`,
+            `Delta sync for cluster ${r.clusterName}: upserted=${added.length} (new=${newCount}) / removed=${removed.length} ` +
+            `(k8s=${r.counts.k8s} claims=${r.counts.claims} composites=${r.counts.composites} kro=${r.counts.kro})`,
           );
-        } catch (error) {
-          this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
         }
-      }));
+      }
 
       // Grace-period orphan check: handle clusters that disappeared from getClusters()
       const knownClusters = await this.readKnownClusters();

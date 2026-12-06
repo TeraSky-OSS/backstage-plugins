@@ -142,10 +142,37 @@ export class RGDTemplateEntityProvider implements EntityProvider {
         allEntities = allEntities.concat(rgdData.flatMap((rgd: any) => this.translateRGDToAPI(rgd)));
       }
 
-      const currentRefs = new Set(allEntities.map(e => this.rgdToRef(e)));
-      const prevRefs = await this.readRgdRefs();
+      const byRef = new Map<string, Entity>();
+      for (const e of allEntities) byRef.set(this.rgdToRef(e), e);
+      const entities = [...byRef.values()];
+      const currentRefs = new Set(byRef.keys());
 
-      const added = allEntities.filter(e => !prevRefs.has(this.rgdToRef(e)));
+      // A missing refs key (not an empty set) means there is no record of a
+      // previous run, e.g. after a restart with the in-memory cache. Apply a full
+      // mutation so the catalog removes whatever this provider no longer
+      // supplies. Skipped when nothing was fetched, so a silently empty fetch
+      // cannot wipe every entity.
+      const storedRefs = this.cache
+        ? await this.cache.get<string[]>(this.rgdRefsKey)
+        : undefined;
+      if (storedRefs === undefined && entities.length > 0) {
+        await this.connection.applyMutation({
+          type: 'full',
+          entities: wrap(entities),
+        });
+        await this.writeRgdRefs(currentRefs);
+        this.logger.info(
+          `RGD full sync (no previous ref state): ${entities.length} entities`,
+        );
+        return;
+      }
+
+      const prevRefs = new Set(storedRefs ?? []);
+      // Re-emit every current entity, not only the new refs: the catalog's delta
+      // upsert skips unchanged entities, and this is the only way changes to
+      // already-ingested resources reach the catalog.
+      const added = entities;
+      const newCount = [...currentRefs].filter(r => !prevRefs.has(r)).length;
       const removed = [...prevRefs]
         .filter(r => !currentRefs.has(r))
         .map(r => this.rgdBuildStub(r));
@@ -158,7 +185,7 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       await this.writeRgdRefs(currentRefs);
 
       this.logger.info(
-        `RGD delta sync: +${added.length} / -${removed.length} (total=${allEntities.length})`,
+        `RGD delta sync: upserted=${added.length} (new=${newCount}) / removed=${removed.length}`,
       );
     } catch (error) {
       this.logger.error(`Failed to run RGDTemplateEntityProvider: ${error}`);
