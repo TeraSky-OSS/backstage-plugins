@@ -274,7 +274,7 @@ describe('KubernetesEntityProvider delta sync', () => {
     const { provider, connection } = makeProvider(cache);
     await provider.connect(connection as any);
     await provider.run();
-    cache.store.delete('k8s-ingestor:known-clusters'); // cold again: this run full-syncs
+    cache.store.delete('k8s-ingestor:ref-state'); // cold again: this run full-syncs
     const set = cache.set.getMockImplementation()!;
     cache.set.mockImplementation(async (key: string, value: unknown) => {
       if (key === 'k8s-ingestor:full-sync-pending') throw new Error('cache down');
@@ -307,8 +307,31 @@ describe('KubernetesEntityProvider delta sync', () => {
     await provider.connect(connection as any);
     await provider.run();
     expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta']);
-    // No known-clusters record: after a restart the cache is still cold.
-    expect(cache.store.has('k8s-ingestor:known-clusters')).toBe(false);
+    // Not marked warm, so after a restart the cache is still cold...
+    expect(cache.store.has('k8s-ingestor:ref-state')).toBe(false);
+    // ...but the discovery history is kept for the orphan grace period.
+    expect(cache.store.get('k8s-ingestor:known-clusters')).toEqual(['c1', 'c2']);
+  });
+
+  it('keeps the orphan grace period for a cluster after an unpersisted deferral', async () => {
+    clusterResources.c1 = new Error('transient 503'); // cold run: c1 fails, c2 upserts 'other'
+    const cache = makeCache();
+    const set = cache.set.getMockImplementation()!;
+    cache.set.mockImplementation(async (key: string, value: unknown) => {
+      if (key === 'k8s-ingestor:full-sync-pending') throw new Error('cache down');
+      return set(key, value);
+    });
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+
+    clusterResources.c1 = [{ name: 'demo', owner: 'team-a' }];
+    clusters = ['c1']; // c2 missing from one discovery
+    connection.applyMutation.mockClear();
+    await provider.run();
+    // c2 is within its orphan grace period: no full sync drops 'other'.
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).not.toContain('full');
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
   });
 
   it('records known clusters when the deferred full sync is persisted', async () => {
@@ -366,7 +389,7 @@ describe('KubernetesEntityProvider delta sync', () => {
     const { provider, connection } = makeProvider(cache);
     await provider.connect(connection as any);
     await provider.run();
-    cache.store.delete('k8s-ingestor:known-clusters'); // cold again: this run full-syncs
+    cache.store.delete('k8s-ingestor:ref-state'); // cold again: this run full-syncs
 
     // A tiny catalog, so the test checks the final state rather than calls.
     const catalog = new Set<string>(['demo', 'other']);
@@ -1333,6 +1356,74 @@ describe('fetch completeness reporting', () => {
     expect(kept).toBeDefined();
     expect(kept.kroData).toBeUndefined();
     expect(fetchStatus.rgdForbidden).toBe(true);
+  });
+
+  describe('fetchForCluster: classifying a labeled workload when the RGD read answers 403', () => {
+    const config = new ConfigReader({
+      kubernetesIngestor: { crossplane: { enabled: false }, kro: { enabled: true } },
+    });
+    const rgd = {
+      metadata: { name: 'web', uid: 'web' },
+      status: { state: 'Active' },
+      spec: { schema: { group: 'example.com', kind: 'Web' } },
+    };
+    function setup(resources: Record<string, any[]>) {
+      let forbidden = false;
+      const fetcher = {
+        getClusters: jest.fn(async () => ['c1']),
+        fetchResources: jest.fn(async ({ resourcePath }: { resourcePath: string }) => {
+          if (resourcePath.startsWith('kro.run/v1alpha1/resourcegraphdefinitions')) {
+            if (forbidden) throw Object.assign(new Error('status 403'), { statusCode: 403 });
+            return [rgd];
+          }
+          const key = Object.keys(resources).find(k => resourcePath.includes(k));
+          return key ? resources[key] : [];
+        }),
+      };
+      return { fetcher, forbid: () => { forbidden = true; } };
+    }
+    const labels = { 'kro.run/resource-graph-definition-id': 'web' };
+    const ingress = { apiVersion: 'networking.k8s.io/v1', kind: 'Ingress', metadata: { name: 'web-ing', namespace: 'default', labels } };
+    const childCr = { apiVersion: 'other.example.org/v1', kind: 'Cache', metadata: { name: 'web-cache', namespace: 'default', labels } };
+    const instance = { apiVersion: 'example.com/v1', kind: 'Web', metadata: { name: 'w1', namespace: 'default', labels } };
+    const types = [
+      { group: 'networking.k8s.io', apiVersion: 'v1', plural: 'ingresses' },
+      { group: 'other.example.org', apiVersion: 'v1', plural: 'caches' },
+      { group: 'example.com', apiVersion: 'v1', plural: 'webs' },
+    ];
+    const names = (objects: any[]) => objects.map((o: any) => o.metadata?.name).sort();
+
+    it('keeps a labeled workload in a protected built-in group even without a previous read', async () => {
+      const { fetcher, forbid } = setup({ ingresses: [ingress] });
+      forbid();
+      const status = { rgdForbidden: false };
+      const objects = await new KubernetesDataProvider(fetcher as any, config, logger)
+        .fetchForCluster('c1', [types[0]], status, new Map());
+      expect(names(objects)).toEqual(['web-ing']);
+      expect(status.rgdForbidden).toBe(true);
+    });
+
+    it('uses the RGD from the last successful read to keep labeled children and leave out instances', async () => {
+      const { fetcher, forbid } = setup({ ingresses: [ingress], caches: [childCr], webs: [instance] });
+      const known = new Map<string, any>();
+      const provider = new KubernetesDataProvider(fetcher as any, config, logger);
+      expect(names(await provider.fetchForCluster('c1', types, { rgdForbidden: false }, known)))
+        .toEqual(['w1', 'web-cache', 'web-ing']);
+
+      forbid();
+      const status = { rgdForbidden: false };
+      const objects = await provider.fetchForCluster('c1', types, status, known);
+      expect(names(objects)).toEqual(['web-cache', 'web-ing']); // the instance is left out
+      expect(status.rgdForbidden).toBe(true);
+    });
+
+    it('leaves out a labeled custom resource it cannot classify', async () => {
+      const { fetcher, forbid } = setup({ caches: [childCr] });
+      forbid();
+      const objects = await new KubernetesDataProvider(fetcher as any, config, logger)
+        .fetchForCluster('c1', [types[1]], { rgdForbidden: false }, new Map());
+      expect(names(objects)).toEqual([]);
+    });
   });
 
   it('fetchForCluster: any other error listing KRO RGDs fails the cluster', async () => {

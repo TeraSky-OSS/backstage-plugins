@@ -2662,6 +2662,9 @@ export class KubernetesEntityProvider implements EntityProvider {
   private readonly forbiddenTracker: ForbiddenClusterTracker;
   private readonly rgdInstanceForbiddenTracker: ForbiddenClusterTracker;
   private readonly crdMappingForbiddenTracker: ForbiddenClusterTracker;
+  // RGDs from the last successful read, by `${cluster}|${uid}`: lets a run
+  // whose RGD read answers 403 still tell RGD instances from labeled children.
+  private readonly knownRgds = new Map<string, any>();
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2715,6 +2718,11 @@ export class KubernetesEntityProvider implements EntityProvider {
   }
   private readonly knownClustersKey = 'k8s-ingestor:known-clusters';
   private readonly pendingFullSyncKey = 'k8s-ingestor:full-sync-pending';
+  // Written once the ref state is trustworthy: after a full sync, or once a
+  // deferred full sync is recorded. Kept apart from known-clusters so the
+  // discovery history (orphan grace periods) can be saved even while the
+  // cache must stay cold.
+  private readonly refStateKey = 'k8s-ingestor:ref-state';
 
   // Without a CacheService the state lives in memory, so it survives between
   // runs (orphan grace periods, deltas) but not across restarts.
@@ -2760,7 +2768,10 @@ export class KubernetesEntityProvider implements EntityProvider {
    * happened meanwhile cannot be computed as a delta.
    */
   private async isRefCacheCold(): Promise<boolean> {
-    return (await this.stateGet<string[]>(this.knownClustersKey)) === undefined;
+    return (await this.stateGet<boolean>(this.refStateKey)) === undefined;
+  }
+  private async markRefStateWarm(): Promise<void> {
+    await this.stateSet(this.refStateKey, true);
   }
   private async isFullSyncPersistedAsPending(): Promise<boolean> {
     return (await this.stateGet<boolean>(this.pendingFullSyncKey)) === true;
@@ -3006,6 +3017,7 @@ export class KubernetesEntityProvider implements EntityProvider {
           }
         }
         await this.writeKnownClusters(new Set());
+        await this.markRefStateWarm(); // nothing is tracked, so nothing can be stale
         this.fullSyncCompleted = true;
         return;
       }
@@ -3124,10 +3136,10 @@ export class KubernetesEntityProvider implements EntityProvider {
         this.pendingFullSync ||
         coldAtStart ||
         (await this.isFullSyncPersistedAsPending());
-      // Whether a deferred full sync is recorded in the cache. If not, the
-      // known-clusters record must not be written on a cold cache: it would
-      // make the cache look warm after a restart with no pending marker, and
-      // the full sync that removes pre-restart entities would never happen.
+      // Whether a deferred full sync is recorded in the cache. If not, a cold
+      // cache must stay cold: marking it warm would leave a restart with no
+      // pending marker, and the full sync that removes pre-restart entities
+      // would never happen.
       let deferralDurable = true;
       const knownClusters = await this.readKnownClusters();
       this.eventsDuringRun = [];
@@ -3160,7 +3172,7 @@ export class KubernetesEntityProvider implements EntityProvider {
           let resources: any[];
           try {
             resources = await kubernetesDataProvider.fetchForCluster(
-              clusterName, baseWorkloadTypes, fetchStatus,
+              clusterName, baseWorkloadTypes, fetchStatus, this.knownRgds,
             );
           } finally {
             recordRgdOutcome();
@@ -3351,12 +3363,15 @@ export class KubernetesEntityProvider implements EntityProvider {
         }
       }
 
+      // Discovery history is always saved, so a cluster absent next run gets
+      // its orphan grace period.
+      await this.writeKnownClusters(updatedKnownClusters);
       if (coldAtStart && this.pendingFullSync && !deferralDurable) {
         this.logger.warn(
-          'Not recording known clusters: the deferred full sync could not be persisted, so the ref cache stays cold and the full sync is retried',
+          'The deferred full sync could not be persisted; the ref cache stays cold so the full sync is retried',
         );
       } else {
-        await this.writeKnownClusters(updatedKnownClusters);
+        await this.markRefStateWarm();
       }
 
       this.fullSyncCompleted = true;

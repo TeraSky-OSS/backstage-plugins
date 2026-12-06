@@ -84,6 +84,40 @@ export function passesResourceFilters(
   return resourceFilters.every(filter => filter(resource, context));
 }
 
+/** Whether `resource` is an instance of `rgd` (its schema's group and kind). */
+function isRgdInstance(rgd: any, resource: any): boolean {
+  const [resourceGroup] = (resource.apiVersion || '').toLowerCase().split('/');
+  return (
+    rgd.spec?.schema?.group?.toLowerCase() === resourceGroup &&
+    rgd.spec?.schema?.kind?.toLowerCase() === resource.kind?.toLowerCase()
+  );
+}
+
+/**
+ * Whether `resource` could be an RGD instance at all. Instances are served by
+ * CRDs that KRO generates, and a CRD group must contain a dot and cannot be a
+ * protected Kubernetes group (*.k8s.io, *.kubernetes.io) without API approval.
+ * So core and built-in kinds (Deployment, Ingress, ...) never are.
+ */
+function couldBeRgdInstance(resource: any): boolean {
+  const apiVersion: string = resource.apiVersion || '';
+  const group = apiVersion.includes('/') ? apiVersion.split('/')[0].toLowerCase() : '';
+  return (
+    group.includes('.') &&
+    !group.endsWith('.k8s.io') &&
+    !group.endsWith('.kubernetes.io') &&
+    group !== 'k8s.io' &&
+    group !== 'kubernetes.io'
+  );
+}
+
+function rememberRgds(known: Map<string, any> | undefined, clusterName: string, rgds: unknown[]): void {
+  if (!known) return;
+  for (const rgd of rgds as any[]) {
+    if (rgd?.metadata?.uid) known.set(`${clusterName}|${rgd.metadata.uid}`, rgd);
+  }
+}
+
 export class KubernetesDataProvider {
   constructor(
     private readonly resourceFetcher: DefaultKubernetesResourceFetcher,
@@ -186,6 +220,7 @@ export class KubernetesDataProvider {
     clusterName: string,
     baseWorkloadTypes: WorkloadType[],
     status?: { rgdForbidden: boolean },
+    knownRgds?: Map<string, any>,
   ): Promise<any[]> {
     const isCrossplaneEnabled = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.enabled') ?? true;
     const isKROEnabled = this.config.getOptionalBoolean('kubernetesIngestor.kro.enabled') ?? false;
@@ -214,6 +249,7 @@ export class KubernetesDataProvider {
           clusterName,
           resourcePath: 'kro.run/v1alpha1/resourcegraphdefinitions',
         });
+        rememberRgds(knownRgds, clusterName, rgds);
 
         for (const rgd of rgds as any[]) {
           if (rgd.status?.state !== 'Active') {
@@ -381,31 +417,30 @@ export class KubernetesDataProvider {
         } catch (error) {
           if (!isForbidden(error)) throw error;
           if (status) status.rgdForbidden = true;
-          // Only a custom resource can be an RGD instance, and custom resource
-          // groups always contain a dot. A built-in kind (e.g. a Deployment
-          // that KRO created and labeled) is an ordinary workload either way.
-          const apiVersion: string = resource.apiVersion || '';
-          const group = apiVersion.includes('/') ? apiVersion.split('/')[0] : '';
-          if (!group.includes('.')) {
+          // KRO also labels the children it creates, so the label alone does
+          // not make this an instance. Classify with the RGD from the last
+          // successful read; without one, only a resource that cannot be an
+          // instance is kept as an ordinary workload.
+          const known = knownRgds?.get(`${clusterName}|${rgdId}`);
+          const ordinary = known
+            ? !isRgdInstance(known, resource)
+            : !couldBeRgdInstance(resource);
+          if (ordinary) {
             return { ...resource, clusterName, clusterEndpoint: clusterName };
           }
-          // A custom resource may be an instance: without the RGD it would be
-          // translated as a plain workload, overwriting its KRO entity. Leave
-          // it out; the 403 grace period keeps the existing entity until then.
+          // A possible instance: without the RGD it would be translated as a
+          // plain workload, overwriting its KRO entity. Leave it out; the 403
+          // grace period keeps the existing entity until the 403 is accepted.
           return undefined;
         }
+        rememberRgds(knownRgds, clusterName, rgds);
 
         const rgd = (rgds as any[]).find((r: any) => r.metadata?.uid === rgdId);
         if (!rgd) {
           return { ...resource, clusterName, clusterEndpoint: clusterName };
         }
 
-        const [resourceGroup] = (resource.apiVersion || '').toLowerCase().split('/');
-        const isRGDInstance =
-          rgd.spec?.schema?.group?.toLowerCase() === resourceGroup &&
-          rgd.spec?.schema?.kind?.toLowerCase() === resource.kind?.toLowerCase();
-
-        if (isRGDInstance) {
+        if (isRgdInstance(rgd, resource)) {
           const crds = await this.resourceFetcher.fetchResources({
             clusterName,
             resourcePath: 'apiextensions.k8s.io/v1/customresourcedefinitions',
