@@ -44,7 +44,7 @@
     "@backstage/types": "^1.2.2",
     "express": "^4.17.1",
     "express-promise-router": "^4.1.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@backstage/backend-test-utils": "^1.12.0",
