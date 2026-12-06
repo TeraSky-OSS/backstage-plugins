@@ -1,5 +1,6 @@
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import {
   InfoCard,
@@ -15,6 +16,7 @@ import { usePermission } from '@backstage/plugin-permission-react';
 import { viewDeploymentHistoryPermission } from '@terasky/backstage-plugin-vcf-automation-common';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
+import { useMemo } from 'react';
 
 type DeploymentEvent = {
   id: string;
@@ -36,52 +38,7 @@ type DeploymentResource = {
   namespace: string;
 };
 
-const eventColumns: TableColumn<DeploymentEvent>[] = [
-  {
-    title: 'Operation',
-    field: 'name',
-  },
-  {
-    title: 'Status',
-    field: 'status',
-  },
-  {
-    title: 'User',
-    field: 'requestedBy',
-  },
-  {
-    title: 'Created',
-    field: 'createdAt',
-    render: (row: DeploymentEvent) => new Date(row.createdAt).toLocaleString(),
-  },
-  {
-    title: 'Last Updated',
-    field: 'updatedAt',
-    render: (row: DeploymentEvent) => new Date(row.updatedAt).toLocaleString(),
-  },
-  {
-    title: 'Details',
-    field: 'details',
-  },
-];
-
-const resourceColumns: TableColumn<DeploymentResource>[] = [
-  {
-    title: 'Name',
-    field: 'title',
-    render: (row: DeploymentResource) => (
-      <Link href={`/catalog/${row.namespace}/${row.kind.toLowerCase()}/${row.name}`}>
-        {row.title || row.name}
-      </Link>
-    ),
-  },
-  {
-    title: 'Type',
-    field: 'type',
-  },
-];
-
-const getEntityType = (entity: Entity): string => {
+const getEntityType = (entity: Entity, fallback: string): string => {
   const type = entity.spec?.type;
   if (typeof type === 'string') {
     return type;
@@ -89,13 +46,65 @@ const getEntityType = (entity: Entity): string => {
   if (typeof type === 'object' && type !== null) {
     return JSON.stringify(type);
   }
-  return String(type || 'N/A');
+  return String(type || fallback);
 };
 
 export const VCFAutomationDeploymentDetails = () => {
   const { entity } = useEntity();
   const api = useApi(vcfAutomationApiRef);
   const catalogApi = useApi(catalogApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
+
+  const eventColumns = useMemo<TableColumn<DeploymentEvent>[]>(
+    () => [
+      {
+        title: t('deploymentDetails.operationColumn'),
+        field: 'name',
+      },
+      {
+        title: t('common.status'),
+        field: 'status',
+      },
+      {
+        title: t('deploymentDetails.userColumn'),
+        field: 'requestedBy',
+      },
+      {
+        title: t('deploymentDetails.createdColumn'),
+        field: 'createdAt',
+        render: (row: DeploymentEvent) => new Date(row.createdAt).toLocaleString(),
+      },
+      {
+        title: t('common.lastUpdated'),
+        field: 'updatedAt',
+        render: (row: DeploymentEvent) => new Date(row.updatedAt).toLocaleString(),
+      },
+      {
+        title: t('deploymentDetails.detailsColumn'),
+        field: 'details',
+      },
+    ],
+    [t],
+  );
+
+  const resourceColumns = useMemo<TableColumn<DeploymentResource>[]>(
+    () => [
+      {
+        title: t('common.name'),
+        field: 'title',
+        render: (row: DeploymentResource) => (
+          <Link href={`/catalog/${row.namespace}/${row.kind.toLowerCase()}/${row.name}`}>
+            {row.title || row.name}
+          </Link>
+        ),
+      },
+      {
+        title: t('common.type'),
+        field: 'type',
+      },
+    ],
+    [t],
+  );
   const deploymentId = entity.metadata.name;
   const instanceName = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-instance'];
 
@@ -145,32 +154,32 @@ export const VCFAutomationDeploymentDetails = () => {
         name: component.metadata.name,
         title: component.metadata.title || component.metadata.name,
         kind: component.kind,
-        type: getEntityType(component),
+        type: getEntityType(component, t('common.notApplicable')),
         namespace: component.metadata.namespace || 'default',
       })),
       ...resourceEntities.items.map((resource: Entity) => ({
         name: resource.metadata.name,
         title: resource.metadata.title || resource.metadata.name,
         kind: resource.kind,
-        type: getEntityType(resource),
+        type: getEntityType(resource, t('common.notApplicable')),
         namespace: resource.metadata.namespace || 'default',
       })),
     ];
 
     return allResources;
-  }, [deploymentId]);
+  }, [deploymentId, t]);
 
   if (!deploymentId) {
     return (
-      <InfoCard title="VCF Automation Deployment">
-        <Text>No deployment ID found for this entity.</Text>
+      <InfoCard title={t('deploymentOverview.title')}>
+        <Text>{t('deploymentOverview.noDeploymentId')}</Text>
       </InfoCard>
     );
   }
 
   if (detailsLoading || eventsLoading || permissionLoading || resourcesLoading) {
     return (
-      <InfoCard title="VCF Automation Deployment">
+      <InfoCard title={t('deploymentOverview.title')}>
         <Progress />
       </InfoCard>
     );
@@ -178,8 +187,8 @@ export const VCFAutomationDeploymentDetails = () => {
 
   if (!hasViewPermission) {
     return (
-      <InfoCard title="VCF Automation Deployment">
-        <Text>You don't have permission to view deployment information.</Text>
+      <InfoCard title={t('deploymentOverview.title')}>
+        <Text>{t('deploymentDetails.noPermission')}</Text>
       </InfoCard>
     );
   }
@@ -189,42 +198,42 @@ export const VCFAutomationDeploymentDetails = () => {
   }
 
   const metadata: Record<string, any> = {
-    'Basic Information': {
-      Name: deploymentDetails?.name,
-      Description: deploymentDetails?.description || 'No description',
-      Status: deploymentDetails?.status,
-      'Owner Type': deploymentDetails?.ownerType,
-      'Owned By': deploymentDetails?.ownedBy,
-      'Project ID': deploymentDetails?.projectId,
-      'Blueprint ID': deploymentDetails?.blueprintId,
-      'Organization ID': deploymentDetails?.orgId,
+    [t('common.basicInformation')]: {
+      [t('common.name')]: deploymentDetails?.name,
+      [t('common.description')]: deploymentDetails?.description || t('common.noDescription'),
+      [t('common.status')]: deploymentDetails?.status,
+      [t('deploymentDetails.ownerType')]: deploymentDetails?.ownerType,
+      [t('deploymentDetails.ownedBy')]: deploymentDetails?.ownedBy,
+      [t('common.projectId')]: deploymentDetails?.projectId,
+      [t('deploymentDetails.blueprintId')]: deploymentDetails?.blueprintId,
+      [t('common.organizationId')]: deploymentDetails?.orgId,
     },
-    'Timing Information': {
-      'Created By': deploymentDetails?.createdBy,
-      'Created At': deploymentDetails?.createdAt ? new Date(deploymentDetails.createdAt).toLocaleString() : '',
-      'Last Updated By': deploymentDetails?.lastUpdatedBy,
-      'Last Updated At': deploymentDetails?.lastUpdatedAt ? new Date(deploymentDetails.lastUpdatedAt).toLocaleString() : '',
-      'Lease Grace Period (Days)': deploymentDetails?.leaseGracePeriodDays,
+    [t('deploymentDetails.timingInformation')]: {
+      [t('common.createdBy')]: deploymentDetails?.createdBy,
+      [t('common.createdAt')]: deploymentDetails?.createdAt ? new Date(deploymentDetails.createdAt).toLocaleString() : '',
+      [t('common.lastUpdatedBy')]: deploymentDetails?.lastUpdatedBy,
+      [t('common.lastUpdatedAt')]: deploymentDetails?.lastUpdatedAt ? new Date(deploymentDetails.lastUpdatedAt).toLocaleString() : '',
+      [t('deploymentDetails.leaseGracePeriod')]: deploymentDetails?.leaseGracePeriodDays,
     },
-    'Expense Information': deploymentDetails?.expense ? {
-      'Total Expense': deploymentDetails.expense.totalExpense !== undefined ? `${deploymentDetails.expense.totalExpense} ${deploymentDetails.expense.unit || ''}` : 'N/A',
-      'Compute Expense': deploymentDetails.expense.computeExpense !== undefined ? `${deploymentDetails.expense.computeExpense} ${deploymentDetails.expense.unit || ''}` : 'N/A',
-      'Storage Expense': deploymentDetails.expense.storageExpense !== undefined ? `${deploymentDetails.expense.storageExpense} ${deploymentDetails.expense.unit || ''}` : 'N/A',
-      'Additional Expense': deploymentDetails.expense.additionalExpense !== undefined ? `${deploymentDetails.expense.additionalExpense} ${deploymentDetails.expense.unit || ''}` : 'N/A',
-      'Last Updated': deploymentDetails.expense.lastUpdatedTime ? new Date(deploymentDetails.expense.lastUpdatedTime).toLocaleString() : 'N/A',
-    } : 'No expense information available',
-    'Input Parameters': deploymentDetails?.inputs || {},
+    [t('common.expenseInformation')]: deploymentDetails?.expense ? {
+      [t('common.totalExpense')]: deploymentDetails.expense.totalExpense !== undefined ? `${deploymentDetails.expense.totalExpense} ${deploymentDetails.expense.unit || ''}` : t('common.notApplicable'),
+      [t('common.computeExpense')]: deploymentDetails.expense.computeExpense !== undefined ? `${deploymentDetails.expense.computeExpense} ${deploymentDetails.expense.unit || ''}` : t('common.notApplicable'),
+      [t('common.storageExpense')]: deploymentDetails.expense.storageExpense !== undefined ? `${deploymentDetails.expense.storageExpense} ${deploymentDetails.expense.unit || ''}` : t('common.notApplicable'),
+      [t('common.additionalExpense')]: deploymentDetails.expense.additionalExpense !== undefined ? `${deploymentDetails.expense.additionalExpense} ${deploymentDetails.expense.unit || ''}` : t('common.notApplicable'),
+      [t('common.lastUpdated')]: deploymentDetails.expense.lastUpdatedTime ? new Date(deploymentDetails.expense.lastUpdatedTime).toLocaleString() : t('common.notApplicable'),
+    } : t('deploymentDetails.noExpenseInformation'),
+    [t('deploymentDetails.inputParameters')]: deploymentDetails?.inputs || {},
   };
 
   return (
     <Grid.Root columns="12" gap="5">
       <Grid.Item colSpan="12">
-        <InfoCard title="Deployment Details">
+        <InfoCard title={t('deploymentDetails.deploymentDetailsTitle')}>
           <StructuredMetadataTable metadata={metadata} />
         </InfoCard>
       </Grid.Item>
       <Grid.Item colSpan="12">
-        <InfoCard title="Deployment Resources">
+        <InfoCard title={t('deploymentDetails.deploymentResourcesTitle')}>
           {resources && resources.length > 0 ? (
             <Table
               columns={resourceColumns}
@@ -237,12 +246,12 @@ export const VCFAutomationDeploymentDetails = () => {
               }}
             />
           ) : (
-            <Text>No resources found for this deployment.</Text>
+            <Text>{t('deploymentDetails.noResources')}</Text>
           )}
         </InfoCard>
       </Grid.Item>
       <Grid.Item colSpan="12">
-        <InfoCard title="Deployment Events">
+        <InfoCard title={t('deploymentDetails.deploymentEventsTitle')}>
           {eventsResponse?.content && eventsResponse.content.length > 0 ? (
             <Table
               columns={eventColumns}
@@ -255,7 +264,7 @@ export const VCFAutomationDeploymentDetails = () => {
               }}
             />
           ) : (
-            <Text>No deployment events available.</Text>
+            <Text>{t('deploymentDetails.noEvents')}</Text>
           )}
         </InfoCard>
       </Grid.Item>

@@ -93,6 +93,54 @@ annotations:
   terasky.backstage.io/kubernetes-resource-namespace: 'web-apps'
 ```
 
+## Translations
+
+Every string the plugin shows (tab titles, table headings, buttons, panel titles,
+`aria-label`s and messages) comes from the `kubernetesResourcesTranslationRef`
+translation ref, whose id is `kubernetes-resources`. The plugin ships English
+only. To translate it, or to change some of the English wording, add a
+translation extension to your app:
+
+```ts
+// packages/app/src/translations/kubernetesResources.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { kubernetesResourcesTranslationRef } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
+
+export const kubernetesResourcesTranslations = TranslationBlueprint.make({
+  name: 'kubernetes-resources-de',
+  params: {
+    resource: createTranslationResource({
+      ref: kubernetesResourcesTranslationRef,
+      translations: {
+        de: () => import('./kubernetesResources-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/kubernetesResources-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { kubernetesResourcesTranslationRef } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
+
+export default createTranslationMessages({
+  ref: kubernetesResourcesTranslationRef,
+  messages: {
+    'entityContent.tableTitle': 'Ressourcentabelle',
+    'resourceTable.title': 'Kubernetes-Ressourcen',
+    'detailsPanel.downloadYamlButton': 'YAML herunterladen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [kubernetesResourcesTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/kubernetes-resources/src/translation.ts).
+
 ## Best Practices
 
 1. **Proxy Configuration**

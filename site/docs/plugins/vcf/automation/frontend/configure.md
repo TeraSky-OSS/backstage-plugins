@@ -203,4 +203,60 @@ The YAML editor supports any Kubernetes resource type available in CCI Superviso
 
 **Save fails**: Verify YAML syntax is valid and user has write permissions in VCF Automation
 
+## Translations
+
+Every user-visible string in the plugin (card and tab titles, labels, table columns, buttons,
+dialogs and notifications) comes from the translation ref `vcfAutomationTranslationRef`, whose id is
+`vcf-automation`. The plugin ships English only. To add another language, or to change the English
+wording, add a `TranslationBlueprint` extension to your app:
+
+```ts
+// packages/app/src/translations/vcfAutomation.ts
+import {
+  createFrontendModule,
+  createTranslationResource,
+} from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { vcfAutomationTranslationRef } from '@terasky/backstage-plugin-vcf-automation';
+
+const vcfAutomationTranslations = TranslationBlueprint.make({
+  name: 'vcf-automation-translations',
+  params: {
+    resource: createTranslationResource({
+      ref: vcfAutomationTranslationRef,
+      translations: {
+        de: () => import('./vcf-automation-de'),
+      },
+    }),
+  },
+});
+
+// Pass this to createApp({ features: [...] })
+export const vcfAutomationTranslationsModule = createFrontendModule({
+  pluginId: 'app',
+  extensions: [vcfAutomationTranslations],
+});
+```
+
+```ts
+// packages/app/src/translations/vcf-automation-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '@terasky/backstage-plugin-vcf-automation';
+
+export default createTranslationMessages({
+  ref: vcfAutomationTranslationRef,
+  full: false, // only override the keys listed here
+  messages: {
+    'entityContent.deploymentDetails': 'VCF-Bereitstellungsdetails',
+    'deploymentOverview.title': 'VCF Automation Bereitstellung',
+    'common.noResourceDetails': 'Keine Ressourcendetails verfügbar.',
+    'powerManagement.powerOn': 'Einschalten',
+  },
+});
+```
+
+Message keys are the dotted paths of the nested messages, and values can use the same
+`{{placeholders}}` as the English text. The full list of keys and their English defaults is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/vcf-automation/src/translation.ts).
+
 For installation instructions, refer to the [Installation Guide](./install.md).

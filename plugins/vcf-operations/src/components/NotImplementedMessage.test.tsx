@@ -1,5 +1,17 @@
-import { render, screen } from '@testing-library/react';
+import { ReactElement, ReactNode } from 'react';
+import { render as rtlRender, screen } from '@testing-library/react';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { NotImplementedMessage } from './NotImplementedMessage';
+
+// The component reads its text through the translation API.
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <TestApiProvider apis={[mockApis.translation(), mockApis.error()]}>
+        {children}
+      </TestApiProvider>
+    ),
+  });
 
 describe('NotImplementedMessage', () => {
   it('should render the component with entity type', () => {

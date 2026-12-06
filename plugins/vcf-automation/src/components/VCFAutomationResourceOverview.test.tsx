@@ -1,7 +1,7 @@
 
 import { render, screen, waitFor } from '@testing-library/react';
 import { VCFAutomationResourceOverview } from './VCFAutomationResourceOverview';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
@@ -100,6 +100,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -116,6 +117,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -131,6 +133,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -147,6 +150,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -163,6 +167,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -179,6 +184,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -197,6 +203,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -220,6 +227,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -237,6 +245,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -255,6 +264,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -276,6 +286,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -298,6 +309,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -320,6 +332,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>
@@ -337,6 +350,7 @@ describe('VCFAutomationResourceOverview', () => {
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationResourceOverview />
       </TestApiProvider>

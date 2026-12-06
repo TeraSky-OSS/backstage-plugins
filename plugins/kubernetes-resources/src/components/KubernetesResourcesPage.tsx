@@ -10,7 +10,7 @@ import {
     Text,
 } from '@backstage/ui';
 import { Progress, Table, TableColumn, CopyTextButton } from '@backstage/core-components';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -23,6 +23,7 @@ import { usePermission } from '@backstage/plugin-permission-react';
 import { listResourcesPermission, listSecretsPermission, showEventsResourcesPermission, viewSecretsPermission, viewYamlResourcesPermission } from '@terasky/backstage-plugin-kubernetes-resources-common';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { SidePanel } from './SidePanel/SidePanel';
+import { kubernetesResourcesTranslationRef } from '../translation';
 
 interface ExtendedKubernetesObject extends KubernetesObject {
     apiVersion?: string;
@@ -105,6 +106,7 @@ const parallelProcess = async <T, R>(
 const KubernetesResourcesPage = () => {
     const { entity } = useEntity();
     const isDark = useThemeMode() === 'dark';
+    const { t } = useTranslationRef(kubernetesResourcesTranslationRef);
     const kubernetesApi = useApi(kubernetesApiRef);
     const identityApi = useApi(coreApis.identity);
     const configApi = useApi(coreApis.config); // Move this to the top level
@@ -318,10 +320,10 @@ const KubernetesResourcesPage = () => {
     const renderResourceTable = (kindResources: ExtendedKubernetesObject[], kind: string) => {
         const hasNamespace = kindResources.some(r => r.metadata?.namespace);
         const columns: TableColumn<ExtendedKubernetesObject>[] = [
-            { title: 'Name', field: 'metadata.name' },
-            ...(hasNamespace ? [{ title: 'Namespace', field: 'metadata.namespace' }] : []),
+            { title: t('resourceTable.columns.name'), field: 'metadata.name' },
+            ...(hasNamespace ? [{ title: t('resourceTable.columns.namespace'), field: 'metadata.namespace' }] : []),
             {
-                title: 'Conditions',
+                title: t('resourceTable.columns.conditions'),
                 render: (resource: ExtendedKubernetesObject) => (
                     <>
                         {(resource.status?.conditions || []).map((condition: any, index: number) => (
@@ -333,7 +335,7 @@ const KubernetesResourcesPage = () => {
                 ),
             },
             {
-                title: 'Actions',
+                title: t('resourceTable.columns.actions'),
                 render: (resource: ExtendedKubernetesObject) => (
                     <Flex gap="2">
                         <Button
@@ -343,7 +345,7 @@ const KubernetesResourcesPage = () => {
                             onPress={() => handleViewYaml(resource)}
                             isDisabled={!canViewYaml || (resource.kind === 'Secret' && !canViewSecrets)}
                         >
-                            YAML
+                            {t('resourceTable.viewYamlButton')}
                         </Button>
                         <Button
                             size="small"
@@ -352,7 +354,7 @@ const KubernetesResourcesPage = () => {
                             onPress={() => handleViewEvents(resource)}
                             isDisabled={!canShowEvents}
                         >
-                            Events
+                            {t('resourceTable.viewEventsButton')}
                         </Button>
                     </Flex>
                 ),
@@ -374,7 +376,7 @@ const KubernetesResourcesPage = () => {
     if (!canListResources) {
         return (
             <Text variant="title-small" weight="bold" style={{ color: 'var(--bui-fg-negative)' }}>
-                You do not have permission to view Kubernetes resources.
+                {t('resourceTable.noPermission')}
             </Text>
         );
     }
@@ -384,36 +386,36 @@ const KubernetesResourcesPage = () => {
     }
 
     const eventColumns: TableColumn<any>[] = [
-        { title: 'Type', field: 'type' },
-        { title: 'Reason', field: 'reason' },
-        { title: 'Message', field: 'message' },
-        { title: 'First Seen', field: 'firstTimestamp' },
-        { title: 'Last Seen', field: 'lastTimestamp' },
+        { title: t('eventsTable.columns.type'), field: 'type' },
+        { title: t('eventsTable.columns.reason'), field: 'reason' },
+        { title: t('eventsTable.columns.message'), field: 'message' },
+        { title: t('eventsTable.columns.firstSeen'), field: 'firstTimestamp' },
+        { title: t('eventsTable.columns.lastSeen'), field: 'lastTimestamp' },
     ];
 
     return (
         <Box>
             <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-4)', display: 'block' }}>
-                Kubernetes Resources
+                {t('resourceTable.title')}
             </Text>
             {Object.entries(groupedResources).map(([kind, kindResources]) =>
                 renderResourceTable(kindResources, kind)
             )}
-            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label="Details">
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label={t('detailsPanel.ariaLabel')}>
                 <Box style={{ width: '50vw', padding: 'var(--bui-space-4)', backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)' }}>
                     <Flex align="center" justify="between" style={{ marginBottom: 'var(--bui-space-4)' }}>
                         <Text variant="title-small" weight="bold">
-                            {drawerContent === 'yaml' ? 'Kubernetes Manifest' : 'Kubernetes Events'}
+                            {drawerContent === 'yaml' ? t('detailsPanel.manifestTitle') : t('detailsPanel.eventsTitle')}
                         </Text>
-                        <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+                        <ButtonIcon aria-label={t('detailsPanel.closeAriaLabel')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
                     </Flex>
                     {selectedResource && drawerContent === 'yaml' && (
                         <>
                             <Box style={{ maxHeight: '80vh', overflow: 'auto', border: '1px solid var(--bui-border-1)', padding: 'var(--bui-space-2)' }}>
                                 <Flex gap="2" mb="4">
-                                    <CopyTextButton text={YAML.dump(removeManagedFields(selectedResource))} aria-label="Copy manifest to clipboard" />
+                                    <CopyTextButton text={YAML.dump(removeManagedFields(selectedResource))} aria-label={t('detailsPanel.copyManifestAriaLabel')} />
                                     <Button variant="primary" onPress={() => handleDownloadYaml(selectedResource)}>
-                                        Download YAML
+                                        {t('detailsPanel.downloadYamlButton')}
                                     </Button>
                                 </Flex>
                                 <SyntaxHighlighter language="yaml" style={isDark ? dark : docco}>

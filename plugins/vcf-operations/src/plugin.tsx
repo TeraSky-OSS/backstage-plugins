@@ -1,6 +1,7 @@
 import { createFrontendPlugin, ApiBlueprint, coreApis } from '@backstage/frontend-plugin-api';
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { Entity } from '@backstage/catalog-model';
+import { vcfOperationsTranslationRef } from './translation';
 import {
   vcfOperationsApiRef,
   VcfOperationsClient,
@@ -35,7 +36,7 @@ export const vcfOperationsContent = EntityContentBlueprint.make({
   name: 'vcf-operations.content',
   params: {
     path: '/vcf-operations',
-    title: 'VCF Operations',
+    title: vcfOperationsTranslationRef('entityContent.title'),
     filter: isVCFOperationsAvailable,
     loader: () =>
       import('./components/VCFOperationsExplorer').then(m => (

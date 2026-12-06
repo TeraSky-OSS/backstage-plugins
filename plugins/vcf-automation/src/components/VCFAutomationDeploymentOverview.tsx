@@ -1,5 +1,6 @@
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import {
   InfoCard,
@@ -14,6 +15,7 @@ import { viewDeploymentHistoryPermission } from '@terasky/backstage-plugin-vcf-a
 export const VCFAutomationDeploymentOverview = () => {
   const { entity } = useEntity();
   const api = useApi(vcfAutomationApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
   const deploymentId = entity.metadata.name;
   const instanceName = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-instance'];
 
@@ -30,15 +32,15 @@ export const VCFAutomationDeploymentOverview = () => {
 
   if (!deploymentId) {
     return (
-      <InfoCard title="VCF Automation Deployment">
-        <Text>No deployment ID found for this entity.</Text>
+      <InfoCard title={t('deploymentOverview.title')}>
+        <Text>{t('deploymentOverview.noDeploymentId')}</Text>
       </InfoCard>
     );
   }
 
   if (loading || permissionLoading) {
     return (
-      <InfoCard title="VCF Automation Deployment">
+      <InfoCard title={t('deploymentOverview.title')}>
         <Progress />
       </InfoCard>
     );
@@ -46,8 +48,8 @@ export const VCFAutomationDeploymentOverview = () => {
 
   if (!hasViewPermission) {
     return (
-      <InfoCard title="VCF Automation Deployment">
-        <Text>You don't have permission to view deployment details.</Text>
+      <InfoCard title={t('deploymentOverview.title')}>
+        <Text>{t('deploymentOverview.noPermission')}</Text>
       </InfoCard>
     );
   }
@@ -58,71 +60,71 @@ export const VCFAutomationDeploymentOverview = () => {
 
   if (!deploymentDetails) {
     return (
-      <InfoCard title="VCF Automation Deployment">
-        <Text>No deployment details available.</Text>
+      <InfoCard title={t('deploymentOverview.title')}>
+        <Text>{t('deploymentOverview.noDetails')}</Text>
       </InfoCard>
     );
   }
 
   return (
-    <InfoCard title="VCF Automation Deployment">
+    <InfoCard title={t('deploymentOverview.title')}>
       <Grid.Root columns="12" gap="5">
         <Grid.Item colSpan="12">
-          <Text variant="title-small" weight="bold">Deployment Information</Text>
+          <Text variant="title-small" weight="bold">{t('deploymentOverview.deploymentInformation')}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Name</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.name')}</Text>
           <Text>{deploymentDetails.name}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Status</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.status')}</Text>
           <Text>{deploymentDetails.status}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Created By</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.createdBy')}</Text>
           <Text>{deploymentDetails.createdBy}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Created At</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.createdAt')}</Text>
           <Text>
             {new Date(deploymentDetails.createdAt).toLocaleString()}
           </Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Last Updated By</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.lastUpdatedBy')}</Text>
           <Text>{deploymentDetails.lastUpdatedBy}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Last Updated At</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.lastUpdatedAt')}</Text>
           <Text>
             {new Date(deploymentDetails.lastUpdatedAt).toLocaleString()}
           </Text>
         </Grid.Item>
         <Grid.Item colSpan="12">
-          <Text variant="title-small" weight="bold">Expenses</Text>
+          <Text variant="title-small" weight="bold">{t('deploymentOverview.expenses')}</Text>
         </Grid.Item>
         <Grid.Item colSpan="3">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Total</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('deploymentOverview.total')}</Text>
           <Text>
-            {deploymentDetails.expense?.totalExpense || 'N/A'} {deploymentDetails.expense?.unit || ''}
+            {deploymentDetails.expense?.totalExpense || t('common.notApplicable')} {deploymentDetails.expense?.unit || ''}
           </Text>
         </Grid.Item>
         <Grid.Item colSpan="3">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Compute</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('deploymentOverview.compute')}</Text>
           <Text>
-            {deploymentDetails.expense?.computeExpense || 'N/A'} {deploymentDetails.expense?.unit || ''}
+            {deploymentDetails.expense?.computeExpense || t('common.notApplicable')} {deploymentDetails.expense?.unit || ''}
           </Text>
         </Grid.Item>
         <Grid.Item colSpan="3">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Storage</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('deploymentOverview.storage')}</Text>
           <Text>
-            {deploymentDetails.expense?.storageExpense || 'N/A'} {deploymentDetails.expense?.unit || ''}
+            {deploymentDetails.expense?.storageExpense || t('common.notApplicable')} {deploymentDetails.expense?.unit || ''}
           </Text>
         </Grid.Item>
         <Grid.Item colSpan="3">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Additional</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('deploymentOverview.additional')}</Text>
           <Text>
-            {deploymentDetails.expense?.additionalExpense || 'N/A'} {deploymentDetails.expense?.unit || ''}
+            {deploymentDetails.expense?.additionalExpense || t('common.notApplicable')} {deploymentDetails.expense?.unit || ''}
           </Text>
         </Grid.Item>
       </Grid.Root>

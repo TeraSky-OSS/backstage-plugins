@@ -6,7 +6,8 @@ import {
   StructuredMetadataTable,
 } from '@backstage/core-components';
 import useAsync from 'react-use/lib/useAsync';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 
 const formatValue = (value: any): any => {
@@ -31,6 +32,7 @@ const formatValue = (value: any): any => {
 export const VCFAutomationGenericResourceDetails = () => {
   const { entity } = useEntity();
   const vcfAutomationApi = useApi(vcfAutomationApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
   const deploymentId = entity.spec?.system || '';
   const resourceId = entity.metadata.name;
   const instanceName = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-instance'];
@@ -50,21 +52,21 @@ export const VCFAutomationGenericResourceDetails = () => {
 
   if (!deploymentId || !resourceId) {
     return (
-      <InfoCard title="No Resource Information">
-        This entity is not associated with a VCF resource.
+      <InfoCard title={t('common.noResourceInformation')}>
+        {t('common.notAssociatedWithResource')}
       </InfoCard>
     );
   }
 
   if (!resourceData) {
-    return <InfoCard title="No Data">No resource details available.</InfoCard>;
+    return <InfoCard title={t('common.noData')}>{t('common.noResourceDetails')}</InfoCard>;
   }
 
   // Format all data for display
   const formattedData = formatValue(resourceData);
 
   return (
-    <InfoCard title="Resource Details">
+    <InfoCard title={t('genericResource.detailsTitle')}>
       <StructuredMetadataTable metadata={formattedData} />
     </InfoCard>
   );

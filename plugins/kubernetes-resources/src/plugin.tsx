@@ -1,4 +1,5 @@
 import { createFrontendPlugin } from '@backstage/frontend-plugin-api';
+import { kubernetesResourcesTranslationRef } from './translation';
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { isKubernetesResourcesAvailable } from './components/isKubernetesResourcesAvailable';
 
@@ -7,7 +8,7 @@ export const kubernetesResourcesGraphCard = EntityContentBlueprint.make({
   name: 'kubernetes-resources.graph',
   params: {
     path: '/kubernetes-resources-graph',
-    title: 'Resource Graph',
+    title: kubernetesResourcesTranslationRef('entityContent.graphTitle'),
     group: 'Kubernetes',
     filter: isKubernetesResourcesAvailable,
     loader: () =>
@@ -21,7 +22,7 @@ export const kubernetesResourcesContent = EntityContentBlueprint.make({
   name: 'kubernetes-resources.content',
   params: {
     path: '/kubernetes-resources',
-    title: 'Resource Table',
+    title: kubernetesResourcesTranslationRef('entityContent.tableTitle'),
     group: 'Kubernetes',
     filter: isKubernetesResourcesAvailable,
     loader: () =>

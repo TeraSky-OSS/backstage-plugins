@@ -11,6 +11,56 @@ The plugin supports only the new frontend system (the legacy frontend system is 
 The frontend plugin automatically inherits configuration from the backend plugin, but you can customize the user experience through various options.
 
 
+## Translations
+
+Every string the plugin shows (the tab title, controls, metric and category
+names, hints, and error and "coming soon" messages) comes from the
+`vcfOperationsTranslationRef` translation ref, whose id is `vcf-operations`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/vcfOperations.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { vcfOperationsTranslationRef } from '@terasky/backstage-plugin-vcf-operations';
+
+export const vcfOperationsTranslations = TranslationBlueprint.make({
+  name: 'vcf-operations-de',
+  params: {
+    resource: createTranslationResource({
+      ref: vcfOperationsTranslationRef,
+      translations: {
+        de: () => import('./vcfOperations-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/vcfOperations-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { vcfOperationsTranslationRef } from '@terasky/backstage-plugin-vcf-operations';
+
+export default createTranslationMessages({
+  ref: vcfOperationsTranslationRef,
+  messages: {
+    'entityContent.title': 'VCF Operations',
+    'metricsPanel.title': 'Verfügbare Metriken',
+    'metricsPanel.selectedCount': '{{selected}} von {{total}} ausgewählt',
+    'metricLabels.cpuUsagePercent': 'CPU-Auslastung (%)',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [vcfOperationsTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. The full list of keys and
+their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/vcf-operations/src/translation.ts).
+
 ## Permission Configuration
 
 ### Basic Permission Control

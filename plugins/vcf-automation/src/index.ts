@@ -15,6 +15,7 @@ export {
   vcfCCIResourceOverviewCard,
   vcfCCIResourceContent,
 } from './plugin';
+export { vcfAutomationTranslationRef } from './translation';
 export { VCFAutomationVSphereVMOverview } from './components/VCFAutomationVSphereVMOverview';
 export { VCFAutomationProjectOverview } from './components/VCFAutomationProjectOverview';
 export { VCFAutomationProjectDetails } from './components/VCFAutomationProjectDetails';

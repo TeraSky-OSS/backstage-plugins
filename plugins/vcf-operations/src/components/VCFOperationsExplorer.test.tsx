@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { VCFOperationsExplorer } from './VCFOperationsExplorer';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { vcfOperationsApiRef, VcfOperationsApiError } from '../api/VcfOperationsClient';
@@ -78,6 +78,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>
@@ -93,6 +94,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>
@@ -108,6 +110,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>
@@ -130,6 +133,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>
@@ -153,6 +157,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>
@@ -176,6 +181,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>
@@ -199,6 +205,7 @@ describe('VCFOperationsExplorer', () => {
       <TestApiProvider apis={[
         [vcfOperationsApiRef, mockApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFOperationsExplorer />
       </TestApiProvider>

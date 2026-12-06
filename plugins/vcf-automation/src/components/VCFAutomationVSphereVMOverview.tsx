@@ -1,5 +1,6 @@
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import {
   InfoCard,
@@ -28,6 +29,7 @@ const statusTextColor = (state?: string): string => {
 export const VCFAutomationVSphereVMOverview = () => {
   const { entity } = useEntity();
   const api = useApi(vcfAutomationApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
   const deploymentId = entity.spec?.system || '';
   const resourceId = entity.metadata.name;
   const instanceName = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-instance'];
@@ -43,15 +45,15 @@ export const VCFAutomationVSphereVMOverview = () => {
 
   if (!resourceId || !deploymentId) {
     return (
-      <InfoCard title="VCF Automation Resource">
-        <Text>No resource ID or deployment ID found for this entity.</Text>
+      <InfoCard title={t('resourceOverview.title')}>
+        <Text>{t('resourceOverview.noResourceOrDeploymentId')}</Text>
       </InfoCard>
     );
   }
 
   if (loading || permissionLoading) {
     return (
-      <InfoCard title="VCF Automation Resource">
+      <InfoCard title={t('resourceOverview.title')}>
         <Progress />
       </InfoCard>
     );
@@ -59,8 +61,8 @@ export const VCFAutomationVSphereVMOverview = () => {
 
   if (!hasViewPermission) {
     return (
-      <InfoCard title="VCF Automation Resource">
-        <Text>You don't have permission to view resource details.</Text>
+      <InfoCard title={t('resourceOverview.title')}>
+        <Text>{t('common.noResourceDetailsPermission')}</Text>
       </InfoCard>
     );
   }
@@ -71,8 +73,8 @@ export const VCFAutomationVSphereVMOverview = () => {
 
   if (!resource) {
     return (
-      <InfoCard title="VCF Automation Resource">
-        <Text>No resource details available.</Text>
+      <InfoCard title={t('resourceOverview.title')}>
+        <Text>{t('common.noResourceDetails')}</Text>
       </InfoCard>
     );
   }
@@ -91,18 +93,18 @@ export const VCFAutomationVSphereVMOverview = () => {
   };
 
   return (
-    <InfoCard title="VCF Automation Resource">
+    <InfoCard title={t('resourceOverview.title')}>
       <Grid.Root columns="12" gap="5">
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Name</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.name')}</Text>
           <Text>{resource.name}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Type</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.type')}</Text>
           <Text>{resource.type}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>State</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.state')}</Text>
           <Flex align="center" gap="1">
             {getStatusComponent(resource.state)}
             <Text weight="bold" style={{ color: statusTextColor(resource.state) }}>
@@ -111,7 +113,7 @@ export const VCFAutomationVSphereVMOverview = () => {
           </Flex>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Sync Status</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.syncStatus')}</Text>
           <Flex align="center" gap="1">
             {getStatusComponent(resource.syncStatus)}
             <Text weight="bold" style={{ color: statusTextColor(resource.syncStatus) }}>
@@ -120,27 +122,40 @@ export const VCFAutomationVSphereVMOverview = () => {
           </Flex>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Created At</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.createdAt')}</Text>
           <Text>{new Date(resource.createdAt).toLocaleString()}</Text>
         </Grid.Item>
         <Grid.Item colSpan="6">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Region</Text>
-          <Text>{resource.properties?.region || 'N/A'}</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.region')}</Text>
+          <Text>{resource.properties?.region || t('common.notApplicable')}</Text>
         </Grid.Item>
         <Grid.Item colSpan="12">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Resource Metrics</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.resourceMetrics')}</Text>
           <Text>
-            {`CPU: ${resource.properties?.cpuCount || 'N/A'} cores, `}
-            {`Memory: ${resource.properties?.memoryGB || 'N/A'} GB, `}
-            {`Storage: ${resource.properties?.storage?.disks?.[0]?.capacityGb || 'N/A'} GB`}
+            {t('common.resourceMetricsValue', {
+              cpu: String(resource.properties?.cpuCount || t('common.notApplicable')),
+              memory: String(resource.properties?.memoryGB || t('common.notApplicable')),
+              storage: String(
+                resource.properties?.storage?.disks?.[0]?.capacityGb ||
+                  t('common.notApplicable'),
+              ),
+            })}
           </Text>
         </Grid.Item>
         <Grid.Item colSpan="12">
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Expense Information</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('common.expenseInformation')}</Text>
           <Text>
-            {`Total: $${resource.expense?.totalExpense?.toFixed(2) || 'N/A'}, `}
-            {`Compute: $${resource.expense?.computeExpense?.toFixed(2) || 'N/A'}, `}
-            {`Storage: $${resource.expense?.storageExpense?.toFixed(2) || 'N/A'}`}
+            {t('common.expenseValue', {
+              total:
+                resource.expense?.totalExpense?.toFixed(2) ||
+                t('common.notApplicable'),
+              compute:
+                resource.expense?.computeExpense?.toFixed(2) ||
+                t('common.notApplicable'),
+              storage:
+                resource.expense?.storageExpense?.toFixed(2) ||
+                t('common.notApplicable'),
+            })}
           </Text>
         </Grid.Item>
       </Grid.Root>

@@ -5,6 +5,7 @@ import {
 } from '@backstage/plugin-catalog-react/alpha';
 import { Entity } from '@backstage/catalog-model';
 import { vcfAutomationApiRef, VcfAutomationClient } from './api';
+import { vcfAutomationTranslationRef } from './translation';
 
 const isVCFDeployment = (entity: Entity) => {
   return entity.spec?.type === 'vcf-automation-deployment';
@@ -83,7 +84,7 @@ export const vcfDeploymentContent = EntityContentBlueprint.make({
   name: 'vcf-automation.deployment-details',
   params: {
     path: '/vcf-automation-deployment',
-    title: 'VCF Deployment Details',
+    title: vcfAutomationTranslationRef('entityContent.deploymentDetails'),
     filter: isVCFDeployment,
     loader: () =>
       import('./components/VCFAutomationDeploymentDetails').then(m => (
@@ -111,7 +112,7 @@ export const vcfVSphereVMContent = EntityContentBlueprint.make({
   name: 'vcf-automation.vsphere-vm-details',
   params: {
     path: '/vcf-automation-vsphere-vm',
-    title: 'VCF vSphere VM Details',
+    title: vcfAutomationTranslationRef('entityContent.vsphereVmDetails'),
     filter: isVCFVSphereVM,
     loader: () =>
       import('./components/VCFAutomationVSphereVMDetails').then(m => (
@@ -139,7 +140,7 @@ export const vcfProjectContent = EntityContentBlueprint.make({
   name: 'vcf-automation.project-details',
   params: {
     path: '/vcf-automation-project',
-    title: 'VCF Project Details',
+    title: vcfAutomationTranslationRef('entityContent.projectDetails'),
     filter: isVCFProject,
     loader: () =>
       import('./components/VCFAutomationProjectDetails').then(m => (
@@ -167,7 +168,7 @@ export const vcfGenericResourceContent = EntityContentBlueprint.make({
   name: 'vcf-automation.generic-resource-details',
   params: {
     path: '/vcf-automation-generic-resource',
-    title: 'VCF Generic Resource Details',
+    title: vcfAutomationTranslationRef('entityContent.genericResourceDetails'),
     filter: isVCFGenericResource,
     loader: () =>
       import('./components/VCFAutomationGenericResourceDetails').then(m => (
@@ -195,7 +196,7 @@ export const vcfCCINamespaceContent = EntityContentBlueprint.make({
   name: 'vcf-automation.cci-namespace-details',
   params: {
     path: '/vcf-automation-cci-namespace',
-    title: 'VCF CCI Namespace Details',
+    title: vcfAutomationTranslationRef('entityContent.cciNamespaceDetails'),
     filter: isVCFCCINamespace,
     loader: () =>
       import('./components/VCFAutomationCCINamespaceDetails').then(m => (
@@ -223,7 +224,7 @@ export const vcfCCIResourceContent = EntityContentBlueprint.make({
   name: 'vcf-automation.cci-resource-details',
   params: {
     path: '/vcf-automation-cci-resource',
-    title: 'VCF CCI Resource Details',
+    title: vcfAutomationTranslationRef('entityContent.cciResourceDetails'),
     filter: isVCFCCIResource,
     loader: () =>
       import('./components/VCFAutomationCCIResourceDetails').then(m => (
