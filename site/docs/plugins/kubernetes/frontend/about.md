@@ -36,55 +36,14 @@ The Kubernetes Resources frontend plugin provides a rich user interface for visu
 - Event visibility control
 - YAML access management
 
-## Components
+## Entity content tabs
 
-### KubernetesResourcesPage
-The main component that provides:  
-- Resource table view  
-- Filtering capabilities  
-- Resource details  
-- Event monitoring  
+The plugin adds two tabs, grouped under **Kubernetes**, to entities that carry the Kubernetes resource annotations (see `isKubernetesResourcesAvailable`):
 
-Example usage:
-```typescript
-import { KubernetesResourcesPage, isKubernetesResourcesAvailable } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
-
-const entityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/kubernetes-resource-page" 
-      if={isKubernetesResourcesAvailable}
-      title="Kubernetes Resources"
-    >
-      <KubernetesResourcesPage />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### KubernetesResourceGraph
-Interactive graph visualization component:  
-- Resource dependency mapping  
-- Interactive navigation  
-- Resource details on click  
-- Zoom and pan controls  
-
-Example usage:
-```typescript
-import { KubernetesResourceGraph, isKubernetesResourcesAvailable } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
-
-const entityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/kubernetes-resource-graph" 
-      if={isKubernetesResourcesAvailable}
-      title="Resource Graph"
-    >
-      <KubernetesResourceGraph />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
+| Extension ID | Tab | Path |
+|---|---|---|
+| `entity-content:kubernetes-resources/kubernetes-resources.content` | Resource Table: resources, filtering, details, YAML and events | `/kubernetes-resources` |
+| `entity-content:kubernetes-resources/kubernetes-resources.graph` | Resource Graph: dependency graph with zoom, pan and resource details on click | `/kubernetes-resources-graph` |
 
 ## Technical Details
 
@@ -132,71 +91,6 @@ The plugin integrates with Backstage's permission framework to control:
 3. Download configurations
 4. Track dependencies
 
-## Example Integrations
+## Installation
 
-### Basic Integration
-```typescript
-import {
-  KubernetesResourcesPage,
-  KubernetesResourceGraph,
-  isKubernetesResourcesAvailable,
-} from '@terasky/backstage-plugin-kubernetes-resources-frontend';
-
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/kubernetes-resource-page" 
-      if={isKubernetesResourcesAvailable}
-      title="Resources"
-    >
-      <KubernetesResourcesPage />
-    </EntityLayout.Route>
-    <EntityLayout.Route 
-      path="/kubernetes-resource-graph" 
-      if={isKubernetesResourcesAvailable}
-      title="Resource Graph"
-    >
-      <KubernetesResourceGraph />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### Advanced Integration
-```typescript
-import {
-  KubernetesResourcesPage,
-  KubernetesResourceGraph,
-  isKubernetesResourcesAvailable,
-} from '@terasky/backstage-plugin-kubernetes-resources-frontend';
-
-const kubernetesContent = (
-  <>
-    <EntitySwitch>
-      <EntitySwitch.Case if={isKubernetesResourcesAvailable}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <KubernetesResourcesPage />
-          </Grid>
-          <Grid item xs={12}>
-            <KubernetesResourceGraph />
-          </Grid>
-        </Grid>
-      </EntitySwitch.Case>
-    </EntitySwitch>
-  </>
-);
-
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/kubernetes" 
-      title="Kubernetes"
-    >
-      {kubernetesContent}
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-For installation and configuration details, refer to the [Installation Guide](./install.md) and [Configuration Guide](./configure.md). 
+See the [installation guide](./install.md). The plugin supports only the new frontend system.

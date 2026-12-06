@@ -21,36 +21,25 @@ Install the plugin package using yarn:
 yarn --cwd packages/app add @terasky/backstage-plugin-kubernetes-resources-frontend
 ```
 
-### 2. Add to Entity Page
+### 2. Add the Plugin to Your App
 
-Modify your entity page configuration in `packages/app/src/components/catalog/EntityPage.tsx`:
+The plugin supports only the new frontend system. With feature discovery enabled (`app.packages: all`), installing the package is enough. Otherwise add it to your app's features:
 
 ```typescript
-import {
-  KubernetesResourcesPage,
-  KubernetesResourceGraph,
-  isKubernetesResourcesAvailable,
-} from '@terasky/backstage-plugin-kubernetes-resources-frontend';
+import { createApp } from '@backstage/frontend-defaults';
+import kubernetesResourcesPlugin from '@terasky/backstage-plugin-kubernetes-resources-frontend';
 
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/kubernetes-resource-page" 
-      if={isKubernetesResourcesAvailable}
-      title="Kubernetes Resources"
-    >
-      <KubernetesResourcesPage />
-    </EntityLayout.Route>
-    <EntityLayout.Route 
-      path="/kubernetes-resource-graph" 
-      if={isKubernetesResourcesAvailable}
-      title="Resource Graph"
-    >
-      <KubernetesResourceGraph />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+export default createApp({
+  features: [
+    // ...
+    kubernetesResourcesPlugin,
+  ],
+});
 ```
+
+The plugin adds its Resource Table and Resource Graph tabs to matching entity pages by itself; no `EntityPage.tsx` routes are needed.
+
+> **Breaking change:** the legacy frontend system is no longer supported. The `KubernetesResourcesPage` and `KubernetesResourceGraph` components were removed. Import the plugin from the main entry point; the `/alpha` entry point still re-exports it for existing imports.
 
 ### 3. Configure Proxy Settings
 
@@ -88,25 +77,6 @@ annotations:
   terasky.backstage.io/kubernetes-resource-namespace: 'namespace' # Optional
   backstage.io/managed-by-origin-location: 'cluster-name'
 ```
-
-## New Frontend System Support (Alpha)
-
-The plugin now supports the new frontend system available in the `/alpha` export. To use this:
-
-```typescript
-import { createApp } from '@backstage/frontend-defaults';
-import { kubernetesResourcesPlugin } from '@terasky/backstage-plugin-kubernetes-resources-frontend/alpha';
-
-export default createApp({
-  features: [
-    ...
-    kubernetesResourcesPlugin,
-    ...
-  ],
-});
-```
-
-This replaces the need for manual route configuration in `EntityPage.tsx` and other files. The plugin will be automatically integrated into the appropriate entity pages.
 
 ## Verification
 
