@@ -60,6 +60,7 @@ describe('KubernetesEntityProvider delta sync', () => {
   // owner comes from the resource, so tests can change ownership between runs.
   let clusterResources: Record<string, Array<{ name: string; owner: string }> | Error>;
   let clusters: string[] | Error;
+  let workloadTypesComplete: boolean;
 
   function makeProvider(cache?: ReturnType<typeof makeCache>) {
     const fetcher = {
@@ -69,8 +70,8 @@ describe('KubernetesEntityProvider delta sync', () => {
       }),
     };
     jest
-      .spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypes')
-      .mockResolvedValue([]);
+      .spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypesWithStatus')
+      .mockImplementation(async () => ({ types: [], complete: workloadTypesComplete }));
     jest
       .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
       .mockImplementation(async (clusterName: string) => {
@@ -97,6 +98,7 @@ describe('KubernetesEntityProvider delta sync', () => {
   }
 
   beforeEach(() => {
+    workloadTypesComplete = true;
     clusters = ['c1', 'c2'];
     clusterResources = {
       c1: [{ name: 'demo', owner: 'team-a' }],
@@ -254,6 +256,94 @@ describe('KubernetesEntityProvider delta sync', () => {
     expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta']);
     expect(cache.store.get('k8s-ingestor:refs:c2')).toBeUndefined();
   });
+  it('neither full-syncs nor removes while XRD discovery is incomplete', async () => {
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: deltas + full
+    connection.applyMutation.mockClear();
+
+    workloadTypesComplete = false;
+    clusterResources.c1 = []; // looks deleted, but its kind may simply be missing
+    await provider.run();
+    const calls = connection.applyMutation.mock.calls.map(c => c[0]);
+    expect(calls.map(m => m.type)).toEqual(['delta', 'delta']);
+    expect(calls.flatMap(m => m.removed)).toEqual([]);
+    expect(cache.store.get('k8s-ingestor:refs:c1')).toEqual(['component:default/demo']);
+  });
+
+  it('defers the full sync on a cold run with incomplete XRD discovery', async () => {
+    workloadTypesComplete = false;
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta']);
+
+    connection.applyMutation.mockClear();
+    workloadTypesComplete = true;
+    await provider.run();
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta', 'full']);
+  });
+
+  it('keeps a deferred full sync across a restart with a persistent cache', async () => {
+    const cache = makeCache();
+    clusterResources.c2 = new Error('transient 503');
+    const first = makeProvider(cache);
+    await first.provider.connect(first.connection as any);
+    await first.provider.run(); // cold, c2 fails: deferred, known-clusters written
+    expect(cache.store.get('k8s-ingestor:full-sync-pending')).toBe(true);
+
+    clusterResources.c2 = [{ name: 'other', owner: 'team-x' }];
+    const restarted = makeProvider(cache); // new instance, same persistent cache
+    await restarted.provider.connect(restarted.connection as any);
+    await restarted.provider.run();
+    expect(restarted.connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual([
+      'delta',
+      'delta',
+      'full',
+    ]);
+    expect(cache.store.has('k8s-ingestor:full-sync-pending')).toBe(false);
+  });
+
+  it('re-applies event updates that landed during the run after the full mutation', async () => {
+    const cache = makeCache();
+    clusterResources.c2 = new Error('transient 503');
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // full sync pending; event updates now accepted
+    connection.applyMutation.mockClear();
+
+    clusterResources.c2 = [{ name: 'other', owner: 'team-x' }];
+    let releaseC2!: () => void;
+    const c2Gate = new Promise<void>(resolve => {
+      releaseC2 = resolve;
+    });
+    const fetchSpy = jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster');
+    const original = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (clusterName: string, ...rest: any[]) => {
+      if (clusterName === 'c2') await c2Gate;
+      return (original as any)(clusterName, ...rest);
+    });
+    const order: string[] = [];
+    connection.applyMutation.mockImplementation(async (m: any) => {
+      order.push(m.type);
+    });
+    const inner = jest
+      .spyOn(provider as any, 'deltaUpdateInner')
+      .mockImplementation(async () => {
+        order.push('event');
+      });
+
+    const running = provider.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const event = { action: 'DELETE', apiVersion: 'apps/v1', kind: 'Deployment', name: 'demo', namespace: 'default', clusterName: 'c1' };
+    await provider.deltaUpdate(event as any);
+    releaseC2();
+    await running;
+
+    expect(inner).toHaveBeenCalledTimes(2);
+    expect(order).toEqual(['delta', 'event', 'delta', 'full', 'event']);
+  });
 });
 
 describe('XRDTemplateEntityProvider delta sync', () => {
@@ -324,6 +414,22 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     complete = true;
     await provider.run();
     expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+  });
+
+  it('removes entities a cold, incomplete run upserted once a complete fetch no longer has them', async () => {
+    const cache = makeCache();
+    complete = false;
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // cold, incomplete: upsert only, full sync deferred
+
+    complete = true;
+    templates = [];
+    await provider.run(); // complete and empty: no full sync, but remove what was upserted
+    const delta = connection.applyMutation.mock.calls[1][0];
+    expect(delta.type).toBe('delta');
+    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+    expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(false);
   });
 
   it('removes nothing on a warm run with a partial fetch', async () => {
@@ -408,6 +514,22 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     complete = true;
     await provider.run();
     expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+  });
+
+  it('removes entities a cold, incomplete run upserted once a complete fetch no longer has them', async () => {
+    const cache = makeCache();
+    complete = false;
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // cold, incomplete: upsert only, full sync deferred
+
+    complete = true;
+    templates = [];
+    await provider.run(); // complete and empty: no full sync, but remove what was upserted
+    const delta = connection.applyMutation.mock.calls[1][0];
+    expect(delta.type).toBe('delta');
+    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
+    expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(false);
   });
 });
 

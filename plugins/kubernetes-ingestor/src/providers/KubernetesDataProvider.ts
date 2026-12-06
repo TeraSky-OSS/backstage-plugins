@@ -97,6 +97,16 @@ export class KubernetesDataProvider {
    * Per-cluster dynamic types (claims, KRO, generic CRDs) are added only in fetchForCluster.
    */
   async buildBaseWorkloadTypes(): Promise<WorkloadType[]> {
+    return (await this.buildBaseWorkloadTypesWithStatus()).types;
+  }
+
+  /**
+   * Like buildBaseWorkloadTypes, and reports whether the XRD composite kinds
+   * were discovered from every cluster. When not, some composite kinds may be
+   * missing, so their entities must not be treated as deleted.
+   */
+  async buildBaseWorkloadTypesWithStatus(): Promise<{ types: WorkloadType[]; complete: boolean }> {
+    let complete = true;
     const disableDefaultWorkloadTypes =
       this.config.getOptionalBoolean(
         'kubernetesIngestor.components.disableDefaultWorkloadTypes',
@@ -131,8 +141,9 @@ export class KubernetesDataProvider {
     if (isCrossplaneEnabled) {
       try {
         const xrdDataProvider = new XRDDataProvider(this.resourceFetcher, this.config, this.logger);
-        const xrdObjects = await xrdDataProvider.fetchXRDObjects();
-        for (const xrd of xrdObjects) {
+        const xrdResult = await xrdDataProvider.fetchXRDObjectsWithStatus();
+        complete = xrdResult.complete;
+        for (const xrd of xrdResult.objects) {
           const isV2 = !!xrd.spec?.scope;
           const scope = xrd.spec?.scope || (isV2 ? 'LegacyCluster' : 'Cluster');
           if (isV2 && scope !== 'LegacyCluster') {
@@ -146,11 +157,12 @@ export class KubernetesDataProvider {
           }
         }
       } catch (error) {
+        complete = false;
         this.logger.error('Failed to fetch XRD objects:', error as Error);
       }
     }
 
-    return baseWorkloadTypes;
+    return { types: baseWorkloadTypes, complete };
   }
 
   /**

@@ -12,7 +12,6 @@ import {
   getDisabledResourceType,
   KubernetesDataProvider,
   passesResourceFilters,
-  WorkloadType,
 } from './KubernetesDataProvider';
 import { Logger } from 'winston';
 import { CRDDataProvider } from './CRDDataProvider';
@@ -122,6 +121,12 @@ export class XRDTemplateEntityProvider implements EntityProvider {
 
   private readonly logger: Logger;
   private readonly xrdRefsKey = 'k8s-ingestor:xrd-refs';
+  /**
+   * Refs upserted by cold runs whose full sync was deferred. Kept apart from
+   * xrdRefsKey, which must stay missing until the full sync succeeds, so a
+   * later complete run can still remove these entities if they disappear.
+   */
+  private readonly xrdColdAcceptedKey = 'k8s-ingestor:xrd-refs:cold-accepted';
 
   private xrdToRef(entity: Entity): string {
     const ns = entity.metadata.namespace ?? 'default';
@@ -327,13 +332,20 @@ export class XRDTemplateEntityProvider implements EntityProvider {
           entities: wrap(entities),
         });
         await this.writeXrdRefs(currentRefs);
+        await this.cache?.delete(this.xrdColdAcceptedKey);
         this.logger.info(
           `XRD full sync (no previous ref state): ${entities.length} entities`,
         );
         return;
       }
 
-      const prevRefs = new Set(storedRefs ?? []);
+      // On a cold run the full sync was skipped: diff against what earlier
+      // cold runs upserted instead, so those entities can still be removed.
+      const prevRefs = new Set(
+        coldCache
+          ? ((await this.cache?.get<string[]>(this.xrdColdAcceptedKey)) ?? [])
+          : storedRefs ?? [],
+      );
       // Re-emit every current entity, not only the new refs: the catalog's delta
       // upsert skips unchanged entities, and this is the only way changes to
       // already-ingested resources reach the catalog.
@@ -352,16 +364,23 @@ export class XRDTemplateEntityProvider implements EntityProvider {
         added: wrap(added),
         removed: wrap(removed),
       });
+      const nextRefs = fetchComplete
+        ? currentRefs
+        : new Set([...prevRefs, ...currentRefs]);
       if (coldCache) {
         // The full sync was skipped: leave the refs key missing so the next
-        // run retries it instead of treating the cache as warm.
+        // run retries it instead of treating the cache as warm, and record
+        // what this run upserted under its own key.
+        if (nextRefs.size > 0) {
+          await this.cache?.set(this.xrdColdAcceptedKey, [...nextRefs]);
+        } else {
+          await this.cache?.delete(this.xrdColdAcceptedKey);
+        }
         this.logger.info(
           'XRD full sync deferred (incomplete or empty fetch); retrying on the next run',
         );
       } else {
-        await this.writeXrdRefs(
-          fetchComplete ? currentRefs : new Set([...prevRefs, ...currentRefs]),
-        );
+        await this.writeXrdRefs(nextRefs);
       }
 
       this.logger.info(
@@ -2585,10 +2604,18 @@ export class KubernetesEntityProvider implements EntityProvider {
   /**
    * Set when the ref cache was cold (no record of a previous run) but a full
    * mutation could not be applied yet, e.g. because a cluster fetch failed.
-   * Kept in memory so the full mutation is retried on the next run even though
-   * that run will already see a warm cache.
+   * The next run already sees a warm cache, so the retry is tracked here and,
+   * when a cache is available, persisted under pendingFullSyncKey so it also
+   * survives a restart with a persistent cache.
    */
   private pendingFullSync = false;
+  /**
+   * Event-bus updates applied while a run that ends in a full mutation was
+   * fetching. The full mutation replaces the catalog with the run's snapshot,
+   * so these are re-applied after it to keep what they changed. Null when no
+   * full mutation is planned.
+   */
+  private eventsDuringFullSyncRun: DeltaEvent[] | null = null;
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2638,6 +2665,7 @@ export class KubernetesEntityProvider implements EntityProvider {
     return `k8s-ingestor:misses:${cluster}`;
   }
   private readonly knownClustersKey = 'k8s-ingestor:known-clusters';
+  private readonly pendingFullSyncKey = 'k8s-ingestor:full-sync-pending';
 
   private async readClusterRefs(cluster: string): Promise<Set<string>> {
     const stored = await this.cache?.get<string[]>(this.clusterRefsKey(cluster));
@@ -2669,6 +2697,15 @@ export class KubernetesEntityProvider implements EntityProvider {
   private async isRefCacheCold(): Promise<boolean> {
     if (!this.cache) return true;
     return (await this.cache.get<string[]>(this.knownClustersKey)) === undefined;
+  }
+  private async isFullSyncPersistedAsPending(): Promise<boolean> {
+    return (await this.cache?.get<boolean>(this.pendingFullSyncKey)) === true;
+  }
+  private async setFullSyncPending(pending: boolean): Promise<void> {
+    this.pendingFullSync = pending;
+    if (!this.cache) return;
+    if (pending) await this.cache.set(this.pendingFullSyncKey, true);
+    else await this.cache.delete(this.pendingFullSyncKey);
   }
   private async writeKnownClusters(clusters: Set<string>): Promise<void> {
     await this.cache?.set(this.knownClustersKey, [...clusters]);
@@ -2906,7 +2943,11 @@ export class KubernetesEntityProvider implements EntityProvider {
       }
 
       // Build base workload types and CRD mapping once, shared across all clusters
-      const baseWorkloadTypes: WorkloadType[] = await kubernetesDataProvider.buildBaseWorkloadTypes();
+      // When XRD discovery missed a cluster, composite kinds may be absent from
+      // this list: their entities would look deleted, so this run removes
+      // nothing and does not full-sync.
+      const { types: baseWorkloadTypes, complete: workloadTypesComplete } =
+        await kubernetesDataProvider.buildBaseWorkloadTypesWithStatus();
       // The mapping feeds Crossplane claim translation and the plural fallback in
       // buildKubernetesApiPath, which the delta-update subscriber uses for every kind once
       // kubernetesIngestor.events.topic is configured. It is only dead weight when neither is
@@ -2945,8 +2986,12 @@ export class KubernetesEntityProvider implements EntityProvider {
 
       // Decide before any cluster writes its refs: a cold ref cache means the
       // provider lost its state (e.g. a restart with the in-memory cache).
-      const needsFullSync = this.pendingFullSync || (await this.isRefCacheCold());
+      const needsFullSync =
+        this.pendingFullSync ||
+        (await this.isRefCacheCold()) ||
+        (await this.isFullSyncPersistedAsPending());
       const knownClusters = await this.readKnownClusters();
+      this.eventsDuringFullSyncRun = needsFullSync ? [] : null;
 
       // Fetch, translate and apply a delta per cluster in parallel, so each
       // cluster's entities reach the catalog as soon as that cluster is done
@@ -2981,15 +3026,21 @@ export class KubernetesEntityProvider implements EntityProvider {
         // delta upsert skips entities whose content is unchanged, and this is
         // the only way changes to already-ingested resources reach the catalog.
         const newCount = [...currentRefs].filter(ref => !prevRefs.has(ref)).length;
-        const removed = [...prevRefs]
-          .filter(ref => !currentRefs.has(ref))
-          .map(ref => this.buildStub(ref));
+        const removed = workloadTypesComplete
+          ? [...prevRefs]
+              .filter(ref => !currentRefs.has(ref))
+              .map(ref => this.buildStub(ref))
+          : [];
+        // Keep refs a partial view missed, so a later complete run removes them.
+        const nextRefs = workloadTypesComplete
+          ? currentRefs
+          : new Set([...prevRefs, ...currentRefs]);
 
         const lock = this.acquireMutationLock();
         await lock.promise;
         try {
           await this.applyDeltaMutation(entities, removed);
-          await this.writeClusterRefs(clusterName, currentRefs);
+          await this.writeClusterRefs(clusterName, nextRefs);
           await this.writeMisses(clusterName, 0);
         } catch (error) {
           this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
@@ -3016,6 +3067,7 @@ export class KubernetesEntityProvider implements EntityProvider {
         const absentKnownClusters = [...knownClusters].filter(c => !activeClusterSet.has(c));
         const canFullSync =
           !clusterDiscoveryFailed &&
+          workloadTypesComplete &&
           activeClusters.length > 0 &&
           okResults.length === activeClusters.length &&
           absentKnownClusters.length === 0;
@@ -3037,9 +3089,20 @@ export class KubernetesEntityProvider implements EntityProvider {
                 locationKey: `provider:${this.getProviderName()}`,
               })),
             });
-            this.pendingFullSync = false;
+            await this.setFullSyncPending(false);
+            // Event updates applied while this run was fetching are newer than
+            // its snapshot; re-apply them so the full mutation does not undo them.
+            const events = this.eventsDuringFullSyncRun ?? [];
+            this.eventsDuringFullSyncRun = null;
+            for (const event of events) {
+              try {
+                await this.deltaUpdateInner(event);
+              } catch (error) {
+                this.logger.warn(`Failed to re-apply event update after full sync: ${error}`);
+              }
+            }
           } catch (error) {
-            this.pendingFullSync = true;
+            await this.setFullSyncPending(true);
             this.logger.error(`Full sync failed, retrying on the next run: ${error}`);
           } finally {
             lock.release();
@@ -3050,13 +3113,17 @@ export class KubernetesEntityProvider implements EntityProvider {
             );
           }
         } else {
-          this.pendingFullSync = true;
+          await this.setFullSyncPending(true);
+          let reason: string;
+          if (!workloadTypesComplete) {
+            reason = 'XRD discovery did not reach every cluster';
+          } else if (absentKnownClusters.length > 0) {
+            reason = `cluster(s) ${absentKnownClusters.join(', ')} are absent within their grace period`;
+          } else {
+            reason = 'the ref cache had no previous state and not every cluster synced';
+          }
           this.logger.warn(
-            absentKnownClusters.length > 0
-              ? `Full sync deferred while cluster(s) ${absentKnownClusters.join(', ')} are absent ` +
-                  'within their grace period; stale entities will be removed by a later full sync'
-              : 'Ref cache had no previous state but not every cluster synced; ' +
-                  'stale entities will be removed by a full sync on the next run',
+            `Full sync deferred: ${reason}; stale entities will be removed by a later full sync`,
           );
         }
       }
@@ -3098,6 +3165,8 @@ export class KubernetesEntityProvider implements EntityProvider {
     } catch (error) {
       this.fullSyncCompleted = false;
       this.logger.error(`Failed to run KubernetesEntityProvider: ${error}`);
+    } finally {
+      this.eventsDuringFullSyncRun = null;
     }
   }
 
@@ -3179,6 +3248,7 @@ export class KubernetesEntityProvider implements EntityProvider {
     await lock.promise;
     try {
       await this.deltaUpdateInner(event);
+      this.eventsDuringFullSyncRun?.push(event);
     } finally {
       lock.release();
     }
