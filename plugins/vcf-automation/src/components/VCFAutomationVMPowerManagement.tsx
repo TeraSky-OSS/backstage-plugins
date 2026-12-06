@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { VmPowerAction, VmPowerActionType, StandaloneVmStatus } from '../types';
 import { Progress } from '@backstage/core-components';

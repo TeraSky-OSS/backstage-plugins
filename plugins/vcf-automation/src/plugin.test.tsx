@@ -1,6 +1,6 @@
 import { Entity } from '@backstage/catalog-model';
 
-// Replicate the filter functions from alpha.tsx for testing
+// Replicate the filter functions from plugin.tsx for testing
 const isVCFDeployment = (entity: Entity) => {
   return entity.spec?.type === 'vcf-automation-deployment';
 };
@@ -37,7 +37,7 @@ const isVCFCCIResource = (entity: Entity) => {
   return false;
 };
 
-describe('vcf-automation alpha exports', () => {
+describe('vcf-automation plugin exports', () => {
   // Test entity filter functions
   describe('entity filters', () => {
     describe('isVCFDeployment', () => {
@@ -210,75 +210,83 @@ describe('vcf-automation alpha exports', () => {
   });
 
   describe('plugin exports', () => {
-    it('should export vcfAutomationPlugin as default', async () => {
+    it('should export the plugin from the main and /alpha entry points', async () => {
+      const index = await import('./index');
       const alpha = await import('./alpha');
-      expect(alpha.default).toBeDefined();
-      expect(alpha.vcfAutomationPlugin).toBeDefined();
+      expect(index.default).toBe(index.vcfAutomationPlugin);
+      expect(alpha.default).toBe(index.default);
+      expect(alpha.vcfAutomationPlugin).toBe(index.vcfAutomationPlugin);
+    });
+
+    it('should export vcfAutomationPlugin as default', async () => {
+      const plugin = await import('./plugin');
+      expect(plugin.default).toBeDefined();
+      expect(plugin.vcfAutomationPlugin).toBeDefined();
     });
 
     it('should export vcfAutomationApi', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfAutomationApi).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfAutomationApi).toBeDefined();
     });
 
     it('should export vcfDeploymentOverviewCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfDeploymentOverviewCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfDeploymentOverviewCard).toBeDefined();
     });
 
     it('should export vcfDeploymentContent', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfDeploymentContent).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfDeploymentContent).toBeDefined();
     });
 
     it('should export vcfVSphereVMOverviewCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfVSphereVMOverviewCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfVSphereVMOverviewCard).toBeDefined();
     });
 
     it('should export vcfVSphereVMContent', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfVSphereVMContent).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfVSphereVMContent).toBeDefined();
     });
 
     it('should export vcfProjectOverviewCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfProjectOverviewCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfProjectOverviewCard).toBeDefined();
     });
 
     it('should export vcfProjectContent', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfProjectContent).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfProjectContent).toBeDefined();
     });
 
     it('should export vcfGenericResourceOverviewCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfGenericResourceOverviewCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfGenericResourceOverviewCard).toBeDefined();
     });
 
     it('should export vcfGenericResourceContent', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfGenericResourceContent).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfGenericResourceContent).toBeDefined();
     });
 
     it('should export vcfCCINamespaceOverviewCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfCCINamespaceOverviewCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfCCINamespaceOverviewCard).toBeDefined();
     });
 
     it('should export vcfCCINamespaceContent', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfCCINamespaceContent).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfCCINamespaceContent).toBeDefined();
     });
 
     it('should export vcfCCIResourceOverviewCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfCCIResourceOverviewCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfCCIResourceOverviewCard).toBeDefined();
     });
 
     it('should export vcfCCIResourceContent', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.vcfCCIResourceContent).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.vcfCCIResourceContent).toBeDefined();
     });
   });
 });

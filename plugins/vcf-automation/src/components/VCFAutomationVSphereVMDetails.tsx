@@ -7,7 +7,7 @@ import {
 } from '@backstage/core-components';
 import { Grid } from '@backstage/ui';
 import useAsync from 'react-use/lib/useAsync';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { showDeploymentResourcesDataPermission } from '@terasky/backstage-plugin-vcf-automation-common';
 import { usePermission } from '@backstage/plugin-permission-react';

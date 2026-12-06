@@ -2,9 +2,9 @@
 
 This guide covers how to configure and customize the VCF Operations Frontend plugin for your organization's needs.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration options described below are still available and can be customized through the app configuration.
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported). Once added to your app's `features`, it is configured automatically with sensible defaults. The configuration options described below are still available and can be customized through the app configuration.
 
 ## Basic Configuration
 

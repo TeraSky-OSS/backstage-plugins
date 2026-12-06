@@ -5,11 +5,10 @@ import {
   ResponseErrorPanel,
   StructuredMetadataTable,
   Table,
-  Link,
 } from '@backstage/core-components';
-import { Grid } from '@backstage/ui';
+import { Grid, Link } from '@backstage/ui';
 import useAsync from 'react-use/lib/useAsync';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { viewProjectDetailsPermission } from '@terasky/backstage-plugin-vcf-automation-common';
 import { usePermission } from '@backstage/plugin-permission-react';
@@ -151,7 +150,7 @@ export const VCFAutomationProjectDetails = () => {
                 title: 'Name', 
                 field: 'title',
                 render: (row: SystemDeployment) => (
-                  <Link to={row.entityRef}>{row.title}</Link>
+                  <Link href={row.entityRef}>{row.title}</Link>
                 ),
               },
               { title: 'Owner', field: 'owner' },

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { useAsync } from 'react-use';
 import Editor from '@monaco-editor/react';

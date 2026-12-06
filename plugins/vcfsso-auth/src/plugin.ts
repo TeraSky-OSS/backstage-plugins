@@ -1,9 +1,7 @@
 import {
   createFrontendPlugin,
   ApiBlueprint,
-  configApiRef,
-  discoveryApiRef,
-  oauthRequestApiRef,
+  coreApis,
 } from '@backstage/frontend-plugin-api';
 import { OAuth2 } from '@backstage/core-app-api';
 import { vcfSsoAuthApiRef } from './api';
@@ -14,9 +12,9 @@ export const vcfSsoAuthApi = ApiBlueprint.make({
     defineParams({
       api: vcfSsoAuthApiRef,
       deps: {
-        configApi: configApiRef,
-        discoveryApi: discoveryApiRef,
-        oauthRequestApi: oauthRequestApiRef,
+        configApi: coreApis.config,
+        discoveryApi: coreApis.discovery,
+        oauthRequestApi: coreApis.internal.oauthRequest,
       },
       factory: ({ configApi, discoveryApi, oauthRequestApi }) => {
         return OAuth2.create({

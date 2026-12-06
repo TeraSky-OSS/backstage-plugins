@@ -17,12 +17,12 @@ The frontend plugin delivers a powerful metrics exploration experience with:
 
 ### VCFOperationsExplorer
 
-The main component providing the complete metrics exploration interface:
+The main component providing the complete metrics exploration interface. The plugin's `vcfOperationsContent` extension adds it automatically as a "VCF Operations" entity tab (path `/vcf-operations`) on entities that have the `terasky.backstage.io/vcf-automation-resource-type` annotation. The component itself is also exported for use in your own extensions:
 
 ```typescript
-import { VCFOperationsExplorerComponent } from '@terasky/backstage-plugin-vcf-operations';
+import { VCFOperationsExplorer } from '@terasky/backstage-plugin-vcf-operations';
 
-<VCFOperationsExplorerComponent />
+<VCFOperationsExplorer />
 ```
 
 ## User Interface Layout

@@ -14,7 +14,7 @@ import {
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
 import { RiArrowDownSLine, RiArrowRightSLine } from '@remixicon/react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { vcfOperationsApiRef, MetricData, Resource, VcfOperationsApiError, VcfOperationsInstance } from '../api/VcfOperationsClient';
 import { MetricChart } from './MetricChart';
@@ -940,8 +940,8 @@ export const VCFOperationsExplorer = () => {
                   <Box style={{ marginTop: 'var(--bui-space-4)', maxWidth: 300 }}>
                     <Select
                       label="Instance"
-                      selectedKey={selectedInstance || undefined}
-                      onSelectionChange={key => setSelectedInstance(String(key))}
+                      value={selectedInstance || undefined}
+                      onChange={key => setSelectedInstance(String(key))}
                       options={instances.map(instance => ({
                         id: instance.name,
                         label: instance.relatedVCFAInstances && instance.relatedVCFAInstances.length > 0
@@ -1042,8 +1042,8 @@ export const VCFOperationsExplorer = () => {
                 <Select
                   label="Instance"
                   size="small"
-                  selectedKey={selectedInstance || undefined}
-                  onSelectionChange={key => setSelectedInstance(String(key))}
+                  value={selectedInstance || undefined}
+                  onChange={key => setSelectedInstance(String(key))}
                   options={instances.map(instance => ({ id: instance.name, label: instance.name }))}
                 />
               </div>
@@ -1053,8 +1053,8 @@ export const VCFOperationsExplorer = () => {
               <Select
                 label="Time Range"
                 size="small"
-                selectedKey={String(timeRange)}
-                onSelectionChange={key => setTimeRange(Number(key))}
+                value={String(timeRange)}
+                onChange={key => setTimeRange(Number(key))}
                 options={TIME_RANGES.map(range => ({ id: String(range.hours), label: range.label }))}
               />
             </div>
@@ -1063,8 +1063,8 @@ export const VCFOperationsExplorer = () => {
               <Select
                 label="Aggregation"
                 size="small"
-                selectedKey={rollUpType}
-                onSelectionChange={key => setRollUpType(String(key))}
+                value={rollUpType}
+                onChange={key => setRollUpType(String(key))}
                 options={[
                   { id: 'AVERAGE', label: 'Average' },
                   { id: 'MIN', label: 'Minimum' },

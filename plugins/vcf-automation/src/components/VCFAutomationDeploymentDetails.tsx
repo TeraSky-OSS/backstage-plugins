@@ -1,5 +1,5 @@
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import {
   InfoCard,
@@ -8,9 +8,8 @@ import {
   Table,
   TableColumn,
   StructuredMetadataTable,
-  Link,
 } from '@backstage/core-components';
-import { Grid, Text } from '@backstage/ui';
+import { Grid, Text, Link } from '@backstage/ui';
 import useAsync from 'react-use/lib/useAsync';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { viewDeploymentHistoryPermission } from '@terasky/backstage-plugin-vcf-automation-common';
@@ -71,7 +70,7 @@ const resourceColumns: TableColumn<DeploymentResource>[] = [
     title: 'Name',
     field: 'title',
     render: (row: DeploymentResource) => (
-      <Link to={`/catalog/${row.namespace}/${row.kind.toLowerCase()}/${row.name}`}>
+      <Link href={`/catalog/${row.namespace}/${row.kind.toLowerCase()}/${row.name}`}>
         {row.title || row.name}
       </Link>
     ),

@@ -6,7 +6,7 @@ import {
   StructuredMetadataTable,
 } from '@backstage/core-components';
 import useAsync from 'react-use/lib/useAsync';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 
 export const VCFAutomationGenericResourceOverview = () => {

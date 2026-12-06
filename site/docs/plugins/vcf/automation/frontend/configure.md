@@ -2,9 +2,9 @@
 
 This guide covers the configuration options available for the VCF Automation frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected as described below.
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported). Once added to your app's `features`, it is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected as described below.
 
 ## Configuration
 

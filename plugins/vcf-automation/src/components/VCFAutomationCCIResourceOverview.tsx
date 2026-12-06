@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { supervisorResourceEditPermission } from '@terasky/backstage-plugin-vcf-automation-common';
