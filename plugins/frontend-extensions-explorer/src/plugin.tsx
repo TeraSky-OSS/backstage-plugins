@@ -4,10 +4,11 @@ import {
 } from '@backstage/frontend-plugin-api';
 import { rootRouteRef } from './routes';
 import { RiPuzzleLine } from '@remixicon/react';
+import { frontendExtensionsExplorerTranslationRef } from './translation';
 
 const frontendExtensionsExplorerPage = PageBlueprint.make({
   params: {
-    title: 'Extensions Explorer',
+    title: frontendExtensionsExplorerTranslationRef('page.title'),
     icon: <RiPuzzleLine />,
     path: '/frontend-extensions-explorer',
     routeRef: rootRouteRef,

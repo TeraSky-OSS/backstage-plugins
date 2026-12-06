@@ -17,6 +17,8 @@ import { RiAddLine, RiDeleteBinLine } from '@remixicon/react';
 import type { ParameterStep, FieldDefinition } from '../../types';
 import { ParameterList } from './ParameterList';
 import { FieldPropertiesForm } from './FieldPropertiesForm';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface InputDesignerProps {
   parameters: ParameterStep[];
@@ -42,6 +44,7 @@ export function InputDesigner(props: InputDesignerProps) {
     onUpdateField,
     onDeleteField,
   } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const [currentStep, setCurrentStep] = useState(0);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -129,7 +132,7 @@ export function InputDesigner(props: InputDesignerProps) {
                   onPress={handleAddField}
                   variant="secondary"
                 >
-                  Add Field
+                  {t('inputDesigner.addField')}
                 </Button>
                 <Button
                   size="small"
@@ -137,12 +140,12 @@ export function InputDesigner(props: InputDesignerProps) {
                   onPress={handleAddStep}
                   variant="secondary"
                 >
-                  Add Step
+                  {t('inputDesigner.addStep')}
                 </Button>
               </Flex>
               {parameters.length > 1 && (
                 <ButtonIcon
-                  aria-label={`Delete step ${currentStepData.title}`}
+                  aria-label={t('inputDesigner.deleteStep', { title: currentStepData.title })}
                   icon={<RiDeleteBinLine />}
                   size="small"
                   variant="tertiary"
@@ -166,11 +169,11 @@ export function InputDesigner(props: InputDesignerProps) {
       ) : (
         <Box style={{ textAlign: 'center', padding: 'var(--bui-space-4)' }}>
           <Text as="div" variant="body-medium" color="secondary">
-            No parameter steps defined
+            {t('inputDesigner.noSteps')}
           </Text>
           <Box mt="2">
             <Button variant="primary" iconStart={<RiAddLine />} onPress={handleAddStep}>
-              Add First Step
+              {t('inputDesigner.addFirstStep')}
             </Button>
           </Box>
         </Box>
@@ -179,7 +182,7 @@ export function InputDesigner(props: InputDesignerProps) {
       {/* Field Edit Dialog */}
       <Dialog isOpen={editDialogOpen} onOpenChange={open => !open && setEditDialogOpen(false)}>
         <DialogHeader>
-          <Text variant="title-small" weight="bold">Edit Field Properties</Text>
+          <Text variant="title-small" weight="bold">{t('inputDesigner.editFieldTitle')}</Text>
         </DialogHeader>
         <DialogBody>
           {editingField && (
@@ -197,9 +200,9 @@ export function InputDesigner(props: InputDesignerProps) {
           )}
         </DialogBody>
         <DialogFooter>
-          <Button variant="secondary" onPress={() => setEditDialogOpen(false)}>Cancel</Button>
+          <Button variant="secondary" onPress={() => setEditDialogOpen(false)}>{t('common.cancel')}</Button>
           <Button onPress={handleSaveField} variant="primary">
-            Save
+            {t('common.save')}
           </Button>
         </DialogFooter>
       </Dialog>

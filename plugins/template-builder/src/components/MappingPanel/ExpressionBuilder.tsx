@@ -14,6 +14,8 @@ import {
 import { RiCodeLine, RiFunctionLine, RiText } from '@remixicon/react';
 import { VariablePicker, Variable } from './VariablePicker';
 import styles from './ExpressionBuilder.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 type ExpressionMode = 'static' | 'variable' | 'expression';
 
@@ -26,6 +28,7 @@ export interface ExpressionBuilderProps {
 
 export function ExpressionBuilder(props: ExpressionBuilderProps) {
   const { value, onChange, availableVariables, propertyType } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   // Determine mode from value
   const getInitialMode = (): ExpressionMode => {
@@ -77,7 +80,7 @@ export function ExpressionBuilder(props: ExpressionBuilderProps) {
             <NumberField
               value={typeof value === 'number' ? value : undefined}
               onChange={n => onChange(n)}
-              placeholder="Enter a static value..."
+              placeholder={t('expressionBuilder.staticPlaceholder')}
             />
           );
         }
@@ -85,7 +88,7 @@ export function ExpressionBuilder(props: ExpressionBuilderProps) {
           <TextField
             value={typeof value === 'string' ? value : ''}
             onChange={handleStaticChange}
-            placeholder="Enter a static value..."
+            placeholder={t('expressionBuilder.staticPlaceholder')}
           />
         );
 
@@ -96,12 +99,12 @@ export function ExpressionBuilder(props: ExpressionBuilderProps) {
               variables={availableVariables}
               value={value}
               onChange={handleVariableSelect}
-              placeholder="Select a variable..."
+              placeholder={t('expressionBuilder.variablePlaceholder')}
             />
             {value && (
               <Box className={styles.expressionPreview}>
                 <Text variant="body-small" color="secondary">
-                  Expression:
+                  {t('expressionBuilder.expressionLabel')}
                 </Text>
                 <Text variant="body-medium">{value}</Text>
               </Box>
@@ -117,11 +120,11 @@ export function ExpressionBuilder(props: ExpressionBuilderProps) {
               onChange={onChange}
               placeholder="${{ expression }}"
               rows={2}
-              description="Use ${{ }} syntax for expressions"
+              description={t('expressionBuilder.expressionHelp', { syntax: '${{ }}' })}
             />
             <Box mt="2">
               <Text variant="body-small" color="secondary">
-                Quick insert:
+                {t('expressionBuilder.quickInsert')}
               </Text>
               <Box mt="1">
                 <TagGroup
@@ -159,13 +162,13 @@ export function ExpressionBuilder(props: ExpressionBuilderProps) {
         }}
       >
         <ToggleButton id="static" iconStart={<RiText />}>
-          Static
+          {t('expressionBuilder.modeStatic')}
         </ToggleButton>
         <ToggleButton id="variable" iconStart={<RiFunctionLine />}>
-          Variable
+          {t('expressionBuilder.modeVariable')}
         </ToggleButton>
         <ToggleButton id="expression" iconStart={<RiCodeLine />}>
-          Expression
+          {t('expressionBuilder.modeExpression')}
         </ToggleButton>
       </ToggleButtonGroup>
 

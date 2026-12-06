@@ -1,5 +1,7 @@
 import { Combobox } from '@backstage/ui';
 import type { Key } from 'react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface Variable {
   label: string;
@@ -20,9 +22,10 @@ export function VariablePicker(props: VariablePickerProps) {
     variables,
     value,
     onChange,
-    label = 'Select Variable',
-    placeholder = 'Choose a variable...',
+    label,
+    placeholder,
   } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const groups = new Map<string, Variable[]>();
   for (const variable of variables) {
@@ -38,8 +41,8 @@ export function VariablePicker(props: VariablePickerProps) {
   return (
     <Combobox
       options={options}
-      label={label}
-      placeholder={placeholder}
+      label={label ?? t('variablePicker.label')}
+      placeholder={placeholder ?? t('variablePicker.placeholder')}
       value={value ?? null}
       onChange={(key: Key | null) => {
         if (key !== null) {

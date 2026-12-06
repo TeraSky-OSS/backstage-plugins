@@ -2,8 +2,11 @@ import { Button, Card, CardBody, CardHeader, Flex, Text } from '@backstage/ui';
 import { RiHammerLine } from '@remixicon/react';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export function TemplateEditorCard() {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const { entity } = useEntity();
   const navigate = useNavigate();
 
@@ -18,18 +21,16 @@ export function TemplateEditorCard() {
     <Card>
       <CardHeader>
         <Text as="p" variant="title-small" weight="bold">
-          Visual Template Editor
+          {t('templateEditorCard.title')}
         </Text>
       </CardHeader>
       <CardBody>
         <Flex direction="column">
           <Text as="p" variant="body-small" color="secondary" style={{ marginBottom: 'var(--bui-space-4)' }}>
-            Open this template in the visual editor to modify parameters,
-            workflow steps, and see a graphical representation of the template
-            structure.
+            {t('templateEditorCard.description')}
           </Text>
           <Button variant="primary" iconStart={<RiHammerLine />} onPress={handleOpenEditor} style={{ width: '100%' }}>
-            Open in Template Builder
+            {t('templateEditorCard.openButton')}
           </Button>
         </Flex>
       </CardBody>

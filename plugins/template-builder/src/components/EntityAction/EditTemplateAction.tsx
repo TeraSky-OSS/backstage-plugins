@@ -2,8 +2,11 @@ import { Button } from '@backstage/ui';
 import { RiHammerLine } from '@remixicon/react';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export function EditTemplateAction() {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const { entity } = useEntity();
   const navigate = useNavigate();
 
@@ -21,7 +24,7 @@ export function EditTemplateAction() {
 
   return (
     <Button variant="secondary" iconStart={<RiHammerLine />} onPress={handleClick}>
-      Edit in Template Builder
+      {t('editTemplateAction.label')}
     </Button>
   );
 }

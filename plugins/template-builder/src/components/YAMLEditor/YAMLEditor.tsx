@@ -9,6 +9,8 @@ import type { AvailableAction } from '../../types';
 import { MonacoErrorBoundary } from './MonacoErrorBoundary';
 import './YAMLEditor.css';
 import styles from './YAMLEditor.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface YAMLEditorProps {
   value: string;
@@ -22,6 +24,7 @@ export interface YAMLEditorProps {
 export function YAMLEditor(props: YAMLEditorProps) {
   const { value, onChange, onValidationChange, readOnly = false, availableActions = [], fieldExtensions = [] } = props;
   const isDark = useThemeMode() === 'dark';
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<any>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -720,14 +723,14 @@ export function YAMLEditor(props: YAMLEditorProps) {
   return (
     <Box className={styles.root}>
       <Box className={styles.header}>
-        <Text variant="title-small">YAML Editor</Text>
+        <Text variant="title-small">{t('yamlEditor.title')}</Text>
         <Flex gap="2" align="center">
           {isValid ? (
-            <Badge style={{ color: 'var(--bui-fg-positive)' }}>Valid</Badge>
+            <Badge style={{ color: 'var(--bui-fg-positive)' }}>{t('yamlEditor.valid')}</Badge>
           ) : (
-            <Badge style={{ color: 'var(--bui-fg-negative)' }}>Invalid</Badge>
+            <Badge style={{ color: 'var(--bui-fg-negative)' }}>{t('yamlEditor.invalid')}</Badge>
           )}
-          {readOnly && <Badge>Read-only</Badge>}
+          {readOnly && <Badge>{t('yamlEditor.readOnly')}</Badge>}
         </Flex>
       </Box>
 
@@ -767,7 +770,7 @@ export function YAMLEditor(props: YAMLEditorProps) {
           </MonacoErrorBoundary>
         ) : (
           <Box p="4">
-            <Text color="danger">Editor value is undefined or null</Text>
+            <Text color="danger">{t('yamlEditor.noValue')}</Text>
           </Box>
         )}
       </Box>
@@ -782,13 +785,15 @@ export function YAMLEditor(props: YAMLEditorProps) {
 
       <Box className={styles.statusBar}>
         <Text variant="body-small" color="secondary">
-          Lines: {value.split('\n').length}
+          {t('yamlEditor.lineCount', {
+            lines: String(value.split('\n').length),
+          })}
         </Text>
         <Text variant="body-small" color="secondary">
           •
         </Text>
         <Text variant="body-small" color="secondary">
-          Changes sync automatically
+          {t('yamlEditor.syncHint')}
         </Text>
       </Box>
     </Box>

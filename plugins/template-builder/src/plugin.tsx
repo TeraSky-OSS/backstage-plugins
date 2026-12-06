@@ -9,6 +9,7 @@ import { EntityCardBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { RiHammerLine } from '@remixicon/react';
 import { rootRouteRef, editTemplateRouteRef } from './routes';
 import { templateBuilderApiRef, DefaultTemplateBuilderApi } from './api';
+import { templateBuilderTranslationRef } from './translation';
 import './index.css'; // Global styles for Monaco widgets - MUST load first!
 
 /** @public */
@@ -43,7 +44,7 @@ export const templateBuilderPage = PageBlueprint.make({
 export const templateBuilderEditPage = PageBlueprint.make({
   name: 'template-builder-edit-page',
   params: {
-    title: 'Template Builder',
+    title: templateBuilderTranslationRef('page.title'),
     icon: <RiHammerLine />,
     path: '/template-builder/edit/:namespace/:kind/:name',
     routeRef: editTemplateRouteRef,

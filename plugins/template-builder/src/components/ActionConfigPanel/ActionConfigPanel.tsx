@@ -1,6 +1,8 @@
 import { Box, ButtonIcon, Flex, Select, Text, TextField } from '@backstage/ui';
 import { RiCloseLine } from '@remixicon/react';
 import type { ActionNodeData, ParameterStep, PropertySchema } from '../../types';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface ActionConfigPanelProps {
   action: ActionNodeData;
@@ -24,6 +26,7 @@ export interface ActionConfigPanelProps {
 
 export function ActionConfigPanel(props: ActionConfigPanelProps) {
   const { action, nodeId, actionSchema, parameters, previousSteps, onUpdateInputs, onUpdateName, onUpdateId, onClose } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const inputProperties = actionSchema?.input?.properties || {};
   const requiredInputs = actionSchema?.input?.required || [];
@@ -63,31 +66,31 @@ export function ActionConfigPanel(props: ActionConfigPanelProps) {
           <TextField
             value={action.name}
             onChange={onUpdateName}
-            placeholder="Step name"
+            placeholder={t('actionConfigPanel.stepNamePlaceholder')}
           />
           <Box style={{ marginTop: 'var(--bui-space-1)' }}>
             <TextField
               value={nodeId}
               onChange={onUpdateId}
-              placeholder="Step ID (e.g., fetch-template)"
-              description="Used to reference this step's outputs in subsequent steps"
+              placeholder={t('actionConfigPanel.stepIdPlaceholder')}
+              description={t('actionConfigPanel.stepIdHelp')}
             />
           </Box>
           <Text as="p" variant="body-small" color="secondary" style={{ marginTop: 'var(--bui-space-1)' }}>
-            Action: {action.actionId}
+            {t('actionConfigPanel.action', { actionId: action.actionId })}
           </Text>
         </Box>
-        <ButtonIcon aria-label="Close" icon={<RiCloseLine />} size="small" variant="tertiary" onPress={onClose} />
+        <ButtonIcon aria-label={t('common.close')} icon={<RiCloseLine />} size="small" variant="tertiary" onPress={onClose} />
       </Flex>
 
       <Box style={{ flex: 1, overflow: 'auto', padding: 'var(--bui-space-4)' }}>
         {Object.keys(inputProperties).length > 0 ? (
           <>
             <Text as="p" variant="title-x-small" weight="bold" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-              Configure Inputs
+              {t('actionConfigPanel.configureInputs')}
             </Text>
             <Text as="p" variant="body-small" color="secondary" style={{ marginBottom: 'var(--bui-space-2)' }}>
-              Map values from parameters or previous steps, or enter static values.
+              {t('actionConfigPanel.configureInputsDescription')}
             </Text>
 
             {Object.entries(inputProperties).map(([inputName, schema]) => {
@@ -109,8 +112,8 @@ export function ActionConfigPanel(props: ActionConfigPanelProps) {
                   {availableVariables.length > 0 && (
                     <Box style={{ marginTop: 'var(--bui-space-1)', marginBottom: 'var(--bui-space-1)' }}>
                       <Select
-                        label="Quick Select Variable"
-                        placeholder="Select a variable..."
+                        label={t('actionConfigPanel.quickSelectVariable')}
+                        placeholder={t('actionConfigPanel.selectVariablePlaceholder')}
                         value={null}
                         onChange={key => key && handleInputChange(inputName, key as string)}
                         size="small"
@@ -125,9 +128,16 @@ export function ActionConfigPanel(props: ActionConfigPanelProps) {
                   <TextField
                     value={currentValue}
                     onChange={val => handleInputChange(inputName, val)}
-                    placeholder={schema.type === 'string' ? 'Enter value or expression' : 'Enter value'}
+                    placeholder={
+                      schema.type === 'string'
+                        ? t('actionConfigPanel.valueOrExpressionPlaceholder')
+                        : t('actionConfigPanel.valuePlaceholder')
+                    }
                     size="small"
-                    description="Use ${{ }} for expressions (e.g., ${{ parameters.name }})"
+                    description={t('actionConfigPanel.expressionHelp', {
+                      syntax: '${{ }}',
+                      example: '${{ parameters.name }}',
+                    })}
                   />
 
                   <div style={{ marginTop: 'var(--bui-space-4)', borderBottom: '1px solid var(--bui-border-1)' }} />
@@ -138,7 +148,7 @@ export function ActionConfigPanel(props: ActionConfigPanelProps) {
         ) : (
           <Box style={{ textAlign: 'center', padding: 'var(--bui-space-8) 0' }}>
             <Text as="p" variant="body-small" color="secondary">
-              This action has no configurable inputs.
+              {t('actionConfigPanel.noInputs')}
             </Text>
           </Box>
         )}
@@ -146,10 +156,10 @@ export function ActionConfigPanel(props: ActionConfigPanelProps) {
         {actionSchema?.output?.properties && Object.keys(actionSchema.output.properties).length > 0 && (
           <>
             <Text as="p" variant="title-x-small" weight="bold" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-              Expected Outputs
+              {t('actionConfigPanel.expectedOutputs')}
             </Text>
             <Text as="p" variant="body-small" color="secondary">
-              This action produces the following outputs that can be referenced in subsequent steps:
+              {t('actionConfigPanel.expectedOutputsDescription')}
             </Text>
 
             <Box style={{ marginTop: 'var(--bui-space-1)', marginBottom: 'var(--bui-space-2)' }}>

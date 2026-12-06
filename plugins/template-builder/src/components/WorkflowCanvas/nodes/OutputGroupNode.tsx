@@ -2,6 +2,8 @@ import { Handle, Position } from '@xyflow/react';
 import { Badge, Box, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { RiArrowRightUpLine } from '@remixicon/react';
 import styles from './nodes.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../../translation';
 
 export interface OutputGroupNodeData {
   type: 'output-group';
@@ -19,6 +21,7 @@ export interface OutputGroupNodeProps {
 }
 
 export function OutputGroupNode({ data }: OutputGroupNodeProps) {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const isHorizontal = data.layoutDirection === 'horizontal';
 
   return (
@@ -58,9 +61,11 @@ export function OutputGroupNode({ data }: OutputGroupNodeProps) {
         <Box className={styles.outputGroupHeader}>
           <RiArrowRightUpLine style={{ fontSize: '1.2rem', color: 'var(--bui-fg-positive)' }} />
           <Text variant="body-medium" weight="bold">
-            Template Outputs
+            {t('nodes.templateOutputs')}
           </Text>
-          <Badge className={styles.countChip}>{`${data.outputs.length} output${data.outputs.length !== 1 ? 's' : ''}`}</Badge>
+          <Badge className={styles.countChip}>
+            {t('nodes.outputCount', { count: data.outputs.length })}
+          </Badge>
         </Box>
 
         <Box
@@ -79,7 +84,9 @@ export function OutputGroupNode({ data }: OutputGroupNodeProps) {
                 <Tooltip>
                   {`${output.title}${output.url ? `: ${output.url}` : ''}`}
                   <br />
-                  {`References: ${output.stepRefs.join(', ') || 'none'}`}
+                  {output.stepRefs.length > 0
+                    ? t('nodes.references', { refs: output.stepRefs.join(', ') })
+                    : t('nodes.referencesNone')}
                 </Tooltip>
               </TooltipTrigger>
               {/* Handle position changes based on layout direction */}

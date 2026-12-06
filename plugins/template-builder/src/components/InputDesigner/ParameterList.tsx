@@ -14,6 +14,8 @@ import {
 import { RiDeleteBinLine } from '@remixicon/react';
 import type { ParameterStep } from '../../types';
 import styles from './ParameterList.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface ParameterListProps {
   step: ParameterStep;
@@ -26,6 +28,7 @@ export interface ParameterListProps {
 
 export function ParameterList(props: ParameterListProps) {
   const { step, selectedField, onSelectField, onDeleteField, onUpdateStep } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const fields = Object.entries(step.properties);
   const isRequired = (fieldName: string) => step.required.includes(fieldName);
@@ -35,14 +38,14 @@ export function ParameterList(props: ParameterListProps) {
       <Box style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
         <Box p="4">
           <TextField
-            label="Step Title"
+            label={t('parameterList.stepTitle')}
             value={step.title}
             onChange={value => onUpdateStep({ title: value })}
             size="small"
           />
           <Box mt="2">
             <TextAreaField
-              label="Description"
+              label={t('common.description')}
               value={step.description || ''}
               onChange={value => onUpdateStep({ description: value })}
               rows={2}
@@ -53,17 +56,16 @@ export function ParameterList(props: ParameterListProps) {
             <Accordion>
               <AccordionTrigger>
                 <Text variant="title-x-small" weight="bold">
-                  Conditional Fields (dependencies)
+                  {t('parameterList.conditionalFields')}
                 </Text>
               </AccordionTrigger>
               <AccordionPanel>
                 <Box width="100%">
                   <Text as="div" variant="body-small" color="secondary">
-                    Use JSON Schema dependencies to show/hide fields based on other field
-                    values. Example: Show field B only when field A has a specific value.
+                    {t('parameterList.conditionalFieldsDescription')}
                   </Text>
                   <Text as="div" variant="body-small" color="secondary">
-                    <strong>Example structure:</strong>
+                    <strong>{t('parameterList.exampleStructure')}</strong>
                     <pre className={styles.exampleBlock}>
 {`{
   "fieldName": {
@@ -100,7 +102,7 @@ export function ParameterList(props: ParameterListProps) {
                         }
                       }}
                       placeholder="{}"
-                      description="Enter valid JSON for conditional field dependencies"
+                      description={t('parameterList.dependenciesHelp')}
                       rows={4}
                     />
                   </Box>
@@ -126,7 +128,7 @@ export function ParameterList(props: ParameterListProps) {
                   <Box style={{ flex: 1, minWidth: 0 }}>
                     <Flex align="center" gap="2">
                       <Text variant="body-medium">{field.title}</Text>
-                      {isRequired(fieldName) && <Badge size="small">Required</Badge>}
+                      {isRequired(fieldName) && <Badge size="small">{t('parameterList.required')}</Badge>}
                       <Badge size="small">{field.uiField || field.type}</Badge>
                     </Flex>
                     {field.description && (
@@ -137,7 +139,7 @@ export function ParameterList(props: ParameterListProps) {
                   </Box>
                   <Box onClick={e => e.stopPropagation()}>
                     <ButtonIcon
-                      aria-label={`Delete field ${fieldName}`}
+                      aria-label={t('parameterList.deleteField', { fieldName })}
                       icon={<RiDeleteBinLine />}
                       size="small"
                       variant="tertiary"
@@ -150,7 +152,7 @@ export function ParameterList(props: ParameterListProps) {
           ) : (
             <Box p="3" style={{ textAlign: 'center' }}>
               <Text variant="body-small" color="secondary">
-                No fields defined. Click "Add Field" to create one.
+                {t('parameterList.noFields')}
               </Text>
             </Box>
           )}

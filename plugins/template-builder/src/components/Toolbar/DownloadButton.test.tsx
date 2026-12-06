@@ -2,7 +2,8 @@
  * @jest-environment jsdom
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { render } from '../../__testUtils__/render';
 import '@testing-library/jest-dom';
 import { DownloadButton } from './DownloadButton';
 

@@ -3,6 +3,8 @@ import { Badge, Box, ButtonIcon, Text, Tooltip, TooltipTrigger } from '@backstag
 import { RiDeleteBinLine, RiErrorWarningLine, RiQuestionLine } from '@remixicon/react';
 import type { ActionNodeData } from '../../../types';
 import styles from './nodes.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../../translation';
 
 export interface ActionNodeProps {
   data: ActionNodeData & { onDelete?: () => void };
@@ -10,6 +12,7 @@ export interface ActionNodeProps {
 }
 
 export function ActionNode({ data, selected }: any) {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const hasErrors = false; // TODO: Connect to validation
   const nodeData = data as ActionNodeData & { onDelete?: () => void };
   const isConditional = Boolean(nodeData.if);
@@ -51,20 +54,24 @@ export function ActionNode({ data, selected }: any) {
         {selected && (
           <TooltipTrigger>
             <ButtonIcon
-              aria-label="Delete this step"
+              aria-label={t('nodes.deleteStep')}
               icon={<RiDeleteBinLine />}
               size="small"
               variant="tertiary"
               onPress={handleDelete}
             />
-            <Tooltip>Delete this step</Tooltip>
+            <Tooltip>{t('nodes.deleteStep')}</Tooltip>
           </TooltipTrigger>
         )}
       </Box>
 
       {Object.keys(nodeData.inputs || {}).length > 0 && (
         <Box mt="1">
-          <Badge>{`${Object.keys(nodeData.inputs).length} input${Object.keys(nodeData.inputs).length !== 1 ? 's' : ''}`}</Badge>
+          <Badge>
+            {t('nodes.inputCount', {
+              count: Object.keys(nodeData.inputs).length,
+            })}
+          </Badge>
         </Box>
       )}
 
@@ -72,16 +79,16 @@ export function ActionNode({ data, selected }: any) {
         <TooltipTrigger>
           <Box className={styles.conditionalIndicator}>
             <RiQuestionLine style={{ fontSize: '0.9rem' }} />
-            <Text variant="body-x-small">Conditional</Text>
+            <Text variant="body-x-small">{t('nodes.conditional')}</Text>
           </Box>
-          <Tooltip>{`Conditional: ${nodeData.if}`}</Tooltip>
+          <Tooltip>{t('nodes.conditionalTooltip', { condition: String(nodeData.if) })}</Tooltip>
         </TooltipTrigger>
       )}
 
       {hasErrors && (
         <Box className={styles.errorIndicator}>
           <RiErrorWarningLine />
-          <Text variant="body-x-small">Configuration error</Text>
+          <Text variant="body-x-small">{t('nodes.configurationError')}</Text>
         </Box>
       )}
 

@@ -58,6 +58,75 @@ app:
         disabled: false
 ```
 
+## Translations
+
+All of the explorer's own UI text (the page title, stats, filters, view toggles, plugin cards, table
+column headings, status labels, extension type labels and the details panel) is translatable. The
+plugin ships English only and exports `frontendExtensionsExplorerTranslationRef` (translation ref id
+`frontend-extensions-explorer`) so you can provide your own translations or override individual
+strings. The full list of message keys and their English defaults is in the plugin's
+`src/translation.ts`. Data read from the app tree, such as extension IDs, plugin IDs, attachment
+points and configuration values, is shown as is and is not translated.
+
+To add a language, register a translation resource with `TranslationBlueprint` from
+`@backstage/plugin-app-react`:
+
+```ts
+import {
+  createFrontendModule,
+  createTranslationResource,
+} from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { frontendExtensionsExplorerTranslationRef } from '@terasky/backstage-plugin-frontend-extensions-explorer';
+
+const extensionsExplorerGerman = TranslationBlueprint.make({
+  name: 'frontend-extensions-explorer-de',
+  params: {
+    resource: createTranslationResource({
+      ref: frontendExtensionsExplorerTranslationRef,
+      translations: { de: () => import('./frontend-extensions-explorer-de') },
+    }),
+  },
+});
+
+// Add this module to your app's `features`.
+export const translationsModule = createFrontendModule({
+  pluginId: 'app',
+  extensions: [extensionsExplorerGerman],
+});
+```
+
+```ts
+// frontend-extensions-explorer-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { frontendExtensionsExplorerTranslationRef } from '@terasky/backstage-plugin-frontend-extensions-explorer';
+
+export default createTranslationMessages({
+  ref: frontendExtensionsExplorerTranslationRef,
+  messages: {
+    'page.title': 'Erweiterungs-Explorer',
+    'actions.collapseAll': 'Alle einklappen',
+    'actions.expandAll': 'Alle ausklappen',
+  },
+});
+```
+
+To change some English strings without adding a language, pass the messages directly:
+
+```ts
+const extensionsExplorerOverrides = TranslationBlueprint.make({
+  name: 'frontend-extensions-explorer-overrides',
+  params: {
+    resource: createTranslationMessages({
+      ref: frontendExtensionsExplorerTranslationRef,
+      messages: { 'page.title': 'Extensions' },
+    }),
+  },
+});
+```
+
+Keys you leave out fall back to the English defaults.
+
 ## Best Practices
 
 1. **Development / staging only** — Consider shipping this plugin enabled only in non-production environments to avoid exposing internal configuration structure to end users.

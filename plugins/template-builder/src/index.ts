@@ -60,6 +60,7 @@ export {
   templateEditorEntityCard,
 } from './plugin';
 export { templateBuilderApiRef, DefaultTemplateBuilderApi } from './api';
+export { templateBuilderTranslationRef } from './translation';
 export type { TemplateBuilderApi } from './api';
 export { TemplateBuilderPage } from './components/TemplateBuilderPage';
 export { TemplateEditorCard } from './components/TemplateEditorCard';

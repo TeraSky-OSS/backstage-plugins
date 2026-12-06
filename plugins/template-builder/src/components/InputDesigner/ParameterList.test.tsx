@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render } from '../../__testUtils__/render';
 import '@testing-library/jest-dom';
 import { ParameterList } from './ParameterList';
 import type { ParameterStep } from '../../types';

@@ -3,6 +3,8 @@ import { Box, Card, CardBody, CardHeader, Flex, Text } from '@backstage/ui';
 import { ExpressionBuilder } from './ExpressionBuilder';
 import type { ActionNodeData, ParameterStep, PropertySchema } from '../../types';
 import styles from './MappingPanel.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface MappingPanelProps {
   action: ActionNodeData;
@@ -19,6 +21,7 @@ export interface MappingPanelProps {
 
 export function MappingPanel(props: MappingPanelProps) {
   const { action, actionSchema, parameters, previousSteps, onUpdateInputs } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const inputProperties = actionSchema?.input?.properties || {};
   const requiredInputs = actionSchema?.input?.required || [];
@@ -37,7 +40,7 @@ export function MappingPanel(props: MappingPanelProps) {
         vars.push({
           label: `parameters.${fieldName}`,
           value: `\${{ parameters.${fieldName} }}`,
-          group: 'Parameters',
+          group: t('mappingPanel.groupParameters'),
         });
       });
     });
@@ -47,7 +50,7 @@ export function MappingPanel(props: MappingPanelProps) {
       vars.push({
         label: `steps.${step.id}.output`,
         value: `\${{ steps.${step.id}.output }}`,
-        group: 'Step Outputs',
+        group: t('mappingPanel.groupStepOutputs'),
       });
     });
 
@@ -56,17 +59,17 @@ export function MappingPanel(props: MappingPanelProps) {
       {
         label: 'user.entity.metadata.name',
         value: '\${{ user.entity.metadata.name }}',
-        group: 'Built-in',
+        group: t('mappingPanel.groupBuiltIn'),
       },
       {
         label: 'user.ref',
         value: '\${{ user.ref }}',
-        group: 'Built-in',
+        group: t('mappingPanel.groupBuiltIn'),
       }
     );
 
     return vars;
-  }, [parameters, previousSteps]);
+  }, [parameters, previousSteps, t]);
 
   if (Object.keys(inputProperties).length === 0) {
     return (
@@ -79,7 +82,7 @@ export function MappingPanel(props: MappingPanelProps) {
         </CardHeader>
         <Flex direction="column" align="center" justify="center" p="8">
           <Text variant="body-medium" color="secondary">
-            This action has no configurable inputs
+            {t('mappingPanel.noInputs')}
           </Text>
         </Flex>
       </Card>
