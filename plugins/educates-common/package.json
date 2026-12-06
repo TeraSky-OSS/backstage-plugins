@@ -36,7 +36,6 @@
     "postpack": "backstage-cli package postpack"
   },
   "dependencies": {
-    "@backstage/core-plugin-api": "^1.13.0",
     "@backstage/plugin-permission-common": "^0.9.13"
   },
   "peerDependencies": {
