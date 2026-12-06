@@ -54,6 +54,26 @@ export class RGDTemplateEntityProvider implements EntityProvider {
    * later complete run can still remove these entities if they disappear.
    */
   private readonly rgdColdAcceptedKey = 'k8s-ingestor:rgd-refs:cold-accepted';
+  /** In-memory stand-in for rgdColdAcceptedKey when no cache is supplied. */
+  private rgdColdAcceptedInMemory: string[] | undefined;
+
+  private async readRgdColdAccepted(): Promise<string[]> {
+    if (!this.cache) return this.rgdColdAcceptedInMemory ?? [];
+    return (await this.cache.get<string[]>(this.rgdColdAcceptedKey)) ?? [];
+  }
+  private async writeRgdColdAccepted(refs: Set<string>): Promise<void> {
+    if (refs.size === 0) {
+      await this.clearRgdColdAccepted();
+    } else if (this.cache) {
+      await this.cache.set(this.rgdColdAcceptedKey, [...refs]);
+    } else {
+      this.rgdColdAcceptedInMemory = [...refs];
+    }
+  }
+  private async clearRgdColdAccepted(): Promise<void> {
+    this.rgdColdAcceptedInMemory = undefined;
+    await this.cache?.delete(this.rgdColdAcceptedKey);
+  }
 
   private rgdToRef(entity: Entity): string {
     const ns = entity.metadata.namespace ?? 'default';
@@ -128,13 +148,13 @@ export class RGDTemplateEntityProvider implements EntityProvider {
         // cold runs whose full sync was deferred.
         const prevRefs = new Set([
           ...(await this.readRgdRefs()),
-          ...((await this.cache?.get<string[]>(this.rgdColdAcceptedKey)) ?? []),
+          ...(await this.readRgdColdAccepted()),
         ]);
         if (prevRefs.size > 0) {
           const removed = [...prevRefs].map(r => this.rgdBuildStub(r));
           await this.connection.applyMutation({ type: 'delta', added: [], removed: wrap(removed) });
           await this.clearRgdRefs();
-          await this.cache?.delete(this.rgdColdAcceptedKey);
+          await this.clearRgdColdAccepted();
         }
         return;
       }
@@ -176,7 +196,7 @@ export class RGDTemplateEntityProvider implements EntityProvider {
           entities: wrap(entities),
         });
         await this.writeRgdRefs(currentRefs);
-        await this.cache?.delete(this.rgdColdAcceptedKey);
+        await this.clearRgdColdAccepted();
         this.logger.info(
           `RGD full sync (no previous ref state): ${entities.length} entities`,
         );
@@ -187,7 +207,7 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       // cold runs upserted instead, so those entities can still be removed.
       const prevRefs = new Set(
         coldCache
-          ? ((await this.cache?.get<string[]>(this.rgdColdAcceptedKey)) ?? [])
+          ? await this.readRgdColdAccepted()
           : storedRefs ?? [],
       );
       // Re-emit every current entity, not only the new refs: the catalog's delta
@@ -215,11 +235,7 @@ export class RGDTemplateEntityProvider implements EntityProvider {
         // The full sync was skipped: leave the refs key missing so the next
         // run retries it instead of treating the cache as warm, and record
         // what this run upserted under its own key.
-        if (nextRefs.size > 0) {
-          await this.cache?.set(this.rgdColdAcceptedKey, [...nextRefs]);
-        } else {
-          await this.cache?.delete(this.rgdColdAcceptedKey);
-        }
+        await this.writeRgdColdAccepted(nextRefs);
         this.logger.info(
           'RGD full sync deferred (incomplete or empty fetch); retrying on the next run',
         );

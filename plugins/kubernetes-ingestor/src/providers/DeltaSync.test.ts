@@ -353,7 +353,7 @@ describe('XRDTemplateEntityProvider delta sync', () => {
   let templates: Entity[];
   let complete: boolean;
 
-  function makeProvider(cache: ReturnType<typeof makeCache>) {
+  function makeProvider(cache: ReturnType<typeof makeCache> | undefined) {
     jest
       .spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
       .mockImplementation(async () => ({ objects: [{}], complete }));
@@ -432,6 +432,20 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(false);
   });
 
+  it('also removes them when no cache is supplied', async () => {
+    complete = false;
+    const { provider, connection } = makeProvider(undefined);
+    await provider.connect(connection as any);
+    await provider.run();
+
+    complete = true;
+    templates = [];
+    await provider.run();
+    const delta = connection.applyMutation.mock.calls[1][0];
+    expect(delta.type).toBe('delta');
+    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+  });
+
   it('removes nothing on a warm run with a partial fetch', async () => {
     const { provider, connection } = makeProvider(makeCache());
     await provider.connect(connection as any);
@@ -456,7 +470,7 @@ describe('RGDTemplateEntityProvider delta sync', () => {
   let templates: Entity[];
   let complete: boolean;
 
-  function makeProvider(cache: ReturnType<typeof makeCache>) {
+  function makeProvider(cache: ReturnType<typeof makeCache> | undefined) {
     jest
       .spyOn(RGDDataProvider.prototype, 'fetchRGDObjectsWithStatus')
       .mockImplementation(async () => ({ objects: [{}], complete }));
@@ -530,6 +544,20 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     expect(delta.type).toBe('delta');
     expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
     expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(false);
+  });
+
+  it('also removes them when no cache is supplied', async () => {
+    complete = false;
+    const { provider, connection } = makeProvider(undefined);
+    await provider.connect(connection as any);
+    await provider.run();
+
+    complete = true;
+    templates = [];
+    await provider.run();
+    const delta = connection.applyMutation.mock.calls[1][0];
+    expect(delta.type).toBe('delta');
+    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
   });
 });
 

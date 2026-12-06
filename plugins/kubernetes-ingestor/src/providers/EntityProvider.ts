@@ -127,6 +127,26 @@ export class XRDTemplateEntityProvider implements EntityProvider {
    * later complete run can still remove these entities if they disappear.
    */
   private readonly xrdColdAcceptedKey = 'k8s-ingestor:xrd-refs:cold-accepted';
+  /** In-memory stand-in for xrdColdAcceptedKey when no cache is supplied. */
+  private xrdColdAcceptedInMemory: string[] | undefined;
+
+  private async readXrdColdAccepted(): Promise<string[]> {
+    if (!this.cache) return this.xrdColdAcceptedInMemory ?? [];
+    return (await this.cache.get<string[]>(this.xrdColdAcceptedKey)) ?? [];
+  }
+  private async writeXrdColdAccepted(refs: Set<string>): Promise<void> {
+    if (refs.size === 0) {
+      await this.clearXrdColdAccepted();
+    } else if (this.cache) {
+      await this.cache.set(this.xrdColdAcceptedKey, [...refs]);
+    } else {
+      this.xrdColdAcceptedInMemory = [...refs];
+    }
+  }
+  private async clearXrdColdAccepted(): Promise<void> {
+    this.xrdColdAcceptedInMemory = undefined;
+    await this.cache?.delete(this.xrdColdAcceptedKey);
+  }
 
   private xrdToRef(entity: Entity): string {
     const ns = entity.metadata.namespace ?? 'default';
@@ -332,7 +352,7 @@ export class XRDTemplateEntityProvider implements EntityProvider {
           entities: wrap(entities),
         });
         await this.writeXrdRefs(currentRefs);
-        await this.cache?.delete(this.xrdColdAcceptedKey);
+        await this.clearXrdColdAccepted();
         this.logger.info(
           `XRD full sync (no previous ref state): ${entities.length} entities`,
         );
@@ -343,7 +363,7 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       // cold runs upserted instead, so those entities can still be removed.
       const prevRefs = new Set(
         coldCache
-          ? ((await this.cache?.get<string[]>(this.xrdColdAcceptedKey)) ?? [])
+          ? await this.readXrdColdAccepted()
           : storedRefs ?? [],
       );
       // Re-emit every current entity, not only the new refs: the catalog's delta
@@ -371,11 +391,7 @@ export class XRDTemplateEntityProvider implements EntityProvider {
         // The full sync was skipped: leave the refs key missing so the next
         // run retries it instead of treating the cache as warm, and record
         // what this run upserted under its own key.
-        if (nextRefs.size > 0) {
-          await this.cache?.set(this.xrdColdAcceptedKey, [...nextRefs]);
-        } else {
-          await this.cache?.delete(this.xrdColdAcceptedKey);
-        }
+        await this.writeXrdColdAccepted(nextRefs);
         this.logger.info(
           'XRD full sync deferred (incomplete or empty fetch); retrying on the next run',
         );
