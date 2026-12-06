@@ -1,5 +1,5 @@
 module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
-  // Migrated to @backstage/ui (BUI) — see MUI_TO_BUI_MIGRATION.md. Do not reintroduce MUI here.
-  restrictedImports: ['@material-ui/core', '@material-ui/lab'],
-  restrictedImportPatterns: ['@material-ui/*'],
+  // UI is built with @backstage/ui (BUI); no direct Material UI. See MUI_TO_BUI_MIGRATION.md.
+  restrictedImports: ['@material-ui/core', '@material-ui/icons', '@material-ui/lab'],
+  restrictedImportPatterns: ['@material-ui/*', '@mui/*'],
 });
