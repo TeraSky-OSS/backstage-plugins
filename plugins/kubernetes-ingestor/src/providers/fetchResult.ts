@@ -50,6 +50,25 @@ export class ForbiddenClusterTracker {
     }
     return { withinGrace, accepted };
   }
+
+  /**
+   * Per-cluster variant of `record`, for reads made inside each cluster's own
+   * fetch. Call it once per cluster per run, with whether that read was a 403.
+   */
+  recordCluster(cluster: string, forbidden: boolean): 'ok' | 'withinGrace' | 'accepted' {
+    if (!forbidden) {
+      this.consecutiveRuns.delete(cluster);
+      return 'ok';
+    }
+    const runs = (this.consecutiveRuns.get(cluster) ?? 0) + 1;
+    this.consecutiveRuns.set(cluster, runs);
+    if (runs < this.graceRuns) return 'withinGrace';
+    return runs === this.graceRuns ? 'accepted' : 'ok';
+  }
+}
+
+export function isNotFound(error: unknown): boolean {
+  return (error as { statusCode?: number } | undefined)?.statusCode === 404;
 }
 
 /** The grace period shared with orphan protection. */

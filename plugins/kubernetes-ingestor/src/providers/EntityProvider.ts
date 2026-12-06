@@ -2660,6 +2660,7 @@ export class KubernetesEntityProvider implements EntityProvider {
    */
   private eventsDuringRun: DeltaEvent[] | null = null;
   private readonly forbiddenTracker: ForbiddenClusterTracker;
+  private readonly rgdInstanceForbiddenTracker: ForbiddenClusterTracker;
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2675,6 +2676,7 @@ export class KubernetesEntityProvider implements EntityProvider {
       'kubernetesIngestor.orphanProtection.gracePeriodRuns',
     ) ?? 3;
     this.forbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
+    this.rgdInstanceForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.logger = {
       silent: true,
       format: undefined,
@@ -2998,15 +3000,6 @@ export class KubernetesEntityProvider implements EntityProvider {
       // nothing and does not full-sync.
       const workloadTypes = await kubernetesDataProvider.buildBaseWorkloadTypesWithStatus(xrdResult);
       const baseWorkloadTypes = workloadTypes.types;
-      // A 403 counts as unread until it has lasted for the grace period.
-      const forbidden = this.forbiddenTracker.record(workloadTypes.forbiddenClusters);
-      for (const cluster of forbidden.accepted) {
-        this.logger.warn(
-          `Cluster ${cluster} has answered 403 for XRD reads for several runs; treating it as having none.`,
-        );
-      }
-      const workloadTypesComplete =
-        workloadTypes.complete && forbidden.withinGrace.length === 0;
       // The mapping feeds Crossplane claim translation and the plural fallback in
       // buildKubernetesApiPath, which the delta-update subscriber uses for every kind once
       // kubernetesIngestor.events.topic is configured. It is only dead weight when neither is
@@ -3014,10 +3007,28 @@ export class KubernetesEntityProvider implements EntityProvider {
       // credentials cannot read apiextensions.k8s.io (for example EKS access entries with
       // AmazonEKSViewPolicy).
       const deltaEventsEnabled = !!this.config.getOptionalString('kubernetesIngestor.events.topic');
-      const crdMapping =
+      const crdMappingResult =
         isCrossplaneEnabled || deltaEventsEnabled
-          ? await kubernetesDataProvider.fetchCRDMapping()
-          : {};
+          ? await kubernetesDataProvider.fetchCRDMappingWithStatus()
+          : { mapping: {}, complete: true, forbiddenClusters: [] as string[] };
+      const crdMapping = crdMappingResult.mapping;
+      // Claims whose CRD mapping is missing translate to nothing, so a mapping
+      // that missed a cluster makes their entities look deleted. That only
+      // matters when claims are translated (Crossplane enabled).
+      const mappingForbidden = isCrossplaneEnabled ? crdMappingResult.forbiddenClusters : [];
+      const mappingComplete = !isCrossplaneEnabled || crdMappingResult.complete;
+
+      // A 403 counts as unread until it has lasted for the grace period.
+      const forbidden = this.forbiddenTracker.record(
+        new Set([...workloadTypes.forbiddenClusters, ...mappingForbidden]),
+      );
+      for (const cluster of forbidden.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for XRD or CRD reads for several runs; treating it as having none.`,
+        );
+      }
+      const workloadTypesComplete =
+        workloadTypes.complete && mappingComplete && forbidden.withinGrace.length === 0;
 
       // Cache lookups for delta (event-bus) updates
       this.cachedCompositeKindLookup = compositeKindLookup;
@@ -3058,8 +3069,24 @@ export class KubernetesEntityProvider implements EntityProvider {
       const clusterResults = await Promise.all(activeClusters.map(async clusterName => {
         let entities: Entity[];
         const counts = { k8s: 0, claims: 0, composites: 0, kro: 0 };
+        // Whether this cluster's own reads were complete (see the KRO 403 below).
+        let clusterComplete = workloadTypesComplete;
         try {
-          const resources = await kubernetesDataProvider.fetchForCluster(clusterName, baseWorkloadTypes);
+          const fetchStatus = { rgdForbidden: false };
+          const resources = await kubernetesDataProvider.fetchForCluster(
+            clusterName, baseWorkloadTypes, fetchStatus,
+          );
+          // A 403 listing RGDs hides that cluster's KRO instance kinds; give it
+          // the same grace period as the other 403s before accepting it.
+          const rgdState = this.rgdInstanceForbiddenTracker.recordCluster(
+            clusterName, fetchStatus.rgdForbidden,
+          );
+          if (rgdState === 'withinGrace') clusterComplete = false;
+          if (rgdState === 'accepted') {
+            this.logger.warn(
+              `Cluster ${clusterName} has answered 403 for KRO RGD reads for several runs; treating it as having none.`,
+            );
+          }
           const translatedEntities: Entity[] = [];
           for (const k8s of resources) {
             if (!k8s) continue;
@@ -3091,13 +3118,13 @@ export class KubernetesEntityProvider implements EntityProvider {
         // delta upsert skips entities whose content is unchanged, and this is
         // the only way changes to already-ingested resources reach the catalog.
         const newCount = [...currentRefs].filter(ref => !prevRefs.has(ref)).length;
-        const removed = workloadTypesComplete
+        const removed = clusterComplete
           ? [...prevRefs]
               .filter(ref => !currentRefs.has(ref))
               .map(ref => this.buildStub(ref))
           : [];
         // Keep refs a partial view missed, so a later complete run removes them.
-        const nextRefs = workloadTypesComplete
+        const nextRefs = clusterComplete
           ? currentRefs
           : new Set([...prevRefs, ...currentRefs]);
 
@@ -3118,7 +3145,7 @@ export class KubernetesEntityProvider implements EntityProvider {
           `Delta sync for cluster ${clusterName}: upserted=${entities.length} (new=${newCount}) / removed=${removed.length} ` +
           `(k8s=${counts.k8s} claims=${counts.claims} composites=${counts.composites} kro=${counts.kro})`,
         );
-        return { clusterName, ok: true as const, entities };
+        return { clusterName, ok: true as const, entities, complete: clusterComplete };
       }));
 
       if (needsFullSync) {
@@ -3135,6 +3162,7 @@ export class KubernetesEntityProvider implements EntityProvider {
           workloadTypesComplete &&
           activeClusters.length > 0 &&
           okResults.length === activeClusters.length &&
+          okResults.every(r => r.complete) &&
           absentKnownClusters.length === 0;
 
         if (canFullSync) {
@@ -3170,9 +3198,11 @@ export class KubernetesEntityProvider implements EntityProvider {
           await this.setFullSyncPending(true);
           let reason: string;
           if (!workloadTypesComplete) {
-            reason = 'XRD discovery did not reach every cluster';
+            reason = 'XRD or CRD discovery did not reach every cluster';
           } else if (absentKnownClusters.length > 0) {
             reason = `cluster(s) ${absentKnownClusters.join(', ')} are absent within their grace period`;
+          } else if (okResults.some(r => !r.complete)) {
+            reason = 'KRO RGD discovery answered 403 within its grace period';
           } else {
             reason = 'the ref cache had no previous state and not every cluster synced';
           }

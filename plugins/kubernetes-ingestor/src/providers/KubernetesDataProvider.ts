@@ -7,7 +7,7 @@ import {
   KubernetesResourceFilterInput,
 } from '../types';
 import { XRDDataProvider } from './XRDDataProvider';
-import type { ClusterFetchResult } from './fetchResult';
+import { isForbidden, isNotFound, type ClusterFetchResult } from './fetchResult';
 
 export interface WorkloadType {
   group: string;
@@ -182,7 +182,11 @@ export class KubernetesDataProvider {
    * Per-cluster dynamic types (claims, KRO instances, generic CRDs) are appended to a
    * local copy of baseWorkloadTypes so they never accumulate across calls.
    */
-  async fetchForCluster(clusterName: string, baseWorkloadTypes: WorkloadType[]): Promise<any[]> {
+  async fetchForCluster(
+    clusterName: string,
+    baseWorkloadTypes: WorkloadType[],
+    status?: { rgdForbidden: boolean },
+  ): Promise<any[]> {
     const isCrossplaneEnabled = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.enabled') ?? true;
     const isKROEnabled = this.config.getOptionalBoolean('kubernetesIngestor.kro.enabled') ?? false;
     const passesBuiltInEligibility =
@@ -238,7 +242,18 @@ export class KubernetesDataProvider {
           }
         }
       } catch (error) {
-        this.logger.warn(`Failed to fetch KRO RGDs for cluster ${clusterName}: ${error}`);
+        // 404: KRO is not installed here, so there are no instances. 403: the
+        // caller decides, across runs, whether that is a blip or the real
+        // state. Anything else means the instance kinds are unknown, so the
+        // cluster cannot be treated as read: absent instances would look deleted.
+        if (isForbidden(error)) {
+          if (status) status.rgdForbidden = true;
+          this.logger.warn(`Forbidden to list KRO RGDs in cluster ${clusterName}: ${error}`);
+        } else if (isNotFound(error)) {
+          this.logger.debug(`KRO RGDs not found in cluster ${clusterName}: ${error}`);
+        } else {
+          throw error;
+        }
       }
     }
 
@@ -464,6 +479,26 @@ export class KubernetesDataProvider {
   }
 
   async fetchCRDMapping(): Promise<Record<string, string>> {
+    return (await this.fetchCRDMappingWithStatus()).mapping;
+  }
+
+  /**
+   * The CRD mapping plus whether every cluster's CRDs were read. Crossplane
+   * claims whose mapping is missing translate to nothing, so an incomplete
+   * mapping must not be used to remove (or full-sync away) their entities.
+   */
+  async fetchCRDMappingWithStatus(): Promise<{
+    mapping: Record<string, string>;
+    complete: boolean;
+    forbiddenClusters: string[];
+  }> {
+    const forbiddenClusters = new Set<string>();
+    let complete = true;
+    const incomplete = (mapping: Record<string, string>) => ({
+      mapping,
+      complete: false,
+      forbiddenClusters: [...forbiddenClusters],
+    });
     try {
       // Get allowed clusters from config or discover them
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
@@ -476,13 +511,13 @@ export class KubernetesDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return {};
+          return incomplete({});
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found for CRD mapping.');
-        return {};
+        return incomplete({});
       }
 
       const crdMapping: Record<string, string> = {};
@@ -503,6 +538,8 @@ export class KubernetesDataProvider {
             }
           });
         } catch (clusterError) {
+          if (isForbidden(clusterError)) forbiddenClusters.add(clusterName);
+          else complete = false;
           // A cluster whose credentials cannot read CRDs is not a failure of the ingest itself:
           // the mapping is optional and only used for Crossplane claims, so reporting it as an
           // error turns a healthy run into an error log (and alert) every task interval.
@@ -522,10 +559,10 @@ export class KubernetesDataProvider {
         }
       }
 
-      return crdMapping;
+      return { mapping: crdMapping, complete, forbiddenClusters: [...forbiddenClusters] };
     } catch (error) {
       this.logger.error('Error fetching Kubernetes objects:', error as Error);
-      return {};
+      return incomplete({});
     }
   }
 

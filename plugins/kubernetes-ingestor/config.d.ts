@@ -494,9 +494,13 @@ export interface Config {
       /**
        * Number of consecutive scheduled runs a cluster must be absent from
        * getClusters() before its entities are removed from the catalog.
-       * Also the number of consecutive runs a cluster must answer 403 to
-       * XRD/CRD/RGD reads before the 403 is accepted (until then the cluster
-       * counts as unread, so nothing it held is removed and no full sync runs).
+       * Also the number of consecutive runs a cluster must answer 403 to an
+       * XRD, generic CRD or KRO RGD read, to the CRD mapping read (when
+       * Crossplane is enabled) or to the RGD read for KRO instance ingestion,
+       * before the 403 is accepted. Until then the cluster counts as unread, so
+       * nothing it held is removed and no full sync runs. Once accepted, only
+       * entities with recorded refs are removed: with a cold ref cache, earlier
+       * entities stay until access returns or the cache warms.
        * Defaults to 3. Set to 0 to disable grace period (immediate removal).
        * Increase for environments where cluster registration is slow.
        * @default 3

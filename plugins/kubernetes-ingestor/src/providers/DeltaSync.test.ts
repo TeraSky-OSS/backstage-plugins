@@ -124,6 +124,102 @@ describe('KubernetesEntityProvider delta sync', () => {
     expect(cache.store.get('k8s-ingestor:known-clusters')).toEqual(['c1', 'c2']);
   });
 
+  describe('with Crossplane claims (CRD mapping)', () => {
+    let mapping: { mapping: Record<string, string>; complete: boolean; forbiddenClusters: string[] };
+
+    function makeCrossplaneProvider(cache: ReturnType<typeof makeCache>) {
+      const made = makeProvider(cache);
+      (made.provider as any).config = new ConfigReader({
+        kubernetesIngestor: {
+          components: { enabled: true },
+          crossplane: { enabled: true },
+          kro: { enabled: false },
+        },
+      });
+      jest.spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
+        .mockResolvedValue({ objects: [], complete: true, forbiddenClusters: [] });
+      jest.spyOn(KubernetesDataProvider.prototype, 'fetchCRDMappingWithStatus')
+        .mockImplementation(async () => mapping);
+      return made;
+    }
+
+    beforeEach(() => {
+      mapping = { mapping: {}, complete: true, forbiddenClusters: [] };
+    });
+
+    it('defers the cold full sync when the CRD mapping read failed', async () => {
+      mapping = { mapping: {}, complete: false, forbiddenClusters: [] };
+      const { provider, connection } = makeCrossplaneProvider(makeCache());
+      await provider.connect(connection as any);
+      await provider.run();
+      expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta']);
+
+      mapping = { mapping: {}, complete: true, forbiddenClusters: [] };
+      await provider.run();
+      expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toContain('full');
+    });
+
+    it('removes nothing while a CRD mapping 403 is within its grace period', async () => {
+      const { provider, connection } = makeCrossplaneProvider(makeCache());
+      await provider.connect(connection as any);
+      await provider.run(); // cold and complete: full sync
+
+      mapping = { mapping: {}, complete: true, forbiddenClusters: ['c1'] };
+      clusterResources.c1 = []; // the claim no longer translates
+      connection.applyMutation.mockClear();
+      await provider.run();
+      await provider.run();
+      const removedSoFar = connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? []);
+      expect(removedSoFar).toEqual([]);
+
+      connection.applyMutation.mockClear();
+      await provider.run(); // third 403: accepted
+      const removed = connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? []);
+      expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['demo']);
+    });
+  });
+
+  it('removes nothing from a cluster while its KRO RGD 403 is within the grace period', async () => {
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    let c1RgdForbidden = false;
+    jest
+      .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
+      .mockImplementation(async (clusterName: string, _types: any, status?: { rgdForbidden: boolean }) => {
+        if (clusterName === 'c1' && c1RgdForbidden && status) status.rgdForbidden = true;
+        const r = clusterResources[clusterName];
+        if (r instanceof Error) throw r;
+        return (r ?? []).map(x => ({ ...x, clusterName }));
+      });
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: full sync
+
+    c1RgdForbidden = true;
+    clusterResources.c1 = []; // instances hidden by the 403
+    connection.applyMutation.mockClear();
+    await provider.run();
+    await provider.run();
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+    expect(cache.store.get('k8s-ingestor:refs:c1')).toEqual(['component:default/demo']);
+
+    await provider.run(); // third 403: accepted
+    const removed = connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? []);
+    expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['demo']);
+  });
+
+  it('defers the cold full sync while a KRO RGD 403 is within the grace period', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    jest
+      .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
+      .mockImplementation(async (clusterName: string, _types: any, status?: { rgdForbidden: boolean }) => {
+        if (clusterName === 'c1' && status) status.rgdForbidden = true;
+        return ((clusterResources[clusterName] as any[]) ?? []).map(x => ({ ...x, clusterName }));
+      });
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta']);
+  });
+
   it('does not hold back a fast cluster while a slow cluster is still being fetched', async () => {
     let releaseC2!: () => void;
     const c2Gate = new Promise<void>(resolve => {
@@ -740,6 +836,68 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
   });
 
+  // Real RGDDataProvider over a fake cluster API, so both 403 paths (the RGD
+  // list and the per-RGD CRD lookup) go through the fetcher and the tracker.
+  describe.each([
+    ['the RGD list', 'list'],
+    ['the per-RGD CRD lookup', 'crd'],
+  ])('a 403 on %s', (_label, path) => {
+    it('removes nothing within the grace period, and a recovery restarts the grace period', async () => {
+      let forbiddenPath: string | undefined;
+      let rgdNames = ['web'];
+      const fetcher = {
+        getClusters: jest.fn(async () => ['c1']),
+        fetchResources: jest.fn(async ({ resourcePath }: { resourcePath: string }) => {
+          const isList = resourcePath.startsWith('kro.run/');
+          if (forbiddenPath === (isList ? 'list' : 'crd')) {
+            throw Object.assign(new Error('forbidden'), { statusCode: 403 });
+          }
+          return isList
+            ? rgdNames.map(name => ({ metadata: { name, uid: name }, status: { state: 'Active' } }))
+            : [{ spec: { group: 'kro.run', names: { kind: 'Web', plural: 'webs' }, versions: [] } }];
+        }),
+      };
+      const provider = new RGDTemplateEntityProvider(
+        { run: jest.fn() } as any,
+        logger as any,
+        config,
+        fetcher as any,
+        makeCache() as any,
+      );
+      jest
+        .spyOn(provider as any, 'translateRGDToTemplate')
+        .mockImplementation((rgd: any) => [component(rgd.metadata.name, 'team-a')]);
+      jest.spyOn(provider as any, 'translateRGDToAPI').mockReturnValue([]);
+      const connection = { applyMutation: jest.fn().mockResolvedValue(undefined) };
+      await provider.connect(connection as any);
+      const removedNames = () =>
+        connection.applyMutation.mock.calls
+          .at(-1)![0].removed?.map((r: any) => r.entity.metadata.name) ?? [];
+
+      await provider.run(); // cold and complete: full sync with 'web'
+      expect(connection.applyMutation.mock.calls[0][0].type).toBe('full');
+
+      forbiddenPath = path;
+      await provider.run(); // 403 run 1
+      await provider.run(); // 403 run 2
+      expect(removedNames()).toEqual([]);
+
+      forbiddenPath = undefined; // access is back, and 'web' was deleted meanwhile
+      rgdNames = [];
+      await provider.run();
+      expect(removedNames()).toEqual(['web']);
+
+      rgdNames = ['web'];
+      await provider.run(); // re-added
+      forbiddenPath = path;
+      await provider.run(); // a new 403 starts a fresh grace period: nothing removed
+      await provider.run();
+      expect(removedNames()).toEqual([]);
+      await provider.run(); // third consecutive 403: accepted, now removed
+      expect(removedNames()).toEqual(['web']);
+    });
+  });
+
   it('removes entities after a full sync and an empty fetch when no cache is supplied', async () => {
     const { provider, connection } = makeProvider(undefined);
     await provider.connect(connection as any);
@@ -776,7 +934,9 @@ describe('KubernetesEntityProvider XRD discovery', () => {
       .mockResolvedValue(xrdRead);
     const lookupArgs = jest.spyOn(XRDDataProvider.prototype, 'buildCompositeKindLookup');
     const workloadTypes = jest.spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypesWithStatus');
-    jest.spyOn(KubernetesDataProvider.prototype, 'fetchCRDMapping').mockResolvedValue({});
+    jest
+      .spyOn(KubernetesDataProvider.prototype, 'fetchCRDMappingWithStatus')
+      .mockResolvedValue({ mapping: {}, complete: true, forbiddenClusters: [] });
     jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster').mockResolvedValue([]);
     const provider = new KubernetesEntityProvider(
       { run: jest.fn() } as any,
@@ -831,6 +991,98 @@ describe('fetch completeness reporting', () => {
     const result = await fetch();
     expect(result.complete).toBe(true);
     expect(result.forbiddenClusters).toEqual(['bad']);
+  });
+
+  it('RGD: a 403 on the per-RGD CRD lookup is reported as forbidden, and clears once readable', async () => {
+    let crdForbidden = true;
+    const fetcher = {
+      getClusters: jest.fn(async () => ['c1']),
+      fetchResources: jest.fn(async ({ resourcePath }: { resourcePath: string }) => {
+        if (resourcePath.startsWith('kro.run/')) {
+          return [{ metadata: { name: 'web', uid: 'web' }, status: { state: 'Active' } }];
+        }
+        if (crdForbidden) throw Object.assign(new Error('forbidden'), { statusCode: 403 });
+        return [{ spec: { group: 'kro.run', names: { kind: 'Web', plural: 'webs' } } }];
+      }),
+    };
+    const rgds = new RGDDataProvider(fetcher as any, rgdConfig, logger as any);
+    expect(await rgds.fetchRGDObjectsWithStatus()).toEqual({
+      objects: [],
+      complete: true,
+      forbiddenClusters: ['c1'],
+    });
+
+    crdForbidden = false;
+    const retried = await rgds.fetchRGDObjectsWithStatus();
+    expect(retried.complete).toBe(true);
+    expect(retried.forbiddenClusters).toEqual([]);
+    expect(retried.objects).toHaveLength(1);
+  });
+
+  it('CRD mapping: reports a forbidden cluster separately and a failed one as incomplete', async () => {
+    const config = new ConfigReader({ kubernetesIngestor: {} });
+    const forbidden = await new KubernetesDataProvider(fetcherFailing(403) as any, config, logger)
+      .fetchCRDMappingWithStatus();
+    expect(forbidden).toEqual({ mapping: {}, complete: true, forbiddenClusters: ['bad'] });
+
+    const failed = await new KubernetesDataProvider(fetcherFailing(503) as any, config, logger)
+      .fetchCRDMappingWithStatus();
+    expect(failed.complete).toBe(false);
+    expect(failed.forbiddenClusters).toEqual([]);
+  });
+
+  it.each([
+    [403, 'reports it', { rgdForbidden: true }],
+    [404, 'treats KRO as not installed', { rgdForbidden: false }],
+  ])('fetchForCluster: a %s listing KRO RGDs %s', async (status, _label, expected) => {
+    const config = new ConfigReader({
+      kubernetesIngestor: {
+        crossplane: { enabled: false },
+        kro: { enabled: true, instances: { ingestAllInstances: true } },
+      },
+    });
+    const fetcher = {
+      getClusters: jest.fn(async () => ['c1']),
+      fetchResources: jest.fn(async ({ resourcePath }: { resourcePath: string }) => {
+        if (resourcePath.startsWith('kro.run/')) {
+          throw Object.assign(new Error(`status ${status}`), { statusCode: status });
+        }
+        return [];
+      }),
+    };
+    const fetchStatus = { rgdForbidden: false };
+    await expect(
+      new KubernetesDataProvider(fetcher as any, config, logger).fetchForCluster('c1', [], fetchStatus),
+    ).resolves.toEqual(expect.any(Array));
+    expect(fetchStatus).toEqual(expected);
+  });
+
+  it('fetchForCluster: any other error listing KRO RGDs fails the cluster', async () => {
+    const config = new ConfigReader({
+      kubernetesIngestor: {
+        crossplane: { enabled: false },
+        kro: { enabled: true, instances: { ingestAllInstances: true } },
+      },
+    });
+    const fetcher = {
+      getClusters: jest.fn(async () => ['c1']),
+      fetchResources: jest.fn(async () => {
+        throw Object.assign(new Error('status 503'), { statusCode: 503 });
+      }),
+    };
+    await expect(
+      new KubernetesDataProvider(fetcher as any, config, logger).fetchForCluster('c1', []),
+    ).rejects.toThrow('503');
+  });
+
+  it('ForbiddenClusterTracker.recordCluster tracks each cluster on its own', () => {
+    const tracker = new ForbiddenClusterTracker(2);
+    expect(tracker.recordCluster('a', true)).toBe('withinGrace');
+    expect(tracker.recordCluster('b', false)).toBe('ok');
+    expect(tracker.recordCluster('a', true)).toBe('accepted');
+    expect(tracker.recordCluster('a', true)).toBe('ok');
+    expect(tracker.recordCluster('a', false)).toBe('ok'); // recovered
+    expect(tracker.recordCluster('a', true)).toBe('withinGrace');
   });
 
   it('ForbiddenClusterTracker accepts a 403 only after the grace period and resets on recovery', () => {

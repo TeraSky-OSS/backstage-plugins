@@ -30,7 +30,7 @@ The Kubernetes Ingestor backend plugin is a catalog entity provider that automat
 - Customizable outputs
 
 ### Entity Management
-- Delta-based periodic sync — every scheduled run applies only diffs, never a full replacement
+- Delta-based periodic sync — scheduled runs apply diffs; a single full mutation runs only when the ref cache has no previous state and every cluster was read
 - Event-driven incremental mutations for real-time catalog updates
 - CacheService-backed state survives restarts and is shared across replicas
 - Orphan grace period prevents premature entity deletion when clusters are temporarily unavailable
@@ -79,12 +79,20 @@ The plugin processes resources through:
 ### Delta/Incremental Mutations
 
 #### Periodic delta sync
-Every scheduled run uses `type: delta` mutations exclusively — the catalog is never atomically replaced. The plugin reads the previous entity-ref set for each cluster from the Backstage `CacheService`, computes the diff against the current run's entities, and applies only the changes. The cache persists across restarts and is shared across replicas when a shared cache backend (Redis/Memcached) is configured.
+Scheduled runs use `type: delta` mutations. The plugin reads the previous entity-ref set for each cluster from the Backstage `CacheService`, re-emits every current entity (the catalog skips unchanged ones, so changes to existing resources are picked up) and removes refs that are gone. The cache persists across restarts and is shared across replicas when a shared cache backend (Redis/Memcached) is configured.
+
+When the ref cache has no previous state (for example after a restart with the default in-memory cache), deltas cannot know what was deleted while the backend was down. The plugin then applies one `type: full` mutation, but only once every cluster, and every XRD, CRD and KRO RGD read the run depends on, was read successfully. Until then the full sync stays pending and is retried on later runs, so a partial read never removes live entities.
 
 #### Orphan protection
 Clusters that disappear from `getClusters()` accumulate a miss counter in the cache. Their entities are only removed from the catalog after `orphanProtection.gracePeriodRuns` consecutive absences (default: 3). This prevents spurious deletions when a dynamic cluster provider takes time to register all clusters on startup or during rolling restarts.
 
-The same grace period applies to permission errors: a cluster that answers 403 when the ingestor reads XRDs, CRDs or KRO RGDs counts as unread (nothing it held is removed) until it has done so for `gracePeriodRuns` consecutive runs. After that the 403 is treated as the real state, a warning is logged, and its templates and APIs are removed.
+The same grace period applies to permission errors on these reads:
+
+- XRDs and generic CRDs (templates, APIs and the composite kinds used for workloads)
+- the CRD mapping used to translate Crossplane claims, when Crossplane is enabled
+- KRO RGDs, both for RGD templates and APIs and for KRO instance ingestion (`kro.instances.ingestAllInstances`)
+
+A cluster that answers 403 to one of them counts as unread (nothing it held is removed, and no full sync runs) until it has done so for `gracePeriodRuns` consecutive runs. After that the 403 is treated as the real state and a warning is logged: entities from that cluster that the plugin has recorded are removed on the next run. With a cold ref cache there is no record yet, so templates and APIs ingested before the restart stay in the catalog until access returns or the cache warms. A 404 listing KRO RGDs means KRO is not installed in that cluster and is never treated as a failure; any other error marks the cluster as failed for that run.
 
 #### Event-driven delta updates
 The entity provider also supports real-time incremental updates via the `deltaUpdate` method, allowing individual resources to be added, updated, or removed from the catalog without waiting for the next scheduled cycle. This is useful for event-driven architectures where a Kubernetes controller or webhook can push change events to the plugin.
