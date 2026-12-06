@@ -1,6 +1,6 @@
 
 import { Entity } from '@backstage/catalog-model';
-import { useApi, configApiRef, ConfigApi } from '@backstage/core-plugin-api';
+import { useApi, ConfigApi, coreApis } from '@backstage/frontend-plugin-api';
 import { usePermission } from '@backstage/plugin-permission-react';
 import {
   viewClusterInfoPermission,
@@ -39,7 +39,7 @@ export const isSpectroCloudProfile = (entity: Entity, annotationPrefix?: string)
  * Hook to check if permissions are enabled in config
  */
 const usePermissionsEnabled = (): boolean => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   return config.getOptionalConfig('spectrocloud')?.getOptionalBoolean('enablePermissions') ?? false;
 };
 

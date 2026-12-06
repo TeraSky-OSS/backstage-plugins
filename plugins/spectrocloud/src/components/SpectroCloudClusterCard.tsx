@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, Fragment, type ReactNode } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import {
   InfoCard,
   StatusOK,
@@ -9,7 +9,6 @@ import {
   StatusPending,
   Progress,
   ResponseErrorPanel,
-  Link,
 } from '@backstage/core-components';
 import {
   Alert,
@@ -19,6 +18,7 @@ import {
   ButtonIcon,
   Flex,
   Grid,
+  Link,
   Tab,
   TabList,
   TabPanel,
@@ -43,10 +43,6 @@ import {
 import { saveAs } from 'file-saver';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus, vs } from 'react-syntax-highlighter/dist/esm/styles/prism';
-// BUI-EXCEPTION: `react-syntax-highlighter`'s `style` prop needs a literal JS style object
-// (light/dark theme constant), which cannot be derived from a CSS custom property. `useTheme`
-// is kept narrowly for this one boolean.
-import { useTheme } from '@material-ui/core/styles';
 import {
   spectroCloudApiRef,
   SpectroCloudClusterDetails,
@@ -61,6 +57,7 @@ import {
   useCanViewPackManifests,
 } from './PermissionGuards';
 import styles from './SpectroCloudClusterCard.module.css';
+import { useThemeMode } from '../hooks/useThemeMode';
 
 interface ProfileVersionInfo {
   currentVersion: string;
@@ -97,9 +94,9 @@ const getLayerChipClass = (layer: string): string => {
 };
 
 export const SpectroCloudClusterCard = () => {
-  const theme = useTheme();
+  const isDark = useThemeMode() === 'dark';
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
   const spectroCloudApi = useApi(spectroCloudApiRef);
 
   // Permission hooks - track both allowed and loading states
@@ -361,7 +358,7 @@ export const SpectroCloudClusterCard = () => {
   const renderPackContent = (packKey: string, pack: SpectroCloudPackWithMeta) => {
     const content = packContents.get(packKey);
     const isLoading = loadingPacks.has(packKey);
-    const syntaxStyle = theme.palette.type === 'dark' ? vscDarkPlus : vs;
+    const syntaxStyle = isDark ? vscDarkPlus : vs;
 
     if (isLoading) {
       return (
@@ -506,7 +503,7 @@ export const SpectroCloudClusterCard = () => {
                 </Box>
                 <Text variant="body-small">
                   Visit the{' '}
-                  <Link to="/spectrocloud/clusters">
+                  <Link href="/spectrocloud/clusters">
                     Cluster Viewer
                   </Link>
                   {' '}to see all clusters you have access to.

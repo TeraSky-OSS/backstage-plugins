@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useEntity, useRelatedEntities, EntityRefLink } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import {
   InfoCard,
@@ -40,7 +40,7 @@ const getStatusComponent = (state: string) => {
 
 export const SpectroCloudVirtualClusterCard = () => {
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
   const spectroCloudApi = useApi(spectroCloudApiRef);
 
   const [loading, setLoading] = useState(false);

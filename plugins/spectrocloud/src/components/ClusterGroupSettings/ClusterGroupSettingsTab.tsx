@@ -1,6 +1,6 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { Progress } from '@backstage/core-components';
 import {
   Accordion,
@@ -30,13 +30,10 @@ import {
 } from '@remixicon/react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus, vs } from 'react-syntax-highlighter/dist/esm/styles/prism';
-// BUI-EXCEPTION: `react-syntax-highlighter`'s `style` prop needs a literal JS style object
-// (light/dark theme constant), which cannot be derived from a CSS custom property. `useTheme`
-// is kept narrowly for this one boolean.
-import { useTheme } from '@material-ui/core/styles';
 import yaml from 'js-yaml';
 import { spectroCloudApiRef } from '../../api';
 import styles from './ClusterGroupSettingsTab.module.css';
+import { useThemeMode } from '../../hooks/useThemeMode';
 
 const StatusIndicator = ({ enabled }: { enabled: boolean | string }) => {
   const isEnabled = enabled === true || enabled === 'true' || enabled === 'auto';
@@ -92,9 +89,9 @@ const FieldLabel = ({ children }: { children: ReactNode }) => (
 );
 
 export const ClusterGroupSettingsTab = () => {
-  const theme = useTheme();
+  const isDark = useThemeMode() === 'dark';
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
   const spectroCloudApi = useApi(spectroCloudApiRef);
 
   const [loading, setLoading] = useState(true);
@@ -547,7 +544,7 @@ export const ClusterGroupSettingsTab = () => {
                   <Box className={styles.codeContainer}>
                     <SyntaxHighlighter
                       language="yaml"
-                      style={theme.palette.type === 'dark' ? vscDarkPlus : vs}
+                      style={isDark ? vscDarkPlus : vs}
                       customStyle={{
                         margin: 0,
                         borderRadius: 4,

@@ -72,7 +72,7 @@ signinPage:
 The plugin exports `spectroCloudAuthApiRef` which can be used in any component:
 
 ```typescript
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudAuthApiRef } from '@terasky/backstage-plugin-spectrocloud-auth';
 
 function MyComponent() {
@@ -148,7 +148,7 @@ const App = () => (
 import {
   githubAuthApiRef,
   googleAuthApiRef,
-} from '@backstage/core-plugin-api';
+} from '@backstage/frontend-plugin-api';
 import { spectroCloudAuthApiRef } from '@terasky/backstage-plugin-spectrocloud-auth';
 
 const providers = [
@@ -178,7 +178,7 @@ const providers = [
 ### Protected Route
 
 ```typescript
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudAuthApiRef } from '@terasky/backstage-plugin-spectrocloud-auth';
 
 function ProtectedComponent() {
@@ -202,12 +202,12 @@ function ProtectedComponent() {
 ### API Call with Auth
 
 ```typescript
-import { useApi, fetchApiRef } from '@backstage/core-plugin-api';
+import { useApi, fetchApiRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudAuthApiRef } from '@terasky/backstage-plugin-spectrocloud-auth';
 
 async function callAuthenticatedAPI() {
   const authApi = useApi(spectroCloudAuthApiRef);
-  const fetchApi = useApi(fetchApiRef);
+  const fetchApi = useApi(coreApis.fetch);
   
   const identity = await authApi.getBackstageIdentity();
   

@@ -113,8 +113,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           className={styles.filterField}
           size="small"
           label="Owner"
-          selectedKey={filters.owner ?? ALL_OWNERS}
-          onSelectionChange={key => {
+          value={filters.owner ?? ALL_OWNERS}
+          onChange={key => {
             const value = String(key);
             onFiltersChange({ ...filters, owner: value === ALL_OWNERS ? undefined : value });
           }}

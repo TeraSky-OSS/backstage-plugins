@@ -1,6 +1,5 @@
 import { useState, useMemo, Fragment, type MouseEvent } from 'react';
-import { Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
-import { Link } from '@backstage/core-components';
+import { Badge, Box, ButtonIcon, ButtonLink, Flex, Link, Text } from '@backstage/ui';
 import { RiArrowDownSLine, RiArrowRightSLine, RiExternalLinkLine } from '@remixicon/react';
 import { Entity } from '@backstage/catalog-model';
 import { CATEGORIES } from './types';
@@ -199,12 +198,10 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                               <td className={`${styles.tableCell} ${styles.expandCell}`} />
                               <td className={styles.tableCell} style={{ paddingLeft: 64 }}>
                                 <Link
-                                  to={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
+                                  href={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
                                   onClick={(e: MouseEvent) => e.stopPropagation()}
                                 >
-                                  <Text>
-                                    {entity.metadata.title || entity.metadata.name}
-                                  </Text>
+                                  {entity.metadata.title || entity.metadata.name}
                                 </Link>
                               </td>
                               <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
@@ -217,14 +214,15 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                                 <Text>{owner}</Text>
                               </td>
                               <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
-                                <Link
-                                  to={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
+                                <ButtonLink
+                                  size="small"
+                                  variant="tertiary"
+                                  iconEnd={<RiExternalLinkLine />}
+                                  href={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
                                   onClick={(e: MouseEvent) => e.stopPropagation()}
                                 >
-                                  <Button size="small" variant="tertiary" iconEnd={<RiExternalLinkLine />}>
                                     View
-                                  </Button>
-                                </Link>
+                                </ButtonLink>
                               </td>
                             </tr>
                           );

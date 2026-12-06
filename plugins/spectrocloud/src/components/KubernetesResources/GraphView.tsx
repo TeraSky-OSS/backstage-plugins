@@ -8,10 +8,7 @@ import ReactFlow, {
   useNodesState,
   useEdgesState,
 } from 'react-flow-renderer';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
-import { Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
-import { Link } from '@backstage/core-components';
+import { Badge, Box, ButtonIcon, ButtonLink, Flex, Text } from '@backstage/ui';
 import { RiCloseLine, RiExternalLinkLine } from '@remixicon/react';
 import { Entity } from '@backstage/catalog-model';
 import {
@@ -23,6 +20,7 @@ import {
   isNamespaceEntity,
 } from './utils';
 import styles from './KubernetesResources.module.css';
+import { SidePanel } from '../SidePanel/SidePanel';
 
 interface GraphViewProps {
   entities: Entity[];
@@ -268,11 +266,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
         </ReactFlow>
       </Box>
 
-      {/* Entity Details Drawer */}
-      <Drawer
-        anchor="right"
+      {/* Entity Details Panel */}
+      <SidePanel
         open={selectedEntity !== null}
         onClose={handleCloseDrawer}
+        aria-label="Resource details"
       >
         {selectedEntity && (
           <Box className={styles.drawerBody}>
@@ -340,16 +338,17 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
             <hr className={styles.divider} />
 
-            <Link
-              to={`/catalog/${selectedEntity.metadata.namespace || 'default'}/${selectedEntity.kind.toLowerCase()}/${selectedEntity.metadata.name}`}
+            <ButtonLink
+              variant="primary"
+              iconEnd={<RiExternalLinkLine />}
+              style={{ width: '100%' }}
+              href={`/catalog/${selectedEntity.metadata.namespace || 'default'}/${selectedEntity.kind.toLowerCase()}/${selectedEntity.metadata.name}`}
             >
-              <Button variant="primary" iconEnd={<RiExternalLinkLine />} style={{ width: '100%' }}>
-                View in Catalog
-              </Button>
-            </Link>
+              View in Catalog
+            </ButtonLink>
           </Box>
         )}
-      </Drawer>
+      </SidePanel>
     </Box>
   );
 };

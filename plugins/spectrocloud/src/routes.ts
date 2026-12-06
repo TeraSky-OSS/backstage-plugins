@@ -1,17 +1,7 @@
-import { createRouteRef } from '@backstage/core-plugin-api';
+import { createRouteRef } from '@backstage/frontend-plugin-api';
 
-export const rootRouteRef = createRouteRef({
-  id: 'spectrocloud',
-});
+export const clusterDeploymentRouteRef = createRouteRef();
 
-export const clusterDeploymentRouteRef = createRouteRef({
-  id: 'spectrocloud-cluster-deployment',
-});
+export const clusterViewerRouteRef = createRouteRef();
 
-export const clusterViewerRouteRef = createRouteRef({
-  id: 'spectrocloud-cluster-viewer',
-});
-
-export const virtualClusterViewerRouteRef = createRouteRef({
-  id: 'spectrocloud-virtual-cluster-viewer',
-});
+export const virtualClusterViewerRouteRef = createRouteRef();

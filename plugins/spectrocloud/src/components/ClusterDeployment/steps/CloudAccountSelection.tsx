@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Box, Combobox, Text } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { SpectroCloudAccount } from '../../../api/SpectroCloudApi';
 import { CloudType } from '../types';
@@ -94,8 +94,8 @@ export const CloudAccountSelection = ({
         description={`${accounts.length} cloud account${
           accounts.length !== 1 ? 's' : ''
         } available for ${cloudType}`}
-        selectedKey={selectedAccountUid ?? null}
-        onSelectionChange={(key: Key | null) => {
+        value={selectedAccountUid ?? null}
+        onChange={(key: Key | null) => {
           if (key !== null) {
             const account = accounts.find(a => a.metadata.uid === key);
             if (account) {

@@ -18,17 +18,14 @@ import {
 } from '@backstage/ui';
 import { CopyTextButton } from '@backstage/core-components';
 import { RiCheckboxCircleLine, RiDownloadLine } from '@remixicon/react';
-// BUI-EXCEPTION: `react-syntax-highlighter`'s `style` prop needs a literal JS style object
-// (light/dark theme constant), which cannot be derived from a CSS custom property. `useTheme`
-// is kept narrowly for this one boolean.
-import { useTheme } from '@material-ui/core/styles';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { ClusterDeploymentState, CLOUD_TYPE_LABELS, CloudType } from '../types';
 import { ClusterCreationRequest } from '../../../api/SpectroCloudApi';
 import ReactSyntaxHighlighter from 'react-syntax-highlighter';
 import { docco, atomOneDark } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import styles from './Summary.module.css';
+import { useThemeMode } from '../../../hooks/useThemeMode';
 
 interface SummaryProps {
   state: ClusterDeploymentState;
@@ -444,7 +441,7 @@ const generateTerraformConfig = (state: ClusterDeploymentState): string => {
 };
 
 export const Summary = ({ state, onDeploy }: SummaryProps) => {
-  const theme = useTheme();
+  const isDark = useThemeMode() === 'dark';
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [deploying, setDeploying] = useState(false);
   const [deploySuccess, setDeploySuccess] = useState(false);
@@ -847,7 +844,7 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
             <Box className={styles.tfPreview}>
               <ReactSyntaxHighlighter
                 language="hcl"
-                style={theme.palette.type === 'dark' ? atomOneDark : docco}
+                style={isDark ? atomOneDark : docco}
               >
                 {tfConfig}
               </ReactSyntaxHighlighter>

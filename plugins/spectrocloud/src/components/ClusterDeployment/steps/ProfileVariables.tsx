@@ -17,7 +17,7 @@ import {
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
 import { RiStackLine } from '@remixicon/react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { ProfileSelection } from '../types';
 import styles from './ProfileVariables.module.css';
@@ -203,8 +203,8 @@ export const ProfileVariables = ({
             label={label}
             description={variable.description}
             isRequired={variable.required}
-            selectedKey={value === '' ? '' : String(value)}
-            onSelectionChange={key => {
+            value={value === '' ? '' : String(value)}
+            onChange={key => {
               handleVariableChange(variable.name, key === '' || key === null ? '' : String(key));
             }}
             options={[

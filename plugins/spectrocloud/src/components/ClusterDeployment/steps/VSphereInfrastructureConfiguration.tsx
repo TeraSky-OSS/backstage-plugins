@@ -35,7 +35,7 @@ import {
   RiTimeLine,
   RiWifiLine,
 } from '@remixicon/react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { WorkerPoolConfig } from '../types';
 import styles from './VSphereInfrastructureConfiguration.module.css';
@@ -150,8 +150,8 @@ function StringCombobox({
       isDisabled={isDisabled}
       description={description}
       placeholder={placeholder}
-      selectedKey={value || null}
-      onSelectionChange={(key: Key | null) => {
+      value={value || null}
+      onChange={(key: Key | null) => {
         if (key !== null && key !== undefined) {
           onChange(String(key));
         }
@@ -189,8 +189,8 @@ function ObjectCombobox<T>({
       label={label}
       isRequired={isRequired}
       description={description}
-      selectedKey={selectedId ?? null}
-      onSelectionChange={(key: Key | null) => {
+      value={selectedId ?? null}
+      onChange={(key: Key | null) => {
         if (key === null || key === undefined) return;
         const found = options.find(o => getOptionId(o) === key);
         if (found) onSelect(found);
@@ -297,8 +297,8 @@ function TaintsEditor({
           <Grid.Item colSpan={{ xs: '9', md: '3' }}>
             <Select
               label="Effect"
-              selectedKey={taint.effect}
-              onSelectionChange={key => {
+              value={taint.effect}
+              onChange={key => {
                 const updated = [...taints];
                 updated[idx] = { ...updated[idx], effect: String(key) as Taint['effect'] };
                 onChange(updated);
@@ -1432,8 +1432,8 @@ export const VSphereInfrastructureConfiguration = ({
                             <Grid.Item colSpan="12">
                               <Select
                                 label="Update Strategy"
-                                selectedKey={pool.updateStrategy?.type || 'RollingUpdateScaleOut'}
-                                onSelectionChange={key => {
+                                value={pool.updateStrategy?.type || 'RollingUpdateScaleOut'}
+                                onChange={key => {
                                   const updated = [...workerPools];
                                   const type = String(key) as 'RollingUpdateScaleOut' | 'RollingUpdateScaleIn' | 'OverrideScaling';
                                   updated[poolIdx] = {

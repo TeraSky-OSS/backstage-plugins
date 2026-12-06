@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import { Alert, Box, Flex, Text } from '@backstage/ui';
@@ -14,7 +14,7 @@ import styles from './KubernetesResources.module.css';
 export const KubernetesResourcesPage: React.FC = () => {
   const { entity: clusterEntity } = useEntity();
   const catalogApi = useApi(catalogApiRef);
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
 
   const [entities, setEntities] = useState<Entity[]>([]);
   const [loading, setLoading] = useState(true);

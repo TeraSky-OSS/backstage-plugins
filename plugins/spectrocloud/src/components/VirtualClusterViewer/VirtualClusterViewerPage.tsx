@@ -1,9 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Page,
-  Content,
   Progress,
-  Link,
   Table,
   TableColumn,
   StatusOK,
@@ -11,7 +8,7 @@ import {
   StatusWarning,
   StatusPending,
 } from '@backstage/core-components';
-import { useApi, configApiRef, useRouteRef } from '@backstage/core-plugin-api';
+import { useApi, useRouteRef, coreApis } from '@backstage/frontend-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import { clusterDeploymentRouteRef } from '../../routes';
@@ -26,8 +23,10 @@ import {
   CardFooter,
   CardHeader,
   Checkbox,
+  Container,
   Flex,
   Grid,
+  Link,
   Select,
   Text,
   ToggleButton,
@@ -142,7 +141,7 @@ const VirtualClusterCard = ({
           <InfoRow label="Project:">
             {row.projectSystem ? (
               <Link
-                to={`/catalog/${row.projectSystem.metadata.namespace || 'default'}/system/${row.projectSystem.metadata.name}`}
+                href={`/catalog/${row.projectSystem.metadata.namespace || 'default'}/system/${row.projectSystem.metadata.name}`}
                 onClick={(e: React.MouseEvent) => e.stopPropagation()}
               >
                 {row.project}
@@ -170,7 +169,7 @@ const VirtualClusterCard = ({
           <InfoRow label="Host Cluster:">
             {row.hostClusterEntity ? (
               <Link
-                to={`/catalog/${row.hostClusterEntity.metadata.namespace || 'default'}/resource/${row.hostClusterEntity.metadata.name}`}
+                href={`/catalog/${row.hostClusterEntity.metadata.namespace || 'default'}/resource/${row.hostClusterEntity.metadata.name}`}
                 onClick={(e: React.MouseEvent) => e.stopPropagation()}
               >
                 {row.hostClusterName}
@@ -183,7 +182,7 @@ const VirtualClusterCard = ({
           <InfoRow label="Cluster Group:">
             {row.clusterGroupEntity ? (
               <Link
-                to={`/catalog/${row.clusterGroupEntity.metadata.namespace || 'default'}/resource/${row.clusterGroupEntity.metadata.name}`}
+                href={`/catalog/${row.clusterGroupEntity.metadata.namespace || 'default'}/resource/${row.clusterGroupEntity.metadata.name}`}
                 onClick={(e: React.MouseEvent) => e.stopPropagation()}
               >
                 {row.clusterGroupName}
@@ -201,7 +200,7 @@ const VirtualClusterCard = ({
       </div>
       <CardFooter>
         <Flex justify="between" align="center">
-          <Link to={`/catalog/${namespace}/resource/${entity.metadata.name}/kubernetes-resources`}>
+          <Link href={`/catalog/${namespace}/resource/${entity.metadata.name}/kubernetes-resources`}>
             View Details
           </Link>
           <Button
@@ -235,7 +234,7 @@ const VirtualClusterTable = ({
       render: row => (
         <Flex align="center" gap="2">
           <Link
-            to={`/catalog/${row.entity.metadata.namespace || 'default'}/resource/${row.entity.metadata.name}/kubernetes-resources`}
+            href={`/catalog/${row.entity.metadata.namespace || 'default'}/resource/${row.entity.metadata.name}/kubernetes-resources`}
           >
             {row.title}
           </Link>
@@ -249,7 +248,7 @@ const VirtualClusterTable = ({
       render: row =>
         row.projectSystem ? (
           <Link
-            to={`/catalog/${row.projectSystem.metadata.namespace || 'default'}/system/${row.projectSystem.metadata.name}`}
+            href={`/catalog/${row.projectSystem.metadata.namespace || 'default'}/system/${row.projectSystem.metadata.name}`}
           >
             {row.project}
           </Link>
@@ -275,7 +274,7 @@ const VirtualClusterTable = ({
       render: row =>
         row.hostClusterEntity ? (
           <Link
-            to={`/catalog/${row.hostClusterEntity.metadata.namespace || 'default'}/resource/${row.hostClusterEntity.metadata.name}`}
+            href={`/catalog/${row.hostClusterEntity.metadata.namespace || 'default'}/resource/${row.hostClusterEntity.metadata.name}`}
           >
             {row.hostClusterName}
           </Link>
@@ -289,7 +288,7 @@ const VirtualClusterTable = ({
       render: row =>
         row.clusterGroupEntity ? (
           <Link
-            to={`/catalog/${row.clusterGroupEntity.metadata.namespace || 'default'}/resource/${row.clusterGroupEntity.metadata.name}`}
+            href={`/catalog/${row.clusterGroupEntity.metadata.namespace || 'default'}/resource/${row.clusterGroupEntity.metadata.name}`}
           >
             {row.clusterGroupName}
           </Link>
@@ -326,7 +325,7 @@ const VirtualClusterTable = ({
 export const VirtualClusterViewerPage = () => {
   const catalogApi = useApi(catalogApiRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
   const clusterDeploymentRoute = useRouteRef(clusterDeploymentRouteRef);
 
   const [virtualClusters, setVirtualClusters] = useState<Entity[]>([]);
@@ -686,21 +685,17 @@ export const VirtualClusterViewerPage = () => {
 
   if (loading) {
     return (
-      <Page themeId="tool">
-        <Content>
-          <Progress />
-        </Content>
-      </Page>
+      <Container py="4">
+        <Progress />
+      </Container>
     );
   }
 
   if (error) {
     return (
-      <Page themeId="tool">
-        <Content>
-          <Alert status="danger" description={error} />
-        </Content>
-      </Page>
+      <Container py="4">
+        <Alert status="danger" description={error} />
+      </Container>
     );
   }
 
@@ -726,116 +721,118 @@ export const VirtualClusterViewerPage = () => {
   );
 
   return (
-    <Page themeId="tool">
-      <Content>
-        <Text color="secondary" style={{ display: 'block', marginBottom: 'var(--bui-space-4)' }}>
-          View and manage your Spectro Cloud virtual clusters
-        </Text>
+    <Container py="4">
+      <Text color="secondary" style={{ display: 'block', marginBottom: 'var(--bui-space-4)' }}>
+        View and manage your Spectro Cloud virtual clusters
+      </Text>
 
-        <Box p="4">
-          {/* Filters */}
-          <Box className={styles.filterBar}>
-            <Grid.Root columns="12" gap="3">
-              <Grid.Item colSpan={{ xs: '12', sm: '4', md: '3' }}>
-                <Select
-                  size="small"
-                  label="Project"
-                  selectedKey={selectedProject}
-                  onSelectionChange={key => setSelectedProject(String(key))}
-                  options={[
-                    { id: 'all', label: 'All Projects' },
-                    ...projects.map(project => ({ id: project, label: project })),
-                  ]}
-                />
-              </Grid.Item>
-              <Grid.Item colSpan={{ xs: '12', sm: '4', md: '2' }}>
-                <Select
-                  size="small"
-                  label="Status"
-                  selectedKey={selectedStatus}
-                  onSelectionChange={key => setSelectedStatus(String(key))}
-                  options={[
-                    { id: 'all', label: 'All Statuses' },
-                    ...statuses.map(status => ({ id: status, label: status })),
-                  ]}
-                />
-              </Grid.Item>
-              <Grid.Item colSpan={{ xs: '12', sm: '4', md: '4' }}>
-                <Flex align="center" style={{ height: '100%' }}>
-                  <Checkbox
-                    isSelected={showOnlyWithUpdates}
-                    onChange={setShowOnlyWithUpdates}
-                  >
-                    Show only clusters with updates available
-                  </Checkbox>
-                </Flex>
-              </Grid.Item>
-              <Grid.Item colSpan={{ xs: '12', sm: '12', md: '3' }}>
-                <Flex align="center" justify="end" gap="2" style={{ flexWrap: 'wrap' }}>
-                  <ToggleButtonGroup
-                    className={styles.viewToggle}
-                    selectionMode="single"
-                    disallowEmptySelection
-                    selectedKeys={[viewMode]}
-                    onSelectionChange={keys => {
-                      const [v] = Array.from(keys);
-                      if (v) setViewMode(v as 'cards' | 'list');
-                    }}
-                  >
-                    <TooltipTrigger>
-                      <ToggleButton id="cards" aria-label="card view">
-                        <RiLayoutGridLine size={16} />
-                      </ToggleButton>
-                      <Tooltip>Card View</Tooltip>
-                    </TooltipTrigger>
-                    <TooltipTrigger>
-                      <ToggleButton id="list" aria-label="list view">
-                        <RiListUnordered size={16} />
-                      </ToggleButton>
-                      <Tooltip>List View</Tooltip>
-                    </TooltipTrigger>
-                  </ToggleButtonGroup>
-                  <Text color="secondary">
-                    {rows.length} / {virtualClusters.length}
-                  </Text>
-                  <Button
-                    variant="primary"
-                    size="small"
-                    iconStart={<RiAddCircleFill />}
-                    onPress={() => { window.location.href = clusterDeploymentRoute(); }}
-                  >
-                    Create Cluster
-                  </Button>
+      <Box p="4">
+        {/* Filters */}
+        <Box className={styles.filterBar}>
+          <Grid.Root columns="12" gap="3">
+            <Grid.Item colSpan={{ xs: '12', sm: '4', md: '3' }}>
+              <Select
+                size="small"
+                label="Project"
+                value={selectedProject}
+                onChange={key => setSelectedProject(String(key))}
+                options={[
+                  { id: 'all', label: 'All Projects' },
+                  ...projects.map(project => ({ id: project, label: project })),
+                ]}
+              />
+            </Grid.Item>
+            <Grid.Item colSpan={{ xs: '12', sm: '4', md: '2' }}>
+              <Select
+                size="small"
+                label="Status"
+                value={selectedStatus}
+                onChange={key => setSelectedStatus(String(key))}
+                options={[
+                  { id: 'all', label: 'All Statuses' },
+                  ...statuses.map(status => ({ id: status, label: status })),
+                ]}
+              />
+            </Grid.Item>
+            <Grid.Item colSpan={{ xs: '12', sm: '4', md: '4' }}>
+              <Flex align="center" style={{ height: '100%' }}>
+                <Checkbox
+                  isSelected={showOnlyWithUpdates}
+                  onChange={setShowOnlyWithUpdates}
+                >
+                  Show only clusters with updates available
+                </Checkbox>
+              </Flex>
+            </Grid.Item>
+            <Grid.Item colSpan={{ xs: '12', sm: '12', md: '3' }}>
+              <Flex align="center" justify="end" gap="2" style={{ flexWrap: 'wrap' }}>
+                <ToggleButtonGroup
+                  className={styles.viewToggle}
+                  selectionMode="single"
+                  disallowEmptySelection
+                  selectedKeys={[viewMode]}
+                  onSelectionChange={keys => {
+                    const [v] = Array.from(keys);
+                    if (v) setViewMode(v as 'cards' | 'list');
+                  }}
+                >
                   <TooltipTrigger>
-                    <ButtonIcon
-                      aria-label="Refresh virtual clusters"
-                      variant="tertiary"
-                      size="small"
-                      icon={<RiRefreshLine />}
-                      onPress={fetchVirtualClusters}
-                    />
-                    <Tooltip>Refresh virtual clusters</Tooltip>
+                    <ToggleButton id="cards" aria-label="card view">
+                      <RiLayoutGridLine size={16} />
+                    </ToggleButton>
+                    <Tooltip>Card View</Tooltip>
                   </TooltipTrigger>
-                </Flex>
-              </Grid.Item>
-            </Grid.Root>
-          </Box>
-
-          {/* Virtual Cluster Display */}
-          {rows.length === 0 ? (
-            <Box className={styles.emptyState}>
-              <Text variant="title-medium" color="secondary" style={{ display: 'block' }}>
-                No virtual clusters found
-              </Text>
-              <Text color="secondary">
-                {virtualClusters.length === 0
-                  ? 'You do not have access to any virtual clusters.'
-                  : 'No virtual clusters match the selected filters.'}
-              </Text>
-            </Box>
-          ) : virtualClusterDisplay}
+                  <TooltipTrigger>
+                    <ToggleButton id="list" aria-label="list view">
+                      <RiListUnordered size={16} />
+                    </ToggleButton>
+                    <Tooltip>List View</Tooltip>
+                  </TooltipTrigger>
+                </ToggleButtonGroup>
+                <Text color="secondary">
+                  {rows.length} / {virtualClusters.length}
+                </Text>
+                <Button
+                  variant="primary"
+                  size="small"
+                  iconStart={<RiAddCircleFill />}
+                  onPress={() => {
+                    // The deployment page is in this plugin, so the route is always bound.
+                    const href = clusterDeploymentRoute?.();
+                    if (href) window.location.href = href;
+                  }}
+                >
+                  Create Cluster
+                </Button>
+                <TooltipTrigger>
+                  <ButtonIcon
+                    aria-label="Refresh virtual clusters"
+                    variant="tertiary"
+                    size="small"
+                    icon={<RiRefreshLine />}
+                    onPress={fetchVirtualClusters}
+                  />
+                  <Tooltip>Refresh virtual clusters</Tooltip>
+                </TooltipTrigger>
+              </Flex>
+            </Grid.Item>
+          </Grid.Root>
         </Box>
-      </Content>
-    </Page>
+
+        {/* Virtual Cluster Display */}
+        {rows.length === 0 ? (
+          <Box className={styles.emptyState}>
+            <Text variant="title-medium" color="secondary" style={{ display: 'block' }}>
+              No virtual clusters found
+            </Text>
+            <Text color="secondary">
+              {virtualClusters.length === 0
+                ? 'You do not have access to any virtual clusters.'
+                : 'No virtual clusters match the selected filters.'}
+            </Text>
+          </Box>
+        ) : virtualClusterDisplay}
+      </Box>
+    </Container>
   );
 };

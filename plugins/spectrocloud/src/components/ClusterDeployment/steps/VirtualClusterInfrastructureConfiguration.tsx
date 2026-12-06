@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Box, Combobox, Grid, NumberField, Text, TextField } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { ClusterDeploymentState } from '../types';
 
@@ -128,8 +128,8 @@ export const VirtualClusterInfrastructureConfiguration = ({
           description={`${clusterGroups.length} cluster group${
             clusterGroups.length !== 1 ? 's' : ''
           } available`}
-          selectedKey={state.cloudConfig.clusterGroupUid ?? null}
-          onSelectionChange={(key: Key | null) => {
+          value={state.cloudConfig.clusterGroupUid ?? null}
+          onChange={(key: Key | null) => {
             if (key !== null) {
               const newValue = clusterGroups.find(g => g.metadata.uid === key);
               if (newValue) {

@@ -1,9 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Page,
-  Content,
   Progress,
-  Link,
   Table,
   TableColumn,
   StatusOK,
@@ -11,7 +8,7 @@ import {
   StatusWarning,
   StatusPending,
 } from '@backstage/core-components';
-import { useApi, configApiRef, useRouteRef } from '@backstage/core-plugin-api';
+import { useApi, useRouteRef, coreApis } from '@backstage/frontend-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import { clusterDeploymentRouteRef } from '../../routes';
@@ -25,12 +22,14 @@ import {
   CardBody,
   CardFooter,
   Checkbox,
+  Container,
   Dialog,
   DialogBody,
   DialogFooter,
   DialogHeader,
   Flex,
   Grid,
+  Link,
   Select,
   Text,
   ToggleButton,
@@ -86,7 +85,7 @@ const getStatusComponent = (state: string) => {
 
 export const ClusterViewerPage = () => {
   const catalogApi = useApi(catalogApiRef);
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const clusterDeploymentRoute = useRouteRef(clusterDeploymentRouteRef);
 
@@ -363,21 +362,17 @@ export const ClusterViewerPage = () => {
 
   if (loading) {
     return (
-      <Page themeId="tool">
-        <Content>
-          <Progress />
-        </Content>
-      </Page>
+      <Container py="4">
+        <Progress />
+      </Container>
     );
   }
 
   if (error) {
     return (
-      <Page themeId="tool">
-        <Content>
-          <Alert status="danger" description={error} />
-        </Content>
-      </Page>
+      <Container py="4">
+        <Alert status="danger" description={error} />
+      </Container>
     );
   }
 
@@ -537,7 +532,7 @@ export const ClusterViewerPage = () => {
                 <CardFooter>
                   <Flex justify="between" align="center" style={{ width: '100%' }}>
                     <Link
-                      to={`/catalog/${cluster.metadata.namespace || 'default'}/resource/${cluster.metadata.name}/kubernetes-resources`}
+                      href={`/catalog/${cluster.metadata.namespace || 'default'}/resource/${cluster.metadata.name}/kubernetes-resources`}
                       onClick={(e: React.MouseEvent) => e.stopPropagation()}
                     >
                       View Details
@@ -575,176 +570,178 @@ export const ClusterViewerPage = () => {
   );
 
   return (
-    <Page themeId="tool">
-      <Content>
-        <Box p="2">
-          {/* Toolbar */}
-          <Box className={styles.filterBar} bg="neutral" p="4" mb="4">
-            <Flex justify="between" align="center">
-              <Flex align="center" gap="2">
-                <Button
-                  variant="secondary"
-                  size="small"
-                  iconStart={<RiFilterLine />}
-                  onPress={() => setFilterDialogOpen(true)}
-                >
-                  Filters
-                  {activeFiltersCount > 0 && (
-                    <Badge size="small" style={{ marginLeft: 'var(--bui-space-1)' }}>
-                      {activeFiltersCount}
-                    </Badge>
-                  )}
-                </Button>
-                <Text variant="body-small" color="secondary">
-                  {filteredClusters.length} / {clusters.length} clusters
-                </Text>
-              </Flex>
-
-              <Flex align="center" gap="2">
-                <ToggleButtonGroup
-                  selectionMode="single"
-                  disallowEmptySelection
-                  selectedKeys={[viewMode]}
-                  onSelectionChange={keys => {
-                    const [v] = Array.from(keys);
-                    if (v) setViewMode(v as ViewMode);
-                  }}
-                >
-                  <TooltipTrigger>
-                    <ToggleButton id="cards" aria-label="card view">
-                      <RiDashboardLine size={16} />
-                    </ToggleButton>
-                    <Tooltip>Card View</Tooltip>
-                  </TooltipTrigger>
-                  <TooltipTrigger>
-                    <ToggleButton id="list" aria-label="list view">
-                      <RiTableLine size={16} />
-                    </ToggleButton>
-                    <Tooltip>List View</Tooltip>
-                  </TooltipTrigger>
-                </ToggleButtonGroup>
-                <Button
-                  variant="primary"
-                  size="small"
-                  iconStart={<RiAddCircleLine />}
-                  onPress={() => { window.location.href = clusterDeploymentRoute(); }}
-                >
-                  Create Cluster
-                </Button>
-                <TooltipTrigger>
-                  <ButtonIcon
-                    aria-label="Refresh clusters"
-                    icon={<RiRefreshLine />}
-                    size="small"
-                    variant="secondary"
-                    onPress={fetchClusters}
-                  />
-                  <Tooltip>Refresh clusters</Tooltip>
-                </TooltipTrigger>
-              </Flex>
-            </Flex>
-          </Box>
-
-          {/* Cluster Display */}
-          {filteredClusters.length === 0 ? (
-            <Box className={styles.emptyState}>
-              <Text as="div" variant="title-small">
-                No clusters found
-              </Text>
-              <Text variant="body-small" color="secondary">
-                {clusters.length === 0
-                  ? 'No SpectroCloud clusters are available in the catalog.'
-                  : 'No clusters match the selected filters. Try adjusting your filter criteria.'}
-              </Text>
-            </Box>
-          ) : clusterDisplay}
-
-          {/* Filter Dialog */}
-          <Dialog isOpen={filterDialogOpen} onOpenChange={setFilterDialogOpen} width={640}>
-            <DialogHeader>Filter Clusters</DialogHeader>
-            <DialogBody>
-              <Grid.Root columns="12" gap="4">
-                <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                  <Select
-                    label="Project"
-                    selectedKey={selectedProject}
-                    onSelectionChange={key => setSelectedProject(String(key))}
-                    options={projects.map(project => ({
-                      id: project,
-                      label: project === 'all' ? 'All Projects' : project,
-                    }))}
-                  />
-                </Grid.Item>
-
-                <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                  <Select
-                    label="Cloud Type"
-                    selectedKey={selectedCloudType}
-                    onSelectionChange={key => setSelectedCloudType(String(key))}
-                    options={cloudTypes.map(type => ({
-                      id: type,
-                      label: type === 'all' ? 'All Types' : type,
-                    }))}
-                  />
-                </Grid.Item>
-
-                <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                  <Select
-                    label="Status"
-                    selectedKey={selectedStatus}
-                    onSelectionChange={key => setSelectedStatus(String(key))}
-                    options={statuses.map(status => ({
-                      id: status,
-                      label: status === 'all' ? 'All Statuses' : status,
-                    }))}
-                  />
-                </Grid.Item>
-
-                <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                  <Select
-                    label="Kubernetes Version"
-                    selectedKey={selectedK8sVersion}
-                    onSelectionChange={key => setSelectedK8sVersion(String(key))}
-                    options={k8sVersions.map(version => ({
-                      id: version,
-                      label: version === 'all' ? 'All Versions' : version,
-                    }))}
-                  />
-                </Grid.Item>
-
-                <Grid.Item colSpan="12">
-                  <Checkbox
-                    isSelected={showOnlyWithUpdates}
-                    onChange={setShowOnlyWithUpdates}
-                  >
-                    Show only clusters with updates available
-                  </Checkbox>
-                </Grid.Item>
-              </Grid.Root>
-            </DialogBody>
-            <DialogFooter>
+    <Container py="4">
+      <Box p="2">
+        {/* Toolbar */}
+        <Box className={styles.filterBar} bg="neutral" p="4" mb="4">
+          <Flex justify="between" align="center">
+            <Flex align="center" gap="2">
               <Button
                 variant="secondary"
-                onPress={() => {
-                  setSelectedProject('all');
-                  setSelectedCloudType('all');
-                  setSelectedStatus('all');
-                  setSelectedK8sVersion('all');
-                  setShowOnlyWithUpdates(false);
+                size="small"
+                iconStart={<RiFilterLine />}
+                onPress={() => setFilterDialogOpen(true)}
+              >
+                Filters
+                {activeFiltersCount > 0 && (
+                  <Badge size="small" style={{ marginLeft: 'var(--bui-space-1)' }}>
+                    {activeFiltersCount}
+                  </Badge>
+                )}
+              </Button>
+              <Text variant="body-small" color="secondary">
+                {filteredClusters.length} / {clusters.length} clusters
+              </Text>
+            </Flex>
+
+            <Flex align="center" gap="2">
+              <ToggleButtonGroup
+                selectionMode="single"
+                disallowEmptySelection
+                selectedKeys={[viewMode]}
+                onSelectionChange={keys => {
+                  const [v] = Array.from(keys);
+                  if (v) setViewMode(v as ViewMode);
                 }}
               >
-                Clear All
-              </Button>
+                <TooltipTrigger>
+                  <ToggleButton id="cards" aria-label="card view">
+                    <RiDashboardLine size={16} />
+                  </ToggleButton>
+                  <Tooltip>Card View</Tooltip>
+                </TooltipTrigger>
+                <TooltipTrigger>
+                  <ToggleButton id="list" aria-label="list view">
+                    <RiTableLine size={16} />
+                  </ToggleButton>
+                  <Tooltip>List View</Tooltip>
+                </TooltipTrigger>
+              </ToggleButtonGroup>
               <Button
                 variant="primary"
-                onPress={() => setFilterDialogOpen(false)}
+                size="small"
+                iconStart={<RiAddCircleLine />}
+                onPress={() => {
+                  // The deployment page is in this plugin, so the route is always bound.
+                  const href = clusterDeploymentRoute?.();
+                  if (href) window.location.href = href;
+                }}
               >
-                Apply
+                Create Cluster
               </Button>
-            </DialogFooter>
-          </Dialog>
+              <TooltipTrigger>
+                <ButtonIcon
+                  aria-label="Refresh clusters"
+                  icon={<RiRefreshLine />}
+                  size="small"
+                  variant="secondary"
+                  onPress={fetchClusters}
+                />
+                <Tooltip>Refresh clusters</Tooltip>
+              </TooltipTrigger>
+            </Flex>
+          </Flex>
         </Box>
-      </Content>
-    </Page>
+
+        {/* Cluster Display */}
+        {filteredClusters.length === 0 ? (
+          <Box className={styles.emptyState}>
+            <Text as="div" variant="title-small">
+              No clusters found
+            </Text>
+            <Text variant="body-small" color="secondary">
+              {clusters.length === 0
+                ? 'No SpectroCloud clusters are available in the catalog.'
+                : 'No clusters match the selected filters. Try adjusting your filter criteria.'}
+            </Text>
+          </Box>
+        ) : clusterDisplay}
+
+        {/* Filter Dialog */}
+        <Dialog isOpen={filterDialogOpen} onOpenChange={setFilterDialogOpen} width={640}>
+          <DialogHeader>Filter Clusters</DialogHeader>
+          <DialogBody>
+            <Grid.Root columns="12" gap="4">
+              <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
+                <Select
+                  label="Project"
+                  value={selectedProject}
+                  onChange={key => setSelectedProject(String(key))}
+                  options={projects.map(project => ({
+                    id: project,
+                    label: project === 'all' ? 'All Projects' : project,
+                  }))}
+                />
+              </Grid.Item>
+
+              <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
+                <Select
+                  label="Cloud Type"
+                  value={selectedCloudType}
+                  onChange={key => setSelectedCloudType(String(key))}
+                  options={cloudTypes.map(type => ({
+                    id: type,
+                    label: type === 'all' ? 'All Types' : type,
+                  }))}
+                />
+              </Grid.Item>
+
+              <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
+                <Select
+                  label="Status"
+                  value={selectedStatus}
+                  onChange={key => setSelectedStatus(String(key))}
+                  options={statuses.map(status => ({
+                    id: status,
+                    label: status === 'all' ? 'All Statuses' : status,
+                  }))}
+                />
+              </Grid.Item>
+
+              <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
+                <Select
+                  label="Kubernetes Version"
+                  value={selectedK8sVersion}
+                  onChange={key => setSelectedK8sVersion(String(key))}
+                  options={k8sVersions.map(version => ({
+                    id: version,
+                    label: version === 'all' ? 'All Versions' : version,
+                  }))}
+                />
+              </Grid.Item>
+
+              <Grid.Item colSpan="12">
+                <Checkbox
+                  isSelected={showOnlyWithUpdates}
+                  onChange={setShowOnlyWithUpdates}
+                >
+                  Show only clusters with updates available
+                </Checkbox>
+              </Grid.Item>
+            </Grid.Root>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setSelectedProject('all');
+                setSelectedCloudType('all');
+                setSelectedStatus('all');
+                setSelectedK8sVersion('all');
+                setShowOnlyWithUpdates(false);
+              }}
+            >
+              Clear All
+            </Button>
+            <Button
+              variant="primary"
+              onPress={() => setFilterDialogOpen(false)}
+            >
+              Apply
+            </Button>
+          </DialogFooter>
+        </Dialog>
+      </Box>
+    </Container>
   );
 };

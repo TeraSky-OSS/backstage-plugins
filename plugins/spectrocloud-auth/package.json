@@ -35,7 +35,6 @@
   },
   "dependencies": {
     "@backstage/core-app-api": "^1.20.8",
-    "@backstage/core-plugin-api": "^1.13.0",
     "@backstage/frontend-plugin-api": "^1.0.0"
   },
   "devDependencies": {

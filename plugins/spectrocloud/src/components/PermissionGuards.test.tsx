@@ -17,17 +17,17 @@ import {
   IfCanViewProfileClusters,
 } from './PermissionGuards';
 import { Entity } from '@backstage/catalog-model';
-import { ConfigApi } from '@backstage/core-plugin-api';
+import { ConfigApi } from '@backstage/frontend-plugin-api';
 
 // Mock the dependencies
-jest.mock('@backstage/core-plugin-api', () => ({
+jest.mock('@backstage/frontend-plugin-api', () => ({
+  ...jest.requireActual('@backstage/frontend-plugin-api'),
   useApi: jest.fn().mockReturnValue({
     getOptionalConfig: jest.fn().mockReturnValue({
       getOptionalBoolean: jest.fn().mockReturnValue(false),
       getOptionalString: jest.fn().mockReturnValue(undefined),
     }),
   }),
-  configApiRef: { id: 'config' },
 }));
 
 jest.mock('@backstage/plugin-permission-react', () => ({
@@ -169,7 +169,7 @@ describe('PermissionGuards', () => {
 
   describe('Permission Guard Components', () => {
     beforeEach(() => {
-      const { useApi } = require('@backstage/core-plugin-api');
+      const { useApi } = require('@backstage/frontend-plugin-api');
       const { usePermission } = require('@backstage/plugin-permission-react');
       
       useApi.mockReturnValue({
@@ -191,7 +191,7 @@ describe('PermissionGuards', () => {
       });
 
       it('should render fallback when not allowed and permissions enabled', () => {
-        const { useApi } = require('@backstage/core-plugin-api');
+        const { useApi } = require('@backstage/frontend-plugin-api');
         const { usePermission } = require('@backstage/plugin-permission-react');
         
         useApi.mockReturnValue({

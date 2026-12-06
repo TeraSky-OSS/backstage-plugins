@@ -1,5 +1,5 @@
 import { useEntity, useRelatedEntities, EntityRefLink } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { InfoCard } from '@backstage/core-components';
 import { Badge, Box, Flex, Grid, Text } from '@backstage/ui';
@@ -8,7 +8,7 @@ import styles from './SpectroCloudClusterGroupCard.module.css';
 
 export const SpectroCloudClusterGroupCard = () => {
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
 
   const annotationPrefix = configApi.getOptionalConfig('spectrocloud')?.getOptionalString('annotationPrefix') ?? 'terasky.backstage.io';
 

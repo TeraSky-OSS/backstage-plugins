@@ -1,14 +1,18 @@
-import { rootRouteRef } from './routes';
+import {
+  clusterDeploymentRouteRef,
+  clusterViewerRouteRef,
+  virtualClusterViewerRouteRef,
+} from './routes';
 
 describe('spectrocloud routes', () => {
-  describe('rootRouteRef', () => {
-    it('should be defined', () => {
-      expect(rootRouteRef).toBeDefined();
-    });
+  it('should define the page route refs', () => {
+    expect(clusterDeploymentRouteRef).toBeDefined();
+    expect(clusterViewerRouteRef).toBeDefined();
+    expect(virtualClusterViewerRouteRef).toBeDefined();
+  });
 
-    it('should have correct id', () => {
-      expect(rootRouteRef.toString()).toContain('spectrocloud');
-    });
+  it('should define distinct route refs', () => {
+    expect(clusterDeploymentRouteRef).not.toBe(clusterViewerRouteRef);
+    expect(clusterViewerRouteRef).not.toBe(virtualClusterViewerRouteRef);
   });
 });
-

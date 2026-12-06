@@ -24,17 +24,14 @@ import {
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
 import { RiAddLine, RiCodeLine, RiDeleteBinLine, RiFileTextLine, RiStackLine } from '@remixicon/react';
-// BUI-EXCEPTION: `react-syntax-highlighter`'s `style` prop needs a literal JS style object
-// (light/dark theme constant), which cannot be derived from a CSS custom property. `useTheme`
-// is kept narrowly for this one boolean.
-import { useTheme } from '@material-ui/core/styles';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { SpectroCloudProfile } from '../../../api/SpectroCloudApi';
 import { CloudType, ProfileSelection as ProfileSelectionType } from '../types';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus, vs } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import styles from './ProfileSelection.module.css';
+import { useThemeMode } from '../../../hooks/useThemeMode';
 
 interface ProfileSelectionProps {
   cloudType: CloudType;
@@ -63,7 +60,7 @@ export const ProfileSelection = ({
   selectedProfiles,
   onUpdate,
 }: ProfileSelectionProps) => {
-  const theme = useTheme();
+  const isDark = useThemeMode() === 'dark';
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [profiles, setProfiles] = useState<SpectroCloudProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -287,7 +284,7 @@ export const ProfileSelection = ({
     const content = packContents.get(packKey);
     const isLoading = loadingPacks.has(packKey);
     const activeTab = activePackTabs.get(packKey) || 0;
-    const syntaxStyle = theme.palette.type === 'dark' ? vscDarkPlus : vs;
+    const syntaxStyle = isDark ? vscDarkPlus : vs;
 
     if (isLoading) {
       return (
@@ -537,8 +534,8 @@ export const ProfileSelection = ({
               options={profiles
                 .filter(p => !selectedProfiles.some(sp => sp.uid === p.metadata.uid))
                 .map(p => ({ id: p.metadata.uid, label: p.metadata.name }))}
-              selectedKey={selectedProfile?.metadata.uid ?? null}
-              onSelectionChange={key => {
+              value={selectedProfile?.metadata.uid ?? null}
+              onChange={key => {
                 if (key !== null) {
                   const profile = profiles.find(p => p.metadata.uid === String(key));
                   if (profile) {
@@ -553,8 +550,8 @@ export const ProfileSelection = ({
                 label="Version *"
                 placeholder="Search versions..."
                 options={selectedProfile.specSummary.versions.map(v => ({ id: v.uid, label: v.version }))}
-                selectedKey={selectedVersionUid || null}
-                onSelectionChange={key => {
+                value={selectedVersionUid || null}
+                onChange={key => {
                   if (key !== null) {
                     handleVersionChange(String(key));
                   }
@@ -597,7 +594,7 @@ export const ProfileSelection = ({
                           <Box className={styles.codeContainer}>
                             <SyntaxHighlighter
                               language="yaml"
-                              style={theme.palette.type === 'dark' ? vscDarkPlus : vs}
+                              style={isDark ? vscDarkPlus : vs}
                               showLineNumbers
                               wrapLines
                               customStyle={{ margin: 0, borderRadius: 4 }}

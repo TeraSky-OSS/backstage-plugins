@@ -1,8 +1,4 @@
-import {
-  createApiRef,
-  DiscoveryApi,
-  FetchApi,
-} from '@backstage/core-plugin-api';
+import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/frontend-plugin-api';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports
 import type { SpectroCloudAuthApi } from '@terasky/backstage-plugin-spectrocloud-auth';
 
@@ -416,7 +412,7 @@ export interface SpectroCloudApi {
   ): Promise<any>;
 }
 
-export const spectroCloudApiRef = createApiRef<SpectroCloudApi>({
+export const spectroCloudApiRef = createApiRef<SpectroCloudApi>().with({
   id: 'plugin.spectrocloud.api',
 });
 

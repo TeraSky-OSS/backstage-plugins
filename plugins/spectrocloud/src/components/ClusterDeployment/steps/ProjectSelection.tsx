@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Box, Combobox, Text } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { SpectroCloudProject } from '../../../api/SpectroCloudApi';
 
@@ -77,8 +77,8 @@ export const ProjectSelection = ({
         label="Project *"
         isRequired
         description={`${projects.length} project${projects.length !== 1 ? 's' : ''} available`}
-        selectedKey={selectedProjectUid ?? null}
-        onSelectionChange={(key: Key | null) => {
+        value={selectedProjectUid ?? null}
+        onChange={(key: Key | null) => {
           if (key !== null) {
             const project = projects.find(p => p.metadata.uid === key);
             if (project) {

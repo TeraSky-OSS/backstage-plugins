@@ -1,5 +1,5 @@
 import { useEntity, useRelatedEntities, EntityRefLink } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { InfoCard, Progress, Table, TableColumn } from '@backstage/core-components';
 import { Badge, Box, Flex, Grid, Text } from '@backstage/ui';
@@ -43,7 +43,7 @@ const getProfileTypeLabel = (type: string): string => {
 
 export const SpectroCloudClusterProfileCard = () => {
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
 
   // Get related clusters (entities that depend on this profile)
   const { entities: relatedClusters, loading } = useRelatedEntities(entity, {

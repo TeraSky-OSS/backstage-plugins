@@ -44,7 +44,7 @@ const kubernetesAuthProvidersExtension = ApiBlueprint.make({
  *
  * This module extends the kubernetes plugin to add SpectroCloud OIDC support.
  * 
- * @alpha
+ * @public
  */
 export default createFrontendModule({
   pluginId: 'kubernetes',

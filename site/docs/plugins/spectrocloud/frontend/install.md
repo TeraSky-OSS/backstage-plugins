@@ -22,70 +22,34 @@ Install the required package using your package manager:
 yarn --cwd packages/app add @terasky/backstage-plugin-spectrocloud
 ```
 
-### 2. Add Entity Cards (New Frontend System)
+### 2. Add the Plugin to Your App
 
-If using the new frontend system, add to your `packages/app/src/App.tsx`:
+The plugin is built for the new frontend system only. If your app uses package discovery
+(`app.packages: all`), it is picked up automatically once installed. Otherwise add it to the
+`features` of your app in `packages/app/src/App.tsx`:
 
 ```typescript
 import { createApp } from '@backstage/frontend-defaults';
+import spectroCloudPlugin from '@terasky/backstage-plugin-spectrocloud';
 
 const app = createApp({
   features: [
     // ... other features
-    import('@terasky/backstage-plugin-spectrocloud/alpha'),
+    spectroCloudPlugin,
   ],
 });
 ```
 
-### 3. Add Entity Cards (Legacy System)
+The plugin registers its entity cards, entity content tabs and pages as extensions. They
+appear automatically on entities with the matching `spec.type`, so no `EntityPage.tsx`
+changes are needed.
 
-If using the legacy frontend system, add to your entity page:
-
-```typescript
-// packages/app/src/components/catalog/EntityPage.tsx
-import {
-  SpectroCloudClusterCard,
-  SpectroCloudClusterProfileCard,
-} from '@terasky/backstage-plugin-spectrocloud';
-
-// Add to your cluster resource page
-const spectroCloudClusterPage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3}>
-        <Grid item xs={12}>
-          <SpectroCloudClusterCard />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-
-// Add to your profile resource page
-const spectroCloudProfilePage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3}>
-        <Grid item xs={12}>
-          <SpectroCloudClusterProfileCard />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### 4. Configure Entity Page Routing
-
-Add routing for SpectroCloud entity types:
-
-```typescript
-// In your EntityPage.tsx
-case 'spectrocloud-cluster':
-  return spectroCloudClusterPage;
-case 'spectrocloud-cluster-profile':
-  return spectroCloudProfilePage;
-```
+> **Breaking change: the legacy frontend system is no longer supported.**
+> The legacy frontend system exports (`spectroCloudPlugin` from `createPlugin`, and the
+> `SpectroCloudClusterCard` / `SpectroCloudClusterProfileCard` component extensions) have
+> been removed. This is a breaking change: apps on the legacy frontend system must migrate
+> to the new frontend system to use this plugin. The `@terasky/backstage-plugin-spectrocloud/alpha`
+> entry point still works and re-exports the same plugin as the main entry point.
 
 ## Verification
 

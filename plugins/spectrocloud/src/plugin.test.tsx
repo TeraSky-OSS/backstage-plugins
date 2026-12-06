@@ -1,6 +1,6 @@
 import { Entity } from '@backstage/catalog-model';
 
-describe('spectrocloud alpha exports', () => {
+describe('spectrocloud plugin exports', () => {
   describe('entity filters', () => {
     describe('isSpectroCloudCluster', () => {
       it('should return true for spectrocloud-cluster type', () => {
@@ -58,25 +58,34 @@ describe('spectrocloud alpha exports', () => {
 
   describe('plugin exports', () => {
     it('should export spectroCloudPlugin as default', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.default).toBeDefined();
-      expect(alpha.spectroCloudPlugin).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.default).toBeDefined();
+      expect(plugin.spectroCloudPlugin).toBeDefined();
     });
 
     it('should export spectroCloudApi', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.spectroCloudApi).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.spectroCloudApi).toBeDefined();
     });
 
     it('should export spectroCloudClusterCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.spectroCloudClusterCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.spectroCloudClusterCard).toBeDefined();
     });
 
     it('should export spectroCloudClusterProfileCard', async () => {
-      const alpha = await import('./alpha');
-      expect(alpha.spectroCloudClusterProfileCard).toBeDefined();
+      const plugin = await import('./plugin');
+      expect(plugin.spectroCloudClusterProfileCard).toBeDefined();
     });
   });
 });
 
+
+describe('spectrocloud alpha compatibility entry point', () => {
+  it('re-exports the plugin from the main entry point', async () => {
+    const alpha = await import('./alpha');
+    const index = await import('./index');
+    expect(alpha.default).toBe(index.default);
+    expect(alpha.spectroCloudPlugin).toBe(index.spectroCloudPlugin);
+  });
+});

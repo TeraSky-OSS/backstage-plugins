@@ -1,17 +1,19 @@
-// React import not needed for JSX in React 17+
-import { Header, Page, Content } from '@backstage/core-components';
+import { Container, Text } from '@backstage/ui';
 import { ClusterDeploymentWizard } from './ClusterDeploymentWizard';
 
+// The page title ("Deploy Cluster") is rendered by the framework's page layout
+// from the PageBlueprint params in plugin.tsx.
 export const ClusterDeploymentPage = () => {
   return (
-    <Page themeId="tool">
-      <Header
-        title="Deploy Cluster"
-        subtitle="Deploy a new Kubernetes cluster with Spectro Cloud"
-      />
-      <Content>
-        <ClusterDeploymentWizard />
-      </Content>
-    </Page>
+    <Container py="4">
+      <Text
+        as="p"
+        color="secondary"
+        style={{ marginBottom: 'var(--bui-space-4)' }}
+      >
+        Deploy a new Kubernetes cluster with Spectro Cloud
+      </Text>
+      <ClusterDeploymentWizard />
+    </Container>
   );
 };

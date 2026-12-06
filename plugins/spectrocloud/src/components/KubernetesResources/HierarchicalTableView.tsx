@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
-import { Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
+import { Badge, Box, ButtonIcon, ButtonLink, Flex, Link, Text } from '@backstage/ui';
 import {
-  Link,
   StatusOK,
   StatusError,
   StatusWarning,
@@ -128,12 +127,11 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
                   style={{ paddingLeft: row.level * 32 + 16 }}
                 >
                   <Link
-                    to={`/catalog/${row.entity.metadata.namespace || 'default'}/${row.entityKind.toLowerCase()}/${row.entity.metadata.name}`}
+                    href={`/catalog/${row.entity.metadata.namespace || 'default'}/${row.entityKind.toLowerCase()}/${row.entity.metadata.name}`}
                     onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                    weight={row.level === 0 ? 'bold' : 'regular'}
                   >
-                    <Text weight={row.level === 0 ? 'bold' : 'regular'}>
-                      {row.name}
-                    </Text>
+                    {row.name}
                   </Link>
                 </td>
 
@@ -169,14 +167,15 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
 
                 {/* Actions */}
                 <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
-                  <Link
-                    to={`/catalog/${row.entity.metadata.namespace || 'default'}/${row.entityKind.toLowerCase()}/${row.entity.metadata.name}`}
+                  <ButtonLink
+                    size="small"
+                    variant="tertiary"
+                    iconEnd={<RiExternalLinkLine />}
+                    href={`/catalog/${row.entity.metadata.namespace || 'default'}/${row.entityKind.toLowerCase()}/${row.entity.metadata.name}`}
                     onClick={(e: React.MouseEvent) => e.stopPropagation()}
                   >
-                    <Button size="small" variant="tertiary" iconEnd={<RiExternalLinkLine />}>
                       View
-                    </Button>
-                  </Link>
+                  </ButtonLink>
                 </td>
               </tr>
             );
