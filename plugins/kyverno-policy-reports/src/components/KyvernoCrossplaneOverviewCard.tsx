@@ -1,26 +1,28 @@
 import { useEffect, useState } from 'react';
 import { Box, Card, CardBody, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { RiErrorWarningLine, RiAlertLine, RiCheckboxCircleLine, RiSkipForwardLine, RiCloseCircleLine } from '@remixicon/react';
 import { viewOverviewPermission, PolicyReport } from '@terasky/backstage-plugin-kyverno-common';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { kyvernoApiRef } from '../api/KyvernoApi';
 import styles from './KyvernoOverviewCard.module.css';
+import { kyvernoPolicyReportsTranslationRef } from '../translation';
 
 type ResultType = 'pass' | 'fail' | 'warn' | 'error' | 'skip';
 
-const RESULT_META: Record<ResultType, { label: string; Icon: typeof RiErrorWarningLine; color: string }> = {
-  error: { label: 'Error', Icon: RiErrorWarningLine, color: 'var(--bui-fg-negative)' },
-  fail: { label: 'Fail', Icon: RiCloseCircleLine, color: 'var(--bui-fg-negative)' },
-  warn: { label: 'Warn', Icon: RiAlertLine, color: 'var(--bui-fg-warning)' },
-  skip: { label: 'Skip', Icon: RiSkipForwardLine, color: 'var(--bui-fg-announcement)' },
-  pass: { label: 'Pass', Icon: RiCheckboxCircleLine, color: 'var(--bui-fg-positive)' },
+const RESULT_META: Record<ResultType, { Icon: typeof RiErrorWarningLine; color: string }> = {
+  error: { Icon: RiErrorWarningLine, color: 'var(--bui-fg-negative)' },
+  fail: { Icon: RiCloseCircleLine, color: 'var(--bui-fg-negative)' },
+  warn: { Icon: RiAlertLine, color: 'var(--bui-fg-warning)' },
+  skip: { Icon: RiSkipForwardLine, color: 'var(--bui-fg-announcement)' },
+  pass: { Icon: RiCheckboxCircleLine, color: 'var(--bui-fg-positive)' },
 };
 
 const KyvernoCrossplaneOverviewCard = () => {
   const { entity } = useEntity();
+  const { t } = useTranslationRef(kyvernoPolicyReportsTranslationRef);
   const kyvernoApi = useApi(kyvernoApiRef);
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
@@ -96,12 +98,12 @@ const KyvernoCrossplaneOverviewCard = () => {
       <table className={styles.detailTable}>
         <thead>
           <tr>
-            <th>Kind</th>
-            <th>Name</th>
-            <th>Namespace</th>
-            <th>Policy</th>
-            {type !== 'pass' && <th>Rule</th>}
-            {type !== 'pass' && <th className={styles.messageCol}>Message</th>}
+            <th>{t('resultsTable.kind')}</th>
+            <th>{t('resultsTable.name')}</th>
+            <th>{t('resultsTable.namespace')}</th>
+            <th>{t('resultsTable.policy')}</th>
+            {type !== 'pass' && <th>{t('resultsTable.rule')}</th>}
+            {type !== 'pass' && <th className={styles.messageCol}>{t('resultsTable.message')}</th>}
           </tr>
         </thead>
         <tbody>
@@ -121,11 +123,12 @@ const KyvernoCrossplaneOverviewCard = () => {
   };
 
   const renderStat = (type: ResultType, count: number) => {
-    const { label, Icon, color } = RESULT_META[type];
+    const { Icon, color } = RESULT_META[type];
+    const label = t(`resultLabels.${type}`);
     const content = (
       <Box className={styles.metricBox}>
         <Icon style={{ color }} />
-        <Text style={{ color }}>{label}: {count}</Text>
+        <Text style={{ color }}>{t('overviewCard.resultCount', { label, total: String(count) })}</Text>
       </Box>
     );
     if (count === 0) return content;
@@ -142,11 +145,11 @@ const KyvernoCrossplaneOverviewCard = () => {
       <Card>
         <CardBody>
           <Text variant="title-medium" weight="bold" style={{ display: 'block' }}>
-            Kyverno Policy Overview
+            {t('overviewCard.title')}
           </Text>
           <Box mt="4">
             <Text variant="title-small" style={{ display: 'block' }}>
-              You don't have permissions to view Kyverno Policy Reports
+              {t('overviewCard.noPermission')}
             </Text>
           </Box>
         </CardBody>
@@ -157,7 +160,7 @@ const KyvernoCrossplaneOverviewCard = () => {
     <Card>
       <CardBody>
         <Text variant="title-medium" weight="bold" style={{ display: 'block' }}>
-          Kyverno Policy Overview
+          {t('overviewCard.title')}
         </Text>
         {loading ? (
           <Box style={{ display: 'flex', justifyContent: 'center' }}>
@@ -166,10 +169,10 @@ const KyvernoCrossplaneOverviewCard = () => {
         ) : (
           <>
             <Text variant="title-small" style={{ display: 'block' }}>
-              Kubernetes Resource Checked: {overviewData.totalResources}
+              {t('overviewCard.resourcesChecked', { total: String(overviewData.totalResources) })}
             </Text>
             <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-              Total Checks Run: {overviewData.totalChecks}
+              {t('overviewCard.totalChecks', { total: String(overviewData.totalChecks) })}
             </Text>
             <div className={styles.row}>
               {renderStat('error', overviewData.totalError)}

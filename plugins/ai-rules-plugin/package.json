@@ -46,6 +46,7 @@
   },
   "devDependencies": {
     "@backstage/cli": "^0.36.8",
+    "@backstage/frontend-test-utils": "^1.0.0",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^14.0.0",
     "@testing-library/user-event": "^14.0.0",

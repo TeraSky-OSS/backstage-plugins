@@ -4,6 +4,8 @@ import { InfoCard } from '@backstage/core-components';
 import { RiArrowDownSLine, RiArrowUpSLine } from '@remixicon/react';
 import { useState } from 'react';
 import styles from './TrainingPortalHeader.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { educatesTranslationRef } from '../translation';
 
 interface TrainingPortalHeaderProps {
   portal: TrainingPortalStatus;
@@ -12,6 +14,7 @@ interface TrainingPortalHeaderProps {
 }
 
 export const TrainingPortalHeader = ({ portal, workshopCount, children }: TrainingPortalHeaderProps) => {
+  const { t } = useTranslationRef(educatesTranslationRef);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const toggleExpanded = () => {
@@ -35,7 +38,7 @@ export const TrainingPortalHeader = ({ portal, workshopCount, children }: Traini
           {portal.logo && (
             <img
               src={portal.logo}
-              alt={`${portal.name} logo`}
+              alt={t('portalHeader.logoAlt', { name: portal.name })}
               className={styles.logo}
             />
           )}
@@ -45,15 +48,20 @@ export const TrainingPortalHeader = ({ portal, workshopCount, children }: Traini
                 {portal.title || portal.name}
               </Text>
               <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                ({workshopCount} workshop{workshopCount !== 1 ? 's' : ''})
+                {t('portalHeader.workshopCount', { count: workshopCount })}
               </Text>
             </Flex>
             <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block' }}>
-              Active Sessions: {portal.sessions.allocated} / {portal.sessions.maximum || 'Unlimited'}
+              {t('portalHeader.activeSessions', {
+                allocated: String(portal.sessions.allocated),
+                maximum: portal.sessions.maximum
+                  ? String(portal.sessions.maximum)
+                  : t('portalHeader.unlimitedSessions'),
+              })}
             </Text>
           </Box>
           <ButtonIcon
-            aria-label={isExpanded ? 'Collapse' : 'Expand'}
+            aria-label={isExpanded ? t('portalHeader.collapse') : t('portalHeader.expand')}
             variant="tertiary"
             icon={isExpanded ? <RiArrowUpSLine /> : <RiArrowDownSLine />}
             onPress={toggleExpanded}

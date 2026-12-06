@@ -16,12 +16,16 @@ import {
 import { MCPServerInfo } from '../../types/mcp';
 import { useMCPServers } from '../../hooks/useMCPServers';
 import styles from './MCPServersComponent.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '../../translation';
 
 export interface MCPServersComponentProps {
   title?: string;
 }
 
-export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersComponentProps) => {
+export const MCPServersComponent = ({ title: titleProp }: MCPServersComponentProps) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  const title = titleProp ?? t('mcpServers.title');
   const { servers, loading, error, hasGitUrl } = useMCPServers();
 
   if (loading) {
@@ -37,8 +41,8 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
       <InfoCard title={title}>
         <EmptyState
           missing="content"
-          title="No Git Repository"
-          description="This component doesn't have a Git source URL configured."
+          title={t('common.noGitRepositoryTitle')}
+          description={t('common.noGitRepositoryDescription')}
         />
       </InfoCard>
     );
@@ -49,7 +53,7 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
       <InfoCard title={title}>
         <EmptyState
           missing="content"
-          title="Error Loading MCP Servers"
+          title={t('mcpServers.errorTitle')}
           description={error}
         />
       </InfoCard>
@@ -61,8 +65,8 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
       <InfoCard title={title}>
         <EmptyState
           missing="content"
-          title="No MCP Servers Found"
-          description="No MCP server configurations were found in this repository."
+          title={t('mcpServers.emptyTitle')}
+          description={t('mcpServers.emptyDescription')}
         />
       </InfoCard>
     );
@@ -97,9 +101,9 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
             <AccordionTrigger>
               <Flex align="center" gap="4" style={{ width: '100%' }}>
                 <Text variant="title-small" weight="bold">
-                  {formatSourceName(source)} MCP Servers
+                  {t('mcpServers.sourceHeading', { source: formatSourceName(source) })}
                 </Text>
-                <Badge>{`${sourceServers.length} server${sourceServers.length !== 1 ? 's' : ''}`}</Badge>
+                <Badge>{t('mcpServers.serverCount', { count: sourceServers.length })}</Badge>
               </Flex>
             </AccordionTrigger>
             <AccordionPanel>
@@ -120,7 +124,7 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
                         <div className={styles.serverContent}>
                           {server.config.command && (
                             <div>
-                              <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-1)' }}>Command</Text>
+                              <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-1)' }}>{t('mcpServers.command')}</Text>
                               <div className={styles.commandContainer}>
                                 {server.config.command} {server.config.args?.join(' ')}
                               </div>
@@ -130,7 +134,7 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
                             <div>
                               {server.config.env && Object.keys(server.config.env).length > 0 && (
                                 <>
-                                  <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-1)' }}>Environment Variables</Text>
+                                  <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-1)' }}>{t('mcpServers.environmentVariables')}</Text>
                                   <div className={styles.envContainer}>
                                     <div className={styles.envGrid}>
                                       {Object.entries(server.config.env).map(([key, value]) => (
@@ -145,7 +149,7 @@ export const MCPServersComponent = ({ title = "MCP Servers" }: MCPServersCompone
                               )}
                             </div>
                             <div>
-                              <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-1)' }}>Raw Configuration</Text>
+                              <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-1)' }}>{t('mcpServers.rawConfiguration')}</Text>
                               <div className={styles.rawConfig}>
                                 <CodeSnippet text={server.rawConfig} language="json" />
                               </div>

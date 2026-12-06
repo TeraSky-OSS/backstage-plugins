@@ -6,6 +6,7 @@ import {
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { isAIRulesAvailable } from './components/AiRulesComponent';
 import { aiRulesApiRef, AiRulesClient } from './api';
+import { aiRulesTranslationRef } from './translation';
 
 /** @public */
 export const aiRulesPlugin = createFrontendPlugin({
@@ -16,7 +17,7 @@ export const aiRulesPlugin = createFrontendPlugin({
       params: {
         path: '/ai-rules',
         filter: isAIRulesAvailable,
-        title: 'AI Rules',
+        title: aiRulesTranslationRef('entityContent.aiRulesTitle'),
         loader: () => import('./components/AiRulesComponent/AiRulesComponent').then(m => <m.AIRulesComponent />),
       },
       disabled: true,
@@ -26,7 +27,7 @@ export const aiRulesPlugin = createFrontendPlugin({
       params: {
         path: '/ai-instructions',
         filter: isAIRulesAvailable,
-        title: 'AI Instructions',
+        title: aiRulesTranslationRef('entityContent.aiInstructionsTitle'),
         loader: () => import('./components/AiInstructionsComponent/AiInstructionsComponent').then(m => <m.AiInstructionsComponent />),
       },
       disabled: false,
@@ -36,7 +37,7 @@ export const aiRulesPlugin = createFrontendPlugin({
       params: {
         path: '/mcp-servers',
         filter: isAIRulesAvailable,
-        title: 'MCP Servers',
+        title: aiRulesTranslationRef('entityContent.mcpServersTitle'),
         loader: () => import('./components/MCPServersComponent/MCPServersComponent').then(m => <m.MCPServersComponent />),
       },
       disabled: true,
@@ -46,7 +47,7 @@ export const aiRulesPlugin = createFrontendPlugin({
       params: {
         path: '/ignore-files',
         filter: isAIRulesAvailable,
-        title: 'Ignore Files',
+        title: aiRulesTranslationRef('entityContent.ignoreFilesTitle'),
         loader: () => import('./components/IgnoreFilesComponent/IgnoreFilesComponent').then(m => <m.IgnoreFilesComponent />),
       },
       disabled: true,
@@ -56,7 +57,7 @@ export const aiRulesPlugin = createFrontendPlugin({
       params: {
         path: '/agent-configs',
         filter: isAIRulesAvailable,
-        title: 'Agent Configs',
+        title: aiRulesTranslationRef('entityContent.agentConfigsTitle'),
         loader: () => import('./components/AgentConfigsComponent/AgentConfigsComponent').then(m => <m.AgentConfigsComponent />),
       },
       disabled: true,
@@ -66,7 +67,7 @@ export const aiRulesPlugin = createFrontendPlugin({
       params: {
         path: '/agent-skills',
         filter: isAIRulesAvailable,
-        title: 'Agent Skills',
+        title: aiRulesTranslationRef('entityContent.agentSkillsTitle'),
         loader: () => import('./components/AgentSkillsComponent/AgentSkillsComponent').then(m => <m.AgentSkillsComponent />),
       },
       disabled: true,

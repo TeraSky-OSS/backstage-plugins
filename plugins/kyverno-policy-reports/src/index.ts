@@ -7,3 +7,4 @@ export {
   kyvernoCrossplanePolicyReportsContent,
   kyvernoApi,
 } from './plugin';
+export { kyvernoPolicyReportsTranslationRef } from './translation';

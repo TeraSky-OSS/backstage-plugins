@@ -1,20 +1,21 @@
 import { createFrontendPlugin } from '@backstage/frontend-plugin-api';
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { stringifyEntityRef } from '@backstage/catalog-model';
+import { entityScaffolderContentTranslationRef } from './translation';
 
 /** @public */
 export const entityScaffolderContentExtension = EntityContentBlueprint.make({
   name: 'entity-scaffolder-content',
   params: {
     path: '/scaffolder-content',
-    title: 'EntityScaffolder',
+    title: entityScaffolderContentTranslationRef('entityContent.title'),
     filter: entity => entity.spec?.type === 'kubernetes-namespace',
     loader: () =>
       import('./components/EntityScaffolderContent').then(m => (
         <m.EntityScaffolderContent
           templateGroupFilters={[
             {
-              title: 'Management Templates',
+              title: <m.TemplateGroupTitle group="management" />,
               filter: (entity, template) =>
                 template.metadata?.labels?.forEntity === 'system' &&
                 entity.spec?.type === 'kubernetes-namespace',
@@ -40,7 +41,7 @@ export const crossplaneEntityScaffolderContentExtension =
     name: 'entity-scaffolder-content-crossplane',
     params: {
       path: '/crossplane-scaffolder-content',
-      title: 'Scaffolder Content',
+      title: entityScaffolderContentTranslationRef('entityContent.crossplaneTitle'),
       filter: entity =>
         entity.spec?.type?.toString().startsWith('crossplane') || false,
       loader: () =>
@@ -48,7 +49,7 @@ export const crossplaneEntityScaffolderContentExtension =
           <m.EntityScaffolderContent
             templateGroupFilters={[
               {
-                title: 'Crossplane Day2 Templates',
+                title: <m.TemplateGroupTitle group="crossplaneDay2" />,
                 filter: (entity, template) =>
                   template.metadata?.labels?.target === 'component' &&
                   entity.metadata?.annotations?.[

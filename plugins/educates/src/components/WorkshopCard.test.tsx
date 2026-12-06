@@ -1,4 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { ReactElement, ReactNode } from 'react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { WorkshopCard } from './WorkshopCard';
 import { Workshop } from '@terasky/backstage-plugin-educates-common';
 
@@ -29,6 +31,14 @@ const mockWorkshop: Workshop = {
     available: 7,
   },
 };
+
+// The component reads its messages through the translation API.
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <TestApiProvider apis={[mockApis.translation(), mockApis.error()]}>{children}</TestApiProvider>
+    ),
+  });
 
 describe('WorkshopCard', () => {
   const defaultProps = {

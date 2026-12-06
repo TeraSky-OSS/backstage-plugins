@@ -1,4 +1,5 @@
 export { default, aiRulesPlugin } from './plugin';
+export { aiRulesTranslationRef } from './translation';
 export * from './types';
 export * from './types/mcp';
 export { AIRulesComponent } from './components/AiRulesComponent';

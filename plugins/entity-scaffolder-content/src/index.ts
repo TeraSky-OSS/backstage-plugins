@@ -9,3 +9,4 @@ export {
   EntityScaffolderContent as EntityScaffolderContentComponent,
   type EntityScaffolderContentProps,
 } from './components/EntityScaffolderContent';
+export { entityScaffolderContentTranslationRef } from './translation';

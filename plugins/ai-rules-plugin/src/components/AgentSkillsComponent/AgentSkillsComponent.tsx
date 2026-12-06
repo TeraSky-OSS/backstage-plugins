@@ -26,14 +26,17 @@ import { useSkills } from '../../hooks/useSkills';
 import { AgentSkill } from '../../types';
 import styles from './AgentSkillsComponent.module.css';
 import { openFileInRepo } from '../../utils/constructFileUrl';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '../../translation';
 
-const SOURCE_LABELS: Record<AgentSkill['source'], string> = {
-  'cross-client': 'Cross-Client (.agents/skills/)',
-  'claude': 'Claude Code (.claude/skills/)',
-  'cursor': 'Cursor (.cursor/skills/)',
-};
+const SOURCE_LABEL_KEYS = {
+  'cross-client': 'agentSkills.sources.crossClient',
+  'claude': 'agentSkills.sources.claude',
+  'cursor': 'agentSkills.sources.cursor',
+} as const satisfies Record<AgentSkill['source'], string>;
 
 const SkillContentViewer = ({ content }: { content: string }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   const [view, setView] = useState<'rendered' | 'raw'>('rendered');
   return (
     <div>
@@ -47,8 +50,8 @@ const SkillContentViewer = ({ content }: { content: string }) => {
           if (v) setView(v as 'rendered' | 'raw');
         }}
       >
-        <ToggleButton id="rendered" size="small">Rendered</ToggleButton>
-        <ToggleButton id="raw" size="small">Raw</ToggleButton>
+        <ToggleButton id="rendered" size="small">{t('common.renderedView')}</ToggleButton>
+        <ToggleButton id="raw" size="small">{t('common.rawView')}</ToggleButton>
       </ToggleButtonGroup>
       {view === 'rendered' ? (
         <div className={styles.contentViewer}>
@@ -62,6 +65,7 @@ const SkillContentViewer = ({ content }: { content: string }) => {
 };
 
 const ResourcesSection = ({ resources }: { resources: AgentSkill['resources'] }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   const hasResources =
     resources.scripts.length > 0 ||
     resources.references.length > 0 ||
@@ -72,11 +76,11 @@ const ResourcesSection = ({ resources }: { resources: AgentSkill['resources'] })
   return (
     <div className={styles.resourcesSection}>
       <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-        Bundled Resources
+        {t('agentSkills.bundledResources')}
       </Text>
       {resources.scripts.length > 0 && (
         <div className={styles.resourceGroup}>
-          <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>Scripts</Text>
+          <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>{t('agentSkills.scripts')}</Text>
           <div className={styles.resourceList}>
             {resources.scripts.map(f => <Badge key={f}>{f}</Badge>)}
           </div>
@@ -84,7 +88,7 @@ const ResourcesSection = ({ resources }: { resources: AgentSkill['resources'] })
       )}
       {resources.references.length > 0 && (
         <div className={styles.resourceGroup}>
-          <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>References</Text>
+          <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>{t('agentSkills.references')}</Text>
           <div className={styles.resourceList}>
             {resources.references.map(f => <Badge key={f}>{f}</Badge>)}
           </div>
@@ -92,7 +96,7 @@ const ResourcesSection = ({ resources }: { resources: AgentSkill['resources'] })
       )}
       {resources.assets.length > 0 && (
         <div className={styles.resourceGroup}>
-          <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>Assets</Text>
+          <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>{t('agentSkills.assets')}</Text>
           <div className={styles.resourceList}>
             {resources.assets.map(f => <Badge key={f}>{f}</Badge>)}
           </div>
@@ -103,6 +107,7 @@ const ResourcesSection = ({ resources }: { resources: AgentSkill['resources'] })
 };
 
 const SkillAccordion = ({ skill }: { skill: AgentSkill }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   return (
     <Box className={styles.skillAccordion} style={{ position: 'relative' }}>
       <Accordion>
@@ -113,18 +118,18 @@ const SkillAccordion = ({ skill }: { skill: AgentSkill }) => {
               {skill.description}
             </Text>
             {skill.compatibility && <Badge>{skill.compatibility}</Badge>}
-            {skill.license && <Badge>{`License: ${skill.license}`}</Badge>}
-            {skill.metadata?.author && <Badge>{`by ${skill.metadata.author}`}</Badge>}
-            {skill.metadata?.version && <Badge>{`v${skill.metadata.version}`}</Badge>}
+            {skill.license && <Badge>{t('agentSkills.licenseBadge', { license: skill.license })}</Badge>}
+            {skill.metadata?.author && <Badge>{t('agentSkills.authorBadge', { author: skill.metadata.author })}</Badge>}
+            {skill.metadata?.version && <Badge>{t('agentSkills.versionBadge', { version: skill.metadata.version })}</Badge>}
           </div>
         </AccordionTrigger>
         <AccordionPanel>
           <div className={styles.skillContent}>
             {skill.allowedTools && skill.allowedTools.length > 0 && (
               <div>
-                <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>Pre-approved tools</Text>
+                <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>{t('agentSkills.preApprovedTools')}</Text>
                 <div className={styles.resourceList}>
-                  {skill.allowedTools.map(t => <Badge key={t}>{t}</Badge>)}
+                  {skill.allowedTools.map(tool => <Badge key={tool}>{tool}</Badge>)}
                 </div>
               </div>
             )}
@@ -136,14 +141,14 @@ const SkillAccordion = ({ skill }: { skill: AgentSkill }) => {
       {skill.gitUrl && (
         <TooltipTrigger>
           <ButtonIcon
-            aria-label="Open SKILL.md in repository"
+            aria-label={t('agentSkills.openSkillInRepository')}
             icon={<RiExternalLinkLine />}
             size="small"
             variant="tertiary"
             style={{ position: 'absolute', top: 'var(--bui-space-2)', right: 'var(--bui-space-8)' }}
             onPress={() => openFileInRepo(skill.gitUrl!, skill.filePath)}
           />
-          <Tooltip>Open SKILL.md in repository</Tooltip>
+          <Tooltip>{t('agentSkills.openSkillInRepository')}</Tooltip>
         </TooltipTrigger>
       )}
     </Box>
@@ -154,7 +159,9 @@ export interface AgentSkillsComponentProps {
   title?: string;
 }
 
-export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComponentProps) => {
+export const AgentSkillsComponent = ({ title: titleProp }: AgentSkillsComponentProps) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  const title = titleProp ?? t('agentSkills.title');
   const { skills, loading, error, hasGitUrl } = useSkills();
 
   if (loading) return <InfoCard title={title}><Progress /></InfoCard>;
@@ -162,7 +169,7 @@ export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComp
   if (!hasGitUrl) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="No Git Repository" description="This component doesn't have a Git source URL configured." />
+        <EmptyState missing="content" title={t('common.noGitRepositoryTitle')} description={t('common.noGitRepositoryDescription')} />
       </InfoCard>
     );
   }
@@ -170,7 +177,7 @@ export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComp
   if (error) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="Error Loading Skills" description={error} />
+        <EmptyState missing="content" title={t('agentSkills.errorTitle')} description={error} />
       </InfoCard>
     );
   }
@@ -180,8 +187,8 @@ export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComp
       <InfoCard title={title}>
         <EmptyState
           missing="content"
-          title="No Agent Skills Found"
-          description="No Agent Skills (agentskills.io) were found in this repository. Skills are discovered in .agents/skills/, .claude/skills/, and .cursor/skills/."
+          title={t('agentSkills.emptyTitle')}
+          description={t('agentSkills.emptyDescription')}
         />
       </InfoCard>
     );
@@ -203,7 +210,7 @@ export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComp
         <Card className={styles.statCard}>
           <CardBody>
             <Text variant="title-large" weight="bold" style={{ display: 'block' }}>{skills.length}</Text>
-            <Text style={{ color: 'var(--bui-fg-secondary)' }}>Total Skills</Text>
+            <Text style={{ color: 'var(--bui-fg-secondary)' }}>{t('agentSkills.totalSkillsStat')}</Text>
           </CardBody>
         </Card>
         {sourceOrder.map(source => {
@@ -215,7 +222,7 @@ export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComp
               <CardBody>
                 <Text variant="title-large" weight="bold" style={{ display: 'block' }}>{sourceSkills.length}</Text>
                 <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                  {source === 'cross-client' ? 'Cross-Client' : sourceLabel}
+                  {source === 'cross-client' ? t('agentSkills.crossClientStat') : sourceLabel}
                 </Text>
               </CardBody>
             </Card>
@@ -232,8 +239,8 @@ export const AgentSkillsComponent = ({ title = 'Agent Skills' }: AgentSkillsComp
             <Accordion defaultExpanded>
               <AccordionTrigger>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--bui-space-4)' }}>
-                  <Text variant="title-small" weight="bold">{SOURCE_LABELS[source]}</Text>
-                  <Badge>{`${sourceSkills.length} skill${sourceSkills.length !== 1 ? 's' : ''}`}</Badge>
+                  <Text variant="title-small" weight="bold">{t(SOURCE_LABEL_KEYS[source])}</Text>
+                  <Badge>{t('agentSkills.skillCount', { count: sourceSkills.length })}</Badge>
                 </div>
               </AccordionTrigger>
               <AccordionPanel>

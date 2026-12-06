@@ -8,6 +8,7 @@ import {
 } from '@backstage/frontend-plugin-api';
 import { RiGraduationCapLine } from '@remixicon/react';
 import { EducatesClient, educatesApiRef } from './api/EducatesClient';
+import { educatesTranslationRef } from './translation';
 
 const rootRouteRef = createRouteRef();
 
@@ -28,7 +29,7 @@ export const educatesApi = ApiBlueprint.make({
 /** @public */
 export const educatesPage = PageBlueprint.make({
   params: {
-    title: 'Educates Workshops',
+    title: educatesTranslationRef('page.title'),
     icon: <RiGraduationCapLine />,
     path: '/educates',
     routeRef: rootRouteRef,

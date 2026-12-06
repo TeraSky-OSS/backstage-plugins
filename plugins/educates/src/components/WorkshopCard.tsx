@@ -18,6 +18,8 @@ import { Progress } from '@backstage/core-components';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { RiBriefcase4Line, RiTimeLine, RiGraduationCapLine, RiExternalLinkLine } from '@remixicon/react';
 import styles from './WorkshopCard.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { educatesTranslationRef } from '../translation';
 
 interface WorkshopCardProps {
   workshop: Workshop;
@@ -27,6 +29,7 @@ interface WorkshopCardProps {
 }
 
 export const WorkshopCard = ({ workshop, portalName, onStartWorkshop, enablePermissions }: WorkshopCardProps) => {
+  const { t } = useTranslationRef(educatesTranslationRef);
   const available = workshop.environment.capacity - workshop.environment.allocated;
   const hasCapacity = available > 0;
 
@@ -40,10 +43,10 @@ export const WorkshopCard = ({ workshop, portalName, onStartWorkshop, enablePerm
 
   const getStartButtonTooltip = () => {
     if (enablePermissions && !canStart) {
-      return 'You do not have permission to start this workshop';
+      return t('workshopCard.noPermission');
     }
     if (!hasCapacity) {
-      return 'No available capacity for this workshop';
+      return t('workshopCard.noCapacity');
     }
     return '';
   };
@@ -66,7 +69,7 @@ export const WorkshopCard = ({ workshop, portalName, onStartWorkshop, enablePerm
       onPress={onStartWorkshop}
       iconEnd={<RiExternalLinkLine />}
     >
-      Start Workshop
+      {t('workshopCard.startButton')}
     </Button>
   );
 
@@ -102,7 +105,10 @@ export const WorkshopCard = ({ workshop, portalName, onStartWorkshop, enablePerm
         </Text>
         <Box>
           <Text style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-            Available: {available} / {workshop.environment.capacity}
+            {t('workshopCard.available', {
+              available: String(available),
+              capacity: String(workshop.environment.capacity),
+            })}
           </Text>
           <Progress
             value={(workshop.environment.allocated / workshop.environment.capacity) * 100}

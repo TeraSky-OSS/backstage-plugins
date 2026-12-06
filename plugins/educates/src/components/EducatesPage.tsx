@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Container, Grid, Link, Text } from '@backstage/ui';
 import { WorkshopCard } from './WorkshopCard';
 import { TrainingPortalHeader } from './TrainingPortalHeader';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { educatesApiRef } from '../api/EducatesClient';
 import {
   WorkshopsCatalogResponse,
@@ -15,37 +15,16 @@ import {
   InfoCard,
 } from '@backstage/core-components';
 import { usePermission } from '@backstage/plugin-permission-react';
-import { RiHomeLine, RiBookLine, RiCompassLine, RiGithubLine } from '@remixicon/react';
 import styles from './EducatesPage.module.css';
+import { educatesTranslationRef } from '../translation';
+import { EDUCATES_LINKS } from './educatesLinks';
 
 interface PortalData extends WorkshopsCatalogResponse {
   configName: string;
 }
 
-const EDUCATES_LINKS = [
-  {
-    href: 'https://educates.dev',
-    label: 'Educates Homepage',
-    Icon: RiHomeLine,
-  },
-  {
-    href: 'https://docs.educates.dev/en/stable',
-    label: 'Educates Documentation',
-    Icon: RiBookLine,
-  },
-  {
-    href: 'https://hub.educates.dev/?type=Workshop',
-    label: 'Educates Hub',
-    Icon: RiCompassLine,
-  },
-  {
-    href: 'https://github.com/educates/educates-training-platform',
-    label: 'Educates GitHub Repository',
-    Icon: RiGithubLine,
-  },
-];
-
 export const EducatesPage = () => {
+  const { t } = useTranslationRef(educatesTranslationRef);
   const config = useApi(coreApis.config);
   const educatesApi = useApi(educatesApiRef);
   const [loading, setLoading] = useState(true);
@@ -129,7 +108,7 @@ export const EducatesPage = () => {
   const Footer = () => (
     <div className={styles.footer}>
       <div className={styles.footerLinks}>
-        {EDUCATES_LINKS.map(({ href, label, Icon }) => (
+        {EDUCATES_LINKS.map(({ href, labelKey, Icon }) => (
           <Link
             key={href}
             href={href}
@@ -138,7 +117,7 @@ export const EducatesPage = () => {
             className={styles.footerLink}
           >
             <Icon size={18} />
-            <span>{label}</span>
+            <span>{t(labelKey)}</span>
           </Link>
         ))}
       </div>
@@ -160,8 +139,8 @@ export const EducatesPage = () => {
           <InfoCard>
             <Text>
               {enablePermissions
-                ? 'No training portals available or you don\'t have permission to view any portals.'
-                : 'No training portals available.'}
+                ? t('page.noPortalsOrPermission')
+                : t('page.noPortals')}
             </Text>
           </InfoCard>
         </div>

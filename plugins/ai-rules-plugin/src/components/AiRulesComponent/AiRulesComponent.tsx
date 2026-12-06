@@ -25,6 +25,8 @@ import { RiCodeLine, RiExternalLinkLine, RiFileCopyLine, RiCheckLine, RiDownload
 import { AIRuleType, AIRule, CursorRule, CopilotRule, ClineRule, ClaudeCodeRule } from '../../types';
 import styles from './AiRulesComponent.module.css';
 import { openFileInRepo } from '../../utils/constructFileUrl';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '../../translation';
 
 export interface AIRulesComponentProps {
   title?: string;
@@ -121,7 +123,10 @@ const RuleTypeIcon = ({ type }: { type: AIRuleType }) => (
   <RiCodeLine style={{ color: RULE_TYPE_COLORS[type] ?? '#888', flexShrink: 0 }} />
 );
 
-const renderFrontmatter = (frontmatter?: Record<string, any>) => {
+const renderFrontmatter = (
+  frontmatter: Record<string, any> | undefined,
+  metadataHeading: string,
+) => {
   if (!frontmatter || Object.keys(frontmatter).length === 0) return null;
   const filteredEntries = Object.entries(frontmatter).filter(([key]) =>
     !['description', 'globs'].includes(key),
@@ -130,7 +135,7 @@ const renderFrontmatter = (frontmatter?: Record<string, any>) => {
   return (
     <div className={styles.frontmatterBox}>
       <Text variant="body-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)', color: 'var(--bui-fg-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-        Metadata
+        {metadataHeading}
       </Text>
       {filteredEntries.map(([key, value]) => (
         <div key={key} style={{ marginBottom: 'var(--bui-space-2)' }}>
@@ -148,6 +153,7 @@ const renderFrontmatter = (frontmatter?: Record<string, any>) => {
 
 // Content viewer with raw/rendered toggle
 const RuleContentViewer = ({ content }: { content: string }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   const [view, setView] = useState<'rendered' | 'raw'>('rendered');
   return (
     <div>
@@ -161,8 +167,8 @@ const RuleContentViewer = ({ content }: { content: string }) => {
           if (v) setView(v as 'rendered' | 'raw');
         }}
       >
-        <ToggleButton id="rendered" size="small">Rendered</ToggleButton>
-        <ToggleButton id="raw" size="small">Raw</ToggleButton>
+        <ToggleButton id="rendered" size="small">{t('common.renderedView')}</ToggleButton>
+        <ToggleButton id="raw" size="small">{t('common.rawView')}</ToggleButton>
       </ToggleButtonGroup>
       {view === 'rendered' ? (
         <div className={styles.ruleContent}>
@@ -177,6 +183,7 @@ const RuleContentViewer = ({ content }: { content: string }) => {
 
 // Copy-to-clipboard button
 const CopyButton = ({ content }: { content: string }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   const [copied, setCopied] = useState(false);
   const handleCopy = useCallback(() => {
     navigator.clipboard.writeText(content).then(() => {
@@ -187,29 +194,32 @@ const CopyButton = ({ content }: { content: string }) => {
   return (
     <TooltipTrigger>
       <ButtonIcon
-        aria-label={copied ? 'Copied' : 'Copy content'}
+        aria-label={copied ? t('aiRules.copied') : t('aiRules.copyContent')}
         size="small"
         variant="tertiary"
         icon={copied ? <RiCheckLine /> : <RiFileCopyLine />}
         onPress={handleCopy}
       />
-      <Tooltip>{copied ? 'Copied!' : 'Copy content'}</Tooltip>
+      <Tooltip>{copied ? t('aiRules.copiedTooltip') : t('aiRules.copyContent')}</Tooltip>
     </TooltipTrigger>
   );
 };
 
-const OpenInRepoButton = ({ gitUrl, filePath }: { gitUrl: string; filePath: string }) => (
-  <TooltipTrigger>
-    <ButtonIcon
-      aria-label="Open file in repository"
-      size="small"
-      variant="tertiary"
-      icon={<RiExternalLinkLine />}
-      onPress={() => openFileInRepo(gitUrl, filePath)}
-    />
-    <Tooltip>Open file in repository</Tooltip>
-  </TooltipTrigger>
-);
+const OpenInRepoButton = ({ gitUrl, filePath }: { gitUrl: string; filePath: string }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  return (
+    <TooltipTrigger>
+      <ButtonIcon
+        aria-label={t('common.openFileInRepository')}
+        size="small"
+        variant="tertiary"
+        icon={<RiExternalLinkLine />}
+        onPress={() => openFileInRepo(gitUrl, filePath)}
+      />
+      <Tooltip>{t('common.openFileInRepository')}</Tooltip>
+    </TooltipTrigger>
+  );
+};
 
 // Shared shell for a single rule accordion: header (icon/title/badges) + actions + details
 const RuleAccordionShell = ({
@@ -230,31 +240,34 @@ const RuleAccordionShell = ({
   frontmatter?: Record<string, any>;
   extraMetadata?: React.ReactNode;
   content: string;
-}) => (
-  <Box className={styles.ruleCard} style={{ position: 'relative' }}>
-    <Accordion>
-      <AccordionTrigger>
-        <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-16)' }}>
-          {icon}
-          <Text variant="title-small" weight="bold">{title}</Text>
-          {badges}
-        </Flex>
-      </AccordionTrigger>
-      <AccordionPanel>
-        <div className={styles.ruleMetadata}>
-          <Badge>{`Path: ${filePath}`}</Badge>
-          {extraMetadata}
-        </div>
-        {renderFrontmatter(frontmatter)}
-        <RuleContentViewer content={content} />
-      </AccordionPanel>
-    </Accordion>
-    <Flex gap="1" style={{ position: 'absolute', top: 'var(--bui-space-2)', right: 'var(--bui-space-2)' }}>
-      <CopyButton content={content} />
-      {gitUrl && <OpenInRepoButton gitUrl={gitUrl} filePath={filePath} />}
-    </Flex>
-  </Box>
-);
+}) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  return (
+    <Box className={styles.ruleCard} style={{ position: 'relative' }}>
+      <Accordion>
+        <AccordionTrigger>
+          <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-16)' }}>
+            {icon}
+            <Text variant="title-small" weight="bold">{title}</Text>
+            {badges}
+          </Flex>
+        </AccordionTrigger>
+        <AccordionPanel>
+          <div className={styles.ruleMetadata}>
+            <Badge>{t('aiRules.pathBadge', { path: filePath })}</Badge>
+            {extraMetadata}
+          </div>
+          {renderFrontmatter(frontmatter, t('aiRules.metadataHeading'))}
+          <RuleContentViewer content={content} />
+        </AccordionPanel>
+      </Accordion>
+      <Flex gap="1" style={{ position: 'absolute', top: 'var(--bui-space-2)', right: 'var(--bui-space-2)' }}>
+        <CopyButton content={content} />
+        {gitUrl && <OpenInRepoButton gitUrl={gitUrl} filePath={filePath} />}
+      </Flex>
+    </Box>
+  );
+};
 
 // Generic rule renderer for agents with simple markdown + title
 const GenericRuleAccordion = ({
@@ -263,28 +276,32 @@ const GenericRuleAccordion = ({
 }: {
   rule: AIRule & { title?: string; mode?: string; alwaysApply?: boolean; applyTo?: string; frontmatter?: Record<string, any> };
   label?: string;
-}) => (
-  <RuleAccordionShell
-    icon={<RuleTypeIcon type={rule.type} />}
-    title={rule.title || rule.fileName}
-    badges={
-      <>
-        <Badge>{label ?? rule.type}</Badge>
-        {rule.mode && <Badge>{`Mode: ${rule.mode}`}</Badge>}
-        {rule.alwaysApply !== undefined && (
-          <Badge>{rule.alwaysApply ? 'Always Apply' : 'On Demand'}</Badge>
-        )}
-        {rule.applyTo && <Badge>{`Applies to: ${rule.applyTo}`}</Badge>}
-      </>
-    }
-    gitUrl={rule.gitUrl}
-    filePath={rule.filePath}
-    frontmatter={rule.frontmatter}
-    content={rule.content}
-  />
-);
+}) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  return (
+    <RuleAccordionShell
+      icon={<RuleTypeIcon type={rule.type} />}
+      title={rule.title || rule.fileName}
+      badges={
+        <>
+          <Badge>{label ?? rule.type}</Badge>
+          {rule.mode && <Badge>{t('aiRules.modeBadge', { mode: rule.mode })}</Badge>}
+          {rule.alwaysApply !== undefined && (
+            <Badge>{rule.alwaysApply ? t('aiRules.alwaysApply') : t('aiRules.onDemand')}</Badge>
+          )}
+          {rule.applyTo && <Badge>{t('aiRules.appliesToBadge', { applyTo: rule.applyTo })}</Badge>}
+        </>
+      }
+      gitUrl={rule.gitUrl}
+      filePath={rule.filePath}
+      frontmatter={rule.frontmatter}
+      content={rule.content}
+    />
+  );
+};
 
 const RuleComponent = ({ rule }: { rule: AIRule }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   const renderCursorRule = (r: CursorRule) => {
     const { frontmatter, content } = parseCursorContent(r.content);
     return (
@@ -303,7 +320,7 @@ const RuleComponent = ({ rule }: { rule: AIRule }) => {
         filePath={r.filePath}
         frontmatter={frontmatter}
         extraMetadata={frontmatter?.globs && (
-          <Badge>{`Globs: ${Array.isArray(frontmatter.globs) ? frontmatter.globs.join(', ') : frontmatter.globs}`}</Badge>
+          <Badge>{t('aiRules.globsBadge', { globs: Array.isArray(frontmatter.globs) ? frontmatter.globs.join(', ') : String(frontmatter.globs) })}</Badge>
         )}
         content={content}
       />
@@ -317,7 +334,7 @@ const RuleComponent = ({ rule }: { rule: AIRule }) => {
       badges={
         <>
           <Badge>{r.type}</Badge>
-          {r.applyTo && <Badge>{`Applies to: ${r.applyTo}`}</Badge>}
+          {r.applyTo && <Badge>{t('aiRules.appliesToBadge', { applyTo: r.applyTo })}</Badge>}
         </>
       }
       gitUrl={r.gitUrl}
@@ -389,7 +406,9 @@ const exportRulesToMarkdown = (rules: AIRule[]) => {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI Coding Rules' } = {}) => {
+export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title: titleProp } = {}) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  const title = titleProp ?? t('aiRules.title');
   const { rulesByType, rules, loading, error, hasGitUrl, totalRules, allowedRuleTypes, selectedRuleTypes, setSelectedRuleTypes, applyFilters, resetFilters, hasUnappliedChanges, hasSearched } = useAiRules();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -399,7 +418,7 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
   const handleTypeToggle = (type: AIRuleType, checked: boolean) => {
     const newTypes = checked
       ? [...selectedRuleTypes, type]
-      : selectedRuleTypes.filter(t => t !== type);
+      : selectedRuleTypes.filter(selected => selected !== type);
     setSelectedRuleTypes(newTypes);
   };
 
@@ -435,7 +454,7 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
   if (!hasGitUrl) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="No Git Repository" description="This component doesn't have a Git source URL configured." />
+        <EmptyState missing="content" title={t('common.noGitRepositoryTitle')} description={t('common.noGitRepositoryDescription')} />
       </InfoCard>
     );
   }
@@ -443,7 +462,7 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
   if (error) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="Error Loading Rules" description={error} />
+        <EmptyState missing="content" title={t('aiRules.errorTitle')} description={error} />
       </InfoCard>
     );
   }
@@ -454,8 +473,8 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
       <TextField
         className={styles.searchBar}
         size="small"
-        label="Search rules"
-        placeholder="Search by name, title, or content…"
+        label={t('aiRules.searchLabel')}
+        placeholder={t('aiRules.searchPlaceholder')}
         value={searchQuery}
         onChange={setSearchQuery}
       />
@@ -465,7 +484,7 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
         <Card className={styles.statCard}>
           <CardBody>
             <Text variant="title-large" weight="bold" style={{ display: 'block' }}>{searchQuery ? filteredTotal : totalRules}</Text>
-            <Text style={{ color: 'var(--bui-fg-secondary)' }}>{searchQuery ? 'Matching' : 'Total Rules'}</Text>
+            <Text style={{ color: 'var(--bui-fg-secondary)' }}>{searchQuery ? t('aiRules.matchingStat') : t('aiRules.totalRulesStat')}</Text>
           </CardBody>
         </Card>
         {RULE_TYPE_DISPLAY_ORDER.map(type => {
@@ -488,9 +507,9 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
             className={styles.exportButton}
             onPress={() => exportRulesToMarkdown(rules)}
           >
-            Export
+            {t('aiRules.exportButton')}
           </Button>
-          <Tooltip>Download all rules as Markdown</Tooltip>
+          <Tooltip>{t('aiRules.exportTooltip')}</Tooltip>
         </TooltipTrigger>
       </div>
 
@@ -501,7 +520,7 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
         return (
           <div key={type}>
             <Text variant="title-medium" weight="bold" style={{ display: 'block', marginTop: 'var(--bui-space-4)', marginBottom: 'var(--bui-space-2)' }}>
-              {formatRuleTypeName(type)} Rules ({typeRules.length})
+              {t('aiRules.typeRulesHeading', { type: formatRuleTypeName(type), total: String(typeRules.length) })}
             </Text>
             {typeRules.map(rule => (
               <RuleComponent key={rule.id} rule={rule} />
@@ -511,13 +530,13 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
       })}
 
       {searchQuery && filteredTotal === 0 && (
-        <EmptyState missing="content" title="No matching rules" description={`No rules match "${searchQuery}". Clear the search to show all rules.`} />
+        <EmptyState missing="content" title={t('aiRules.noMatchingTitle')} description={t('aiRules.noMatchingDescription', { query: searchQuery })} />
       )}
     </>
   ) : (
     <div style={{ marginTop: 'var(--bui-space-4)' }}>
       <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-        Select rule types above and click "Apply Filter" to search for AI coding rules in this repository.
+        {t('aiRules.selectPrompt')}
       </Text>
     </div>
   );
@@ -526,7 +545,7 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
     <InfoCard title={title}>
       {/* Filter section */}
       <div className={styles.filterSection}>
-        <Text variant="title-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>Filter Rule Types</Text>
+        <Text variant="title-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>{t('aiRules.filterHeading')}</Text>
         <div className={styles.filterContainer}>
           {allowedRuleTypes.map(type => (
             <Checkbox
@@ -540,16 +559,16 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
         </div>
         <div className={styles.applyFilterButton}>
           <Button variant="primary" onPress={applyFilters} isDisabled={!hasUnappliedChanges}>
-            Apply Filter
+            {t('aiRules.applyFilterButton')}
           </Button>
           {hasUnappliedChanges && (
             <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginTop: 'var(--bui-space-2)' }}>
-              You have unsaved filter changes. Click "Apply Filter" to update the results.
+              {t('aiRules.unappliedChanges')}
             </Text>
           )}
           {!hasUnappliedChanges && selectedRuleTypes.length === 0 && (
             <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginTop: 'var(--bui-space-2)' }}>
-              Select at least one rule type to search for AI rules.
+              {t('aiRules.selectAtLeastOne')}
             </Text>
           )}
         </div>
@@ -558,9 +577,9 @@ export const AIRulesComponent: React.FC<AIRulesComponentProps> = ({ title = 'AI 
       {hasSearched && totalRules === 0 ? (
         <EmptyState
           missing="content"
-          title="No AI Rules Found"
-          description="No AI rules were found in this repository for the selected rule types."
-          action={<Button variant="secondary" onPress={resetFilters}>Reset Filters</Button>}
+          title={t('aiRules.noRulesTitle')}
+          description={t('aiRules.noRulesDescription')}
+          action={<Button variant="secondary" onPress={resetFilters}>{t('aiRules.resetFiltersButton')}</Button>}
         />
       ) : rulesOrPromptContent}
     </InfoCard>

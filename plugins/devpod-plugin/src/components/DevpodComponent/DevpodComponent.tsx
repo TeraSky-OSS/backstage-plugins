@@ -4,6 +4,8 @@ import { VisuallyHidden } from '../VisuallyHidden';
 import { ButtonLink, Flex, Select, TextField } from '@backstage/ui';
 import { DevpodIDE } from '../../types';
 import { Entity } from '@backstage/catalog-model';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { devpodTranslationRef } from '../../translation';
 
 export const isDevpodAvailable = (entity: Entity): boolean => {
   const sourceAnnotation = entity.metadata?.annotations?.['backstage.io/source-location'] || '';
@@ -11,6 +13,7 @@ export const isDevpodAvailable = (entity: Entity): boolean => {
 };
 
 export const DevpodComponent = () => {
+  const { t } = useTranslationRef(devpodTranslationRef);
   const { hasGitUrl, devpodUrl, selectedIde, setSelectedIde, componentName } = useDevpod();
 
   const getDevpodCommand = () => {
@@ -26,11 +29,11 @@ export const DevpodComponent = () => {
   };
 
   return (
-    <InfoCard title="Remote Development">
+    <InfoCard title={t('devpodCard.title')}>
       {hasGitUrl ? (
         <Flex direction="column" gap="3" align="start">
           <Select
-            label="IDE"
+            label={t('devpodCard.ideLabel')}
             value={selectedIde}
             onChange={key => {
               if (key !== null) setSelectedIde(key as DevpodIDE);
@@ -40,23 +43,23 @@ export const DevpodComponent = () => {
               label: key.toLowerCase().replace('_', ' '),
             }))}
           />
-          <p>Your component can be opened in Devpod!</p>
+          <p>{t('devpodCard.canBeOpened')}</p>
           <ButtonLink href={devpodUrl} target="_blank" rel="noopener noreferrer">
-            Open With DevPod
-            <VisuallyHidden> (opens in Devpod)</VisuallyHidden>
+            {t('devpodCard.openButton')}
+            <VisuallyHidden> {t('devpodCard.openButtonHint')}</VisuallyHidden>
           </ButtonLink>
           <Flex align="end" gap="2" style={{ width: '100%' }}>
             <TextField
-              label="Command"
+              label={t('devpodCard.commandLabel')}
               value={getDevpodCommand()}
               isReadOnly
               style={{ width: '100%' }}
             />
-            <CopyTextButton text={getDevpodCommand()} aria-label="Copy command to clipboard" />
+            <CopyTextButton text={getDevpodCommand()} aria-label={t('devpodCard.copyCommandAriaLabel')} />
           </Flex>
         </Flex>
       ) : (
-        <p>No Git source URL found for this component</p>
+        <p>{t('devpodCard.noGitUrl')}</p>
       )}
     </InfoCard>
   );

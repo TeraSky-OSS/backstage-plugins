@@ -327,6 +327,55 @@ import { EntityPickerFieldExtension, RepoUrlPickerFieldExtension } from '@backst
 />
 ```
 
+## Translations
+
+Every string the plugin shows (the tab titles of the built-in extensions, their template group titles, and the workflow buttons and messages) comes from the
+`entityScaffolderContentTranslationRef` translation ref, whose id is `entity-scaffolder-content`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/entityScaffolderContent.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { entityScaffolderContentTranslationRef } from '@terasky/backstage-plugin-entity-scaffolder-content';
+
+export const entityScaffolderContentTranslations = TranslationBlueprint.make({
+  name: 'entity-scaffolder-content-de',
+  params: {
+    resource: createTranslationResource({
+      ref: entityScaffolderContentTranslationRef,
+      translations: {
+        de: () => import('./entityScaffolderContent-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/entityScaffolderContent-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { entityScaffolderContentTranslationRef } from '@terasky/backstage-plugin-entity-scaffolder-content';
+
+export default createTranslationMessages({
+  ref: entityScaffolderContentTranslationRef,
+  messages: {
+    'entityContent.title': 'Entity-Scaffolder',
+    'templateGroups.management': 'Verwaltungsvorlagen',
+    'workflow.viewAllTemplates': 'Alle Vorlagen anzeigen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [entityScaffolderContentTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/entity-scaffolder-content/src/translation.ts).
+
 ## Best Practices
 
 1. **Template Filtering**

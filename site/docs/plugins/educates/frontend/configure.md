@@ -56,3 +56,54 @@ Portal configuration is managed through the backend plugin. Refer to the [backen
 ## Environment Variables
 
 The frontend plugin doesn't require specific environment variables, but ensure the backend plugin's environment variables are properly configured as they affect frontend functionality.
+
+## Translations
+
+Every string the plugin shows (the page title, link labels, portal and workshop card text, tooltips, `aria-label`s and messages) comes from the
+`educatesTranslationRef` translation ref, whose id is `educates`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/educates.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { educatesTranslationRef } from '@terasky/backstage-plugin-educates';
+
+export const educatesTranslations = TranslationBlueprint.make({
+  name: 'educates-de',
+  params: {
+    resource: createTranslationResource({
+      ref: educatesTranslationRef,
+      translations: {
+        de: () => import('./educates-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/educates-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { educatesTranslationRef } from '@terasky/backstage-plugin-educates';
+
+export default createTranslationMessages({
+  ref: educatesTranslationRef,
+  messages: {
+    'page.title': 'Educates-Workshops',
+    'workshopCard.startButton': 'Workshop starten',
+    'workshopCard.available': 'Verfügbar: {{available}} / {{capacity}}',
+    'portalHeader.workshopCount_one': '({{count}} Workshop)',
+    'portalHeader.workshopCount_other': '({{count}} Workshops)',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [educatesTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/educates/src/translation.ts).

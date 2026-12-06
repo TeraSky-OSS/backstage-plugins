@@ -21,8 +21,11 @@ import { useIgnoreFiles } from '../../hooks/useIgnoreFiles';
 import { IgnoreFile } from '../../types';
 import styles from './IgnoreFilesComponent.module.css';
 import { openFileInRepo } from '../../utils/constructFileUrl';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '../../translation';
 
 const IgnoreFileAccordion = ({ file }: { file: IgnoreFile }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   const patternCount = file.content.split('\n').filter(l => l.trim() && !l.startsWith('#')).length;
   return (
     <Box className={styles.fileAccordion} style={{ position: 'relative' }}>
@@ -31,7 +34,7 @@ const IgnoreFileAccordion = ({ file }: { file: IgnoreFile }) => {
           <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-8)' }}>
             <Text weight="bold">{file.agent}</Text>
             <Badge>{file.filePath}</Badge>
-            <Badge>{patternCount} patterns</Badge>
+            <Badge>{t('ignoreFiles.patternCount', { total: String(patternCount) })}</Badge>
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
@@ -43,14 +46,14 @@ const IgnoreFileAccordion = ({ file }: { file: IgnoreFile }) => {
       {file.gitUrl && (
         <TooltipTrigger>
           <ButtonIcon
-            aria-label="Open file in repository"
+            aria-label={t('common.openFileInRepository')}
             icon={<RiExternalLinkLine />}
             size="small"
             variant="tertiary"
             style={{ position: 'absolute', top: 'var(--bui-space-2)', right: 'var(--bui-space-8)' }}
             onPress={() => openFileInRepo(file.gitUrl!, file.filePath)}
           />
-          <Tooltip>Open file in repository</Tooltip>
+          <Tooltip>{t('common.openFileInRepository')}</Tooltip>
         </TooltipTrigger>
       )}
     </Box>
@@ -61,7 +64,9 @@ export interface IgnoreFilesComponentProps {
   title?: string;
 }
 
-export const IgnoreFilesComponent = ({ title = 'Agent Ignore Files' }: IgnoreFilesComponentProps) => {
+export const IgnoreFilesComponent = ({ title: titleProp }: IgnoreFilesComponentProps) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  const title = titleProp ?? t('ignoreFiles.title');
   const { files, loading, error, hasGitUrl } = useIgnoreFiles();
 
   if (loading) return <InfoCard title={title}><Progress /></InfoCard>;
@@ -69,7 +74,7 @@ export const IgnoreFilesComponent = ({ title = 'Agent Ignore Files' }: IgnoreFil
   if (!hasGitUrl) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="No Git Repository" description="This component doesn't have a Git source URL configured." />
+        <EmptyState missing="content" title={t('common.noGitRepositoryTitle')} description={t('common.noGitRepositoryDescription')} />
       </InfoCard>
     );
   }
@@ -77,7 +82,7 @@ export const IgnoreFilesComponent = ({ title = 'Agent Ignore Files' }: IgnoreFil
   if (error) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="Error Loading Ignore Files" description={error} />
+        <EmptyState missing="content" title={t('ignoreFiles.errorTitle')} description={error} />
       </InfoCard>
     );
   }
@@ -85,7 +90,7 @@ export const IgnoreFilesComponent = ({ title = 'Agent Ignore Files' }: IgnoreFil
   if (files.length === 0) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="No Ignore Files Found" description="No agent ignore files (.cursorignore, .aiderignore, .rooignore, .geminiignore, .copilotignore) were found in this repository." />
+        <EmptyState missing="content" title={t('ignoreFiles.emptyTitle')} description={t('ignoreFiles.emptyDescription')} />
       </InfoCard>
     );
   }
@@ -93,7 +98,7 @@ export const IgnoreFilesComponent = ({ title = 'Agent Ignore Files' }: IgnoreFil
   return (
     <InfoCard title={title}>
       <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-4)' }}>
-        Found {files.length} ignore file{files.length !== 1 ? 's' : ''} controlling which files agents skip.
+        {t('ignoreFiles.summary', { count: files.length })}
       </Text>
       {files.map(file => (
         <IgnoreFileAccordion key={file.filePath} file={file} />

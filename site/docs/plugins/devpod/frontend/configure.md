@@ -55,6 +55,55 @@ app:
 
 The `filter` setting replaces the default `isDevpodAvailable` check, so keep the `backstage.io/source-location` requirement in mind when you set it.
 
+## Translations
+
+Every string the plugin shows (the card title, field labels, button text, `aria-label`s and messages) comes from the
+`devpodTranslationRef` translation ref, whose id is `devpod`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/devpod.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { devpodTranslationRef } from '@terasky/backstage-plugin-devpod';
+
+export const devpodTranslations = TranslationBlueprint.make({
+  name: 'devpod-de',
+  params: {
+    resource: createTranslationResource({
+      ref: devpodTranslationRef,
+      translations: {
+        de: () => import('./devpod-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/devpod-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { devpodTranslationRef } from '@terasky/backstage-plugin-devpod';
+
+export default createTranslationMessages({
+  ref: devpodTranslationRef,
+  messages: {
+    'devpodCard.title': 'Remote-Entwicklung',
+    'devpodCard.openButton': 'Mit DevPod öffnen',
+    'devpodCard.noGitUrl': 'Keine Git-Quell-URL für diese Komponente gefunden',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [devpodTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/devpod-plugin/src/translation.ts).
+
 ## Best Practices
 
 1. **IDE Selection**

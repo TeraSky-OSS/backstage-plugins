@@ -437,6 +437,56 @@ The plugin uses Material-UI components and respects your Backstage theme configu
 - Consider lazy loading for large rule sets
 - Use appropriate tab placement for user workflow
 
+## Translations
+
+Every string the plugin shows (the tab titles, default card titles, filters, buttons, tooltips, badges, `aria-label`s and empty-state messages) comes from the
+`aiRulesTranslationRef` translation ref, whose id is `ai-rules`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/aiRules.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { aiRulesTranslationRef } from '@terasky/backstage-plugin-ai-rules';
+
+export const aiRulesTranslations = TranslationBlueprint.make({
+  name: 'ai-rules-de',
+  params: {
+    resource: createTranslationResource({
+      ref: aiRulesTranslationRef,
+      translations: {
+        de: () => import('./aiRules-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/aiRules-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '@terasky/backstage-plugin-ai-rules';
+
+export default createTranslationMessages({
+  ref: aiRulesTranslationRef,
+  messages: {
+    'entityContent.aiInstructionsTitle': 'KI-Anweisungen',
+    'aiRules.applyFilterButton': 'Filter anwenden',
+    'mcpServers.serverCount_one': '{{count}} Server',
+    'mcpServers.serverCount_other': '{{count}} Server',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [aiRulesTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/ai-rules-plugin/src/translation.ts).
+
 ## Troubleshooting Configuration
 
 ### Rule Types Not Showing

@@ -48,6 +48,56 @@ app:
           path: /policy-reports
 ```
 
+## Translations
+
+Every string the plugin shows (the tab title, card and table headings, result labels, column titles, `aria-label`s and messages) comes from the
+`kyvernoPolicyReportsTranslationRef` translation ref, whose id is `kyverno-policy-reports`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/kyvernoPolicyReports.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { kyvernoPolicyReportsTranslationRef } from '@terasky/backstage-plugin-kyverno-policy-reports';
+
+export const kyvernoPolicyReportsTranslations = TranslationBlueprint.make({
+  name: 'kyverno-policy-reports-de',
+  params: {
+    resource: createTranslationResource({
+      ref: kyvernoPolicyReportsTranslationRef,
+      translations: {
+        de: () => import('./kyvernoPolicyReports-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/kyvernoPolicyReports-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { kyvernoPolicyReportsTranslationRef } from '@terasky/backstage-plugin-kyverno-policy-reports';
+
+export default createTranslationMessages({
+  ref: kyvernoPolicyReportsTranslationRef,
+  messages: {
+    'entityContent.title': 'Kyverno-Richtlinienberichte',
+    'overviewCard.title': 'Kyverno-Richtlinienübersicht',
+    'reportsTable.clusterTitle': 'Cluster: {{clusterName}}',
+    'policyPanel.downloadButton': 'YAML herunterladen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [kyvernoPolicyReportsTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/kyverno-policy-reports/src/translation.ts).
+
 ## Best Practices
 
 1. **Permission Management**

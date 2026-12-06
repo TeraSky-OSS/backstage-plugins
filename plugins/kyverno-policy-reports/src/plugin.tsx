@@ -10,6 +10,7 @@ import {
 import { Entity } from '@backstage/catalog-model';
 import { isKubernetesAvailable } from '@backstage/plugin-kubernetes';
 import { KyvernoApiClient, kyvernoApiRef } from './api/KyvernoApi';
+import { kyvernoPolicyReportsTranslationRef } from './translation';
 
 const isNonCrossplaneButKyvernoAvailable = (entity: Entity) => {
   return Boolean(
@@ -55,7 +56,7 @@ export const kyvernoPolicyReportsContent = EntityContentBlueprint.make({
   name: 'kyverno.reports',
   params: {
     path: '/kyverno-policy-reports',
-    title: 'Kyverno Policy Reports',
+    title: kyvernoPolicyReportsTranslationRef('entityContent.title'),
     filter: isNonCrossplaneButKyvernoAvailable,
     loader: () =>
       import('./components/KyvernoPolicyReportsTable').then(m => <m.default />),
@@ -69,7 +70,7 @@ export const kyvernoCrossplanePolicyReportsContent =
     name: 'kyverno.crossplane-reports',
     params: {
       path: '/kyverno-crossplane-policy-reports',
-      title: 'Kyverno Policy Reports',
+      title: kyvernoPolicyReportsTranslationRef('entityContent.title'),
       filter: isCrossplaneAvailable,
       loader: () =>
         import('./components/KyvernoCrossplanePolicyReportsTable').then(m => (
