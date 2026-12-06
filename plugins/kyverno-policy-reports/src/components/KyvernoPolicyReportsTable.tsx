@@ -1,13 +1,9 @@
 import { useState, useEffect } from 'react';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { Alert, Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
-import { configApiRef, useApi } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { RiCloseLine } from '@remixicon/react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-// `useTheme` is kept narrowly to feed `react-syntax-highlighter`, a third-party library that
-// needs a real JS style object, not a CSS custom property.
-import { useTheme, Drawer } from '@material-ui/core';
 import {
   StatusAborted,
   StatusError,
@@ -33,6 +29,8 @@ import {
 } from '@terasky/backstage-plugin-kyverno-common';
 import { kyvernoApiRef } from '../api/KyvernoApi';
 import styles from './KyvernoPolicyReportsTable.module.css';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { SidePanel } from './SidePanel/SidePanel';
 
 const SOURCE_LABEL_MAP: Record<string, string> = {
   kyverno: 'ClusterPolicy / Policy',
@@ -107,8 +105,8 @@ const KyvernoPolicyReportsTable = () => {
   const [selectedPolicy, setSelectedPolicy] = useState<string | null>(null);
   const [policyYaml, setPolicyYaml] = useState<string | null>(null);
   const [isPolicyDeprecated, setIsPolicyDeprecated] = useState(false);
-  const theme = useTheme();
-  const config = useApi(configApiRef);
+  const isDark = useThemeMode() === 'dark';
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
   const canSeeReportsTemp = usePermission({ permission: showKyvernoReportsPermission }).allowed;
   const canViewYamlTemp = usePermission({ permission: viewPolicyYAMLPermission }).allowed;
@@ -286,7 +284,7 @@ const KyvernoPolicyReportsTable = () => {
           );
         })
       )}
-      <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
+      <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label="Policy YAML">
         <div style={{ width: '50vw', padding: 'var(--bui-space-4)' }}>
           <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
           {policyYaml && selectedPolicy && (
@@ -304,13 +302,13 @@ const KyvernoPolicyReportsTable = () => {
                   Download YAML
                 </Button>
               </Flex>
-              <SyntaxHighlighter language="yaml" style={theme.palette.type === 'dark' ? dark : docco}>
+              <SyntaxHighlighter language="yaml" style={isDark ? dark : docco}>
                 {policyYaml}
               </SyntaxHighlighter>
             </>
           )}
         </div>
-      </Drawer>
+      </SidePanel>
     </Box>
   );
 };

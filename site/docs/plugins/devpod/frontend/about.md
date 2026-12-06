@@ -25,6 +25,8 @@ The DevPod frontend plugin provides a seamless integration between Backstage and
 
 ## Components
 
+The plugin supports only the new frontend system and adds `DevpodComponent` to matching entity overview pages as a card automatically.
+
 ### DevpodComponent
 The main component that renders the "Open in DevPod" button and handles IDE selection:
 

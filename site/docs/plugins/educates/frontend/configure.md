@@ -2,9 +2,25 @@
 
 This guide covers the configuration options available for the Educates frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The plugin will be automatically integrated into the navigation without requiring manual route configuration.
+The plugin supports only the new frontend system; the legacy frontend system is no longer supported. It provides these extensions, which you can disable or reconfigure under `app.extensions` in `app-config.yaml`:
+
+| Extension ID | Purpose |
+|---|---|
+| `page:educates` | The Educates Workshops page at `/educates` |
+| `plugin-header-action:educates` | Links to the Educates homepage, docs, hub and GitHub in the page header |
+| `api:educates/educatesApi` | API client for the Educates backend |
+
+For example, to serve the page at a different path:
+
+```yaml
+app:
+  extensions:
+    - page:educates:
+        config:
+          path: /workshops
+```
 
 ## Configuration File
 
@@ -26,24 +42,7 @@ Configure these permissions to control access to plugin features:
 
 ### Theme Integration
 
-The plugin follows your Backstage theme settings. Customize the appearance by modifying your theme configuration in `packages/app/src/themes/index.ts`:
-
-```typescript
-import { createTheme } from '@material-ui/core';
-
-export const customTheme = createTheme({
-  components: {
-    // Customize workshop card appearance
-    MuiCard: {
-      styleOverrides: {
-        root: {
-          // Your custom styles
-        },
-      },
-    },
-  },
-});
-```
+The plugin is built with Backstage UI (`@backstage/ui`) and follows your app's active light or dark theme through the `--bui-*` CSS custom properties. Customize its appearance by overriding those tokens in your app's theme CSS rather than with Material UI theme overrides.
 
 ## Portal Configuration
 

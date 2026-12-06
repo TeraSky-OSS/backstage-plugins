@@ -2,16 +2,7 @@
 
 This guide covers the configuration options for the DevPod frontend plugin.
 
-## New Frontend System Configuration (Alpha)
-
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected:
-
-```yaml
-devpod:
-  defaultIDE: vscode  # Optional: Set your organization's default IDE
-```
-
-The plugin will be automatically integrated into the appropriate entity pages without requiring manual route configuration.
+The plugin supports only the new frontend system; the legacy frontend system is no longer supported. Its card is added to matching entity pages automatically, and the configuration below in `app-config.yaml` is respected.
 
 ## Basic Configuration
 
@@ -46,31 +37,23 @@ Supported values:
 - `cursor` - Cursor
 - `jupyternotebook` - Jupyter Notebook
 
-## Component Customization
+## Extension Customization
 
-### Grid Placement
+The plugin provides one extension, the entity card `entity-card:devpod/devpod`. Disable it or narrow where it is shown under `app.extensions` in `app-config.yaml`:
 
-You can customize where the DevPod component appears in your entity overview page by adjusting its grid placement:
-
-```typescript
-<Grid item md={6} xs={12}>  // Adjust size as needed
-  <DevpodComponent />
-</Grid>
+```yaml
+app:
+  extensions:
+    # Show the card only on services
+    - entity-card:devpod/devpod:
+        config:
+          filter:
+            spec.type: service
+    # Or hide it entirely
+    # - entity-card:devpod/devpod: false
 ```
 
-### Conditional Rendering
-
-The `isDevpodAvailable` condition can be combined with other checks:
-
-```typescript
-<EntitySwitch>
-  <EntitySwitch.Case if={e => isDevpodAvailable(e) && isGitRepository(e)}>
-    <Grid item md={6}>
-      <DevpodComponent />
-    </Grid>
-  </EntitySwitch.Case>
-</EntitySwitch>
-```
+The `filter` setting replaces the default `isDevpodAvailable` check, so keep the `backstage.io/source-location` requirement in mind when you set it.
 
 ## Best Practices
 

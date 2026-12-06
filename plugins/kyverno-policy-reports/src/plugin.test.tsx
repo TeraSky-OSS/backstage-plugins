@@ -17,7 +17,7 @@ const isCrossplaneAvailable = (entity: Entity) => {
   return Boolean(entity.spec?.type === 'crossplane-claim' || entity.spec?.type === 'crossplane-xr');
 };
 
-describe('kyverno-policy-reports alpha exports', () => {
+describe('kyverno-policy-reports plugin exports', () => {
   describe('isNonCrossplaneButKyvernoAvailable', () => {
     it('should return true for non-crossplane entities with kubernetes annotations', () => {
       const entity: Entity = {
@@ -103,33 +103,33 @@ describe('kyverno-policy-reports alpha exports', () => {
 
   describe('plugin exports', () => {
     it('should export kyvernoPolicyReportsPlugin as default', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.default).toBeDefined();
       expect(alpha.kyvernoPolicyReportsPlugin).toBeDefined();
     });
 
     it('should export kyvernoOverviewCard', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.kyvernoOverviewCard).toBeDefined();
     });
 
     it('should export kyvernoCrossplaneOverviewCard', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.kyvernoCrossplaneOverviewCard).toBeDefined();
     });
 
     it('should export kyvernoPolicyReportsContent', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.kyvernoPolicyReportsContent).toBeDefined();
     });
 
     it('should export kyvernoCrossplanePolicyReportsContent', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.kyvernoCrossplanePolicyReportsContent).toBeDefined();
     });
 
     it('should export kyvernoApi', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.kyvernoApi).toBeDefined();
     });
   });

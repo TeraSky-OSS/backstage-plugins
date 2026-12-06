@@ -1,7 +1,7 @@
-export { aiRulesPlugin } from './plugin';
+export { default, aiRulesPlugin } from './plugin';
 export * from './types';
 export * from './types/mcp';
-export { AIRulesComponent } from './plugin';
+export { AIRulesComponent } from './components/AiRulesComponent';
 export { MCPServersComponent } from './components/MCPServersComponent';
 export { AiInstructionsComponent } from './components/AiInstructionsComponent';
 export { IgnoreFilesComponent } from './components/IgnoreFilesComponent';

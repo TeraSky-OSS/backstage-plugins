@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Grid, Link, Text } from '@backstage/ui';
+import { Container, Grid, Link, Text } from '@backstage/ui';
 import { WorkshopCard } from './WorkshopCard';
 import { TrainingPortalHeader } from './TrainingPortalHeader';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { educatesApiRef } from '../api/EducatesClient';
 import {
   WorkshopsCatalogResponse,
@@ -12,8 +12,6 @@ import {
 import {
   Progress,
   ErrorPanel,
-  Page,
-  Content,
   InfoCard,
 } from '@backstage/core-components';
 import { usePermission } from '@backstage/plugin-permission-react';
@@ -48,7 +46,7 @@ const EDUCATES_LINKS = [
 ];
 
 export const EducatesPage = () => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const educatesApi = useApi(educatesApiRef);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error>();
@@ -157,58 +155,54 @@ export const EducatesPage = () => {
 
   if (portalsData.length === 0) {
     return (
-      <Page themeId="tool">
-        <Content className={styles.content}>
-          <div className={styles.mainContent}>
-            <InfoCard>
-              <Text>
-                {enablePermissions
-                  ? 'No training portals available or you don\'t have permission to view any portals.'
-                  : 'No training portals available.'}
-              </Text>
-            </InfoCard>
-          </div>
-          <Footer />
-        </Content>
-      </Page>
+      <Container py="4" className={styles.content}>
+        <div className={styles.mainContent}>
+          <InfoCard>
+            <Text>
+              {enablePermissions
+                ? 'No training portals available or you don\'t have permission to view any portals.'
+                : 'No training portals available.'}
+            </Text>
+          </InfoCard>
+        </div>
+        <Footer />
+      </Container>
     );
   }
 
   return (
-    <Page themeId="tool">
-      <Content className={styles.content}>
-        <div className={styles.mainContent}>
-          <Grid.Root columns="12" gap="5">
-            {portalsData.map(portalData => (
-              <Grid.Item key={portalData.portal.name} colSpan="12">
-                <TrainingPortalHeader
-                  portal={portalData.portal}
-                  workshopCount={portalData.workshops.length}
-                >
-                  <Grid.Root columns="12" gap="5" style={{ marginTop: 'var(--bui-space-2)' }}>
-                    {portalData.workshops.map(workshop => (
-                      <Grid.Item key={workshop.name} colSpan={{ xs: '12', sm: '6', md: '4' }}>
-                        <WorkshopCard
-                          workshop={workshop}
-                          portalName={portalData.configName}
-                          onStartWorkshop={() =>
-                            handleStartWorkshop(
-                              portalData.configName,
-                              workshop.environment.name,
-                            )
-                          }
-                          enablePermissions={enablePermissions}
-                        />
-                      </Grid.Item>
-                    ))}
-                  </Grid.Root>
-                </TrainingPortalHeader>
-              </Grid.Item>
-            ))}
-          </Grid.Root>
-        </div>
-        <Footer />
-      </Content>
-    </Page>
+    <Container py="4" className={styles.content}>
+      <div className={styles.mainContent}>
+        <Grid.Root columns="12" gap="5">
+          {portalsData.map(portalData => (
+            <Grid.Item key={portalData.portal.name} colSpan="12">
+              <TrainingPortalHeader
+                portal={portalData.portal}
+                workshopCount={portalData.workshops.length}
+              >
+                <Grid.Root columns="12" gap="5" style={{ marginTop: 'var(--bui-space-2)' }}>
+                  {portalData.workshops.map(workshop => (
+                    <Grid.Item key={workshop.name} colSpan={{ xs: '12', sm: '6', md: '4' }}>
+                      <WorkshopCard
+                        workshop={workshop}
+                        portalName={portalData.configName}
+                        onStartWorkshop={() =>
+                          handleStartWorkshop(
+                            portalData.configName,
+                            workshop.environment.name,
+                          )
+                        }
+                        enablePermissions={enablePermissions}
+                      />
+                    </Grid.Item>
+                  ))}
+                </Grid.Root>
+              </TrainingPortalHeader>
+            </Grid.Item>
+          ))}
+        </Grid.Root>
+      </div>
+      <Footer />
+    </Container>
   );
 };

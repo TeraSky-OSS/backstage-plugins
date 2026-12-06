@@ -21,106 +21,28 @@ Install the plugin package using yarn:
 yarn --cwd packages/app add @terasky/backstage-plugin-kyverno-policy-reports
 ```
 
-### 2. Import Components
+### 2. Add the Plugin to Your App
 
-Add the necessary imports to your Entity Page file (typically `packages/app/src/components/catalog/EntityPage.tsx`):
-
-```typescript
-import { 
-  KyvernoPolicyReportsTable, 
-  KyvernoOverviewCard,
-  // Optional: For Crossplane integration
-  KyvernoCrossplanePolicyReportsTable,
-  KyvernoCrossplaneOverviewCard
-} from '@terasky/backstage-plugin-kyverno-policy-reports';
-```
-
-### 3. Add to Entity Page
-
-#### Basic Setup
-Add the Kyverno components to your entity page:
-
-```typescript
-const overviewContent = (
-  <Grid container spacing={3} alignItems="stretch">
-    {/* ... other grid items ... */}
-
-    <EntitySwitch>
-      <EntitySwitch.Case if={isKubernetesAvailable}>
-        <Grid item md={6}>
-          <KyvernoOverviewCard />
-        </Grid>
-      </EntitySwitch.Case>
-    </EntitySwitch>
-
-    {/* ... other grid items ... */}
-  </Grid>
-);
-
-const serviceEntityPage = (
-  <EntityLayout>
-    {/* ... other routes ... */}
-    
-    <EntityLayout.Route path="/kyverno-policy-reports" title="Kyverno Policy Reports">
-      <KyvernoPolicyReportsTable />
-    </EntityLayout.Route>
-
-    {/* ... other routes ... */}
-  </EntityLayout>
-);
-```
-
-#### Crossplane Integration (Optional)
-If you're using Crossplane, add the Crossplane-specific components:
-
-```typescript
-const crossplaneOverviewContent = (
-  <Grid container spacing={3} alignItems="stretch">
-    {/* ... other grid items ... */}
-
-    <EntitySwitch>
-      <EntitySwitch.Case if={isKubernetesAvailable}>
-        <Grid item md={6}>
-          <KyvernoCrossplaneOverviewCard />
-        </Grid>
-      </EntitySwitch.Case>
-    </EntitySwitch>
-
-    {/* ... other grid items ... */}
-  </Grid>
-);
-
-const crossplaneEntityPage = (
-  <EntityLayout>
-    {/* ... other routes ... */}
-    
-    <EntityLayout.Route path="/kyverno-policy-reports" title="Kyverno Policy Reports">
-      <KyvernoCrossplanePolicyReportsTable />
-    </EntityLayout.Route>
-
-    {/* ... other routes ... */}
-  </EntityLayout>
-);
-```
-
-## New Frontend System Support (Alpha)
-
-The plugin now supports the new frontend system available in the `/alpha` export. To use this:
+The plugin supports only the new frontend system. With feature discovery enabled (`app.packages: all`), installing the package is enough. Otherwise add it to your app's features:
 
 ```typescript
 import { createApp } from '@backstage/frontend-defaults';
-import { kyvernoPolicyReportsPlugin } from '@terasky/backstage-plugin-kyverno-policy-reports/alpha';
+import kyvernoPolicyReportsPlugin from '@terasky/backstage-plugin-kyverno-policy-reports';
 
 export default createApp({
   features: [
-    ...
+    // ...
     kyvernoPolicyReportsPlugin,
-    ...
   ],
 });
 ```
 
-This replaces the need for manual route configuration in `EntityPage.tsx` and other files. The plugin will be automatically integrated into the appropriate entity pages.
+The plugin adds its overview cards and Kyverno Policy Reports tabs to matching entity pages by itself; no `EntityPage.tsx` routes are needed:
+
+- Kubernetes entities that are not Crossplane claims or XRs get the `kyverno.overview` card and the `/kyverno-policy-reports` tab.
+- Crossplane claims and XRs (`spec.type` of `crossplane-claim` or `crossplane-xr`) get the `kyverno.crossplane-overview` card and the `/kyverno-crossplane-policy-reports` tab.
+
+> **Breaking change:** the legacy frontend system is no longer supported. The `KyvernoPolicyReportsTable`, `KyvernoOverviewCard`, `KyvernoCrossplanePolicyReportsTable` and `KyvernoCrossplaneOverviewCard` components were removed. Import the plugin from the main entry point; the `/alpha` entry point still re-exports it for existing imports.
 
 ## Verification
 
@@ -136,9 +58,9 @@ After installation, verify that:
 Common issues and solutions:
 
 1. **Missing Overview Card**
-    - Ensure the component is properly imported
-    - Check if `isKubernetesAvailable` returns true
-    - Verify the grid layout configuration
+    - Ensure the plugin is included in your app's features (or discovered through `app.packages`)
+    - Check that the entity has Kubernetes annotations (`isKubernetesAvailable` returns true)
+    - Check that the card extension is not disabled in `app.extensions`
 
 2. **No Policy Data**
     - Confirm Kyverno is running in your cluster

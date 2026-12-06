@@ -36,8 +36,8 @@ Comprehensive workshop information:
 
 ## Components
 
-### EducatesPage
-The main page component that provides:
+### Educates Workshops page
+The main page (registered by the plugin at `/educates`; the plugin supports only the new frontend system) that provides:
 
 - Workshop catalog view
 - Portal selection

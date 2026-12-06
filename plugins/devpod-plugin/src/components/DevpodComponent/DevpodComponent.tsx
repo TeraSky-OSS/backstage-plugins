@@ -31,8 +31,10 @@ export const DevpodComponent = () => {
         <Flex direction="column" gap="3" align="start">
           <Select
             label="IDE"
-            selectedKey={selectedIde}
-            onSelectionChange={key => setSelectedIde(key as DevpodIDE)}
+            value={selectedIde}
+            onChange={key => {
+              if (key !== null) setSelectedIde(key as DevpodIDE);
+            }}
             options={Object.entries(DevpodIDE).map(([key, value]) => ({
               id: value,
               label: key.toLowerCase().replace('_', ' '),

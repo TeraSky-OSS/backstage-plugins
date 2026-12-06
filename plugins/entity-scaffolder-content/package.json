@@ -33,23 +33,18 @@
   "dependencies": {
     "@backstage/catalog-model": "^1.10.3",
     "@backstage/core-components": "^0.18.16",
-    "@backstage/core-plugin-api": "^1.13.0",
     "@backstage/frontend-plugin-api": "^1.0.0",
     "@backstage/plugin-catalog-react": "^4.0.0",
     "@backstage/plugin-scaffolder": "^1.41.0",
     "@backstage/plugin-scaffolder-common": "^2.4.0",
     "@backstage/plugin-scaffolder-react": "^3.0.0",
-    "@backstage/theme": "^0.7.4",
     "@backstage/ui": "^0.20.0",
     "@terasky/backstage-plugin-gitops-manifest-updater": "^2.14.0",
     "react-use": "^17.6.0"
   },
   "devDependencies": {
     "@backstage/cli": "^0.36.8",
-    "@backstage/core-app-api": "^1.20.8",
-    "@backstage/dev-utils": "^1.2.0",
     "@backstage/plugin-permission-react": "^0.5.7",
-    "@backstage/test-utils": "^1.8.0",
     "@backstage/types": "^1.2.2",
     "@testing-library/jest-dom": "^5.10.1",
     "@testing-library/react": "^12.1.3",

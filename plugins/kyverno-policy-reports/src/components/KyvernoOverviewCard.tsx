@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Box, Card, CardBody, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { configApiRef, useApi } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { RiErrorWarningLine, RiAlertLine, RiCheckboxCircleLine, RiSkipForwardLine, RiCloseCircleLine } from '@remixicon/react';
 import { usePermission } from '@backstage/plugin-permission-react';
@@ -22,7 +22,7 @@ const RESULT_META: Record<ResultType, { label: string; Icon: typeof RiErrorWarni
 const KyvernoOverviewCard = () => {
   const { entity } = useEntity();
   const kyvernoApi = useApi(kyvernoApiRef);
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
   const canViewOverviewTemp = usePermission({ permission: viewOverviewPermission }).allowed;
   const canViewOverview = !enablePermissions ? canViewOverviewTemp : true;

@@ -79,6 +79,8 @@ Discovers and displays [Agent Skills](https://agentskills.io) — reusable, port
 
 ## Components
 
+The plugin supports only the new frontend system and adds these components to entity pages as tabs automatically (only the unified AI Instructions tab is enabled by default; see the [Configuration Guide](./configure.md)). The components are also exported for use in your own extensions.
+
 ### AiInstructionsComponent (Recommended)
 
 The unified tabbed component that brings all features together:

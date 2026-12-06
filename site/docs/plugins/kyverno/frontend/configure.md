@@ -2,16 +2,7 @@
 
 This guide covers the configuration options for the Kyverno Policy Reports frontend plugin.
 
-## New Frontend System Configuration (Alpha)
-
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected:
-
-```yaml
-kyverno:
-  enablePermissions: false  # Whether to enable permission checks for the kyverno plugin
-```
-
-The plugin will be automatically integrated into the appropriate entity pages without requiring manual route configuration.
+The plugin supports only the new frontend system; the legacy frontend system is no longer supported. Its cards and tabs are added to matching entity pages automatically, and the configuration below in `app-config.yaml` is respected.
 
 ## Basic Configuration
 
@@ -31,49 +22,30 @@ When `enablePermissions` is set to `true`, the plugin integrates with Backstage'
 - `kyverno.reports.view`: Access to detailed policy report data  
 - `kyverno.policy.view-yaml`: Access to view the YAML manifest of Kyverno policies  
 
-## Component Customization
+## Extension Customization
 
-### Overview Card Placement
+The plugin provides these extensions:
 
-You can customize where the Kyverno overview card appears in your entity overview page:
+| Extension ID | Kind | Shown on |
+|---|---|---|
+| `entity-card:kyverno-policy-reports/kyverno.overview` | Overview card | Kubernetes entities that are not Crossplane claims or XRs |
+| `entity-content:kyverno-policy-reports/kyverno.reports` | Tab at `/kyverno-policy-reports` | Kubernetes entities that are not Crossplane claims or XRs |
+| `entity-card:kyverno-policy-reports/kyverno.crossplane-overview` | Overview card | Crossplane claims and XRs |
+| `entity-content:kyverno-policy-reports/kyverno.crossplane-reports` | Tab at `/kyverno-crossplane-policy-reports` | Crossplane claims and XRs |
+| `api:kyverno-policy-reports/kyvernoApi` | API | - |
 
-```typescript
-<Grid container spacing={3} alignItems="stretch">
-  <EntitySwitch>
-    <EntitySwitch.Case if={isKubernetesAvailable}>
-      <Grid item md={6} xs={12}>  // Adjust size as needed
-        <KyvernoOverviewCard />
-      </Grid>
-    </EntitySwitch.Case>
-  </EntitySwitch>
-</Grid>
-```
+Disable or reconfigure them under `app.extensions` in `app-config.yaml`, for example:
 
-### Policy Reports Table Customization
-
-The policy reports table can be placed in a dedicated tab:
-
-```typescript
-<EntityLayout>
-  <EntityLayout.Route 
-    path="/kyverno-policy-reports" 
-    title="Kyverno Policy Reports"
-  >
-    <KyvernoPolicyReportsTable />
-  </EntityLayout.Route>
-</EntityLayout>
-```
-
-### Crossplane Integration
-
-For Crossplane resources, use the dedicated components:
-
-```typescript
-// Overview Card
-<KyvernoCrossplaneOverviewCard />
-
-// Policy Reports Table
-<KyvernoCrossplanePolicyReportsTable />
+```yaml
+app:
+  extensions:
+    # Hide the Crossplane overview card
+    - entity-card:kyverno-policy-reports/kyverno.crossplane-overview: false
+    # Change the tab title and path
+    - entity-content:kyverno-policy-reports/kyverno.reports:
+        config:
+          title: Policy Reports
+          path: /policy-reports
 ```
 
 ## Best Practices

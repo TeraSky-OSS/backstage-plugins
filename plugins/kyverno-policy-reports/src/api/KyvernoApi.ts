@@ -1,4 +1,4 @@
-import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/frontend-plugin-api';
 import {
   GetPolicyReportsRequest,
   GetPolicyReportsResponse,
@@ -14,7 +14,7 @@ export interface KyvernoApi {
   getCrossplanePolicyReports(request: GetCrossplanePolicyReportsRequest): Promise<GetCrossplanePolicyReportsResponse>;
 }
 
-export const kyvernoApiRef = createApiRef<KyvernoApi>({
+export const kyvernoApiRef = createApiRef<KyvernoApi>().with({
   id: 'plugin.kyverno.api',
 });
 

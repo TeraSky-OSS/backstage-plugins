@@ -1,9 +1,5 @@
 import { Entity, stringifyEntityRef } from '@backstage/catalog-model';
-import {
-  errorApiRef,
-  useApi,
-  useApiHolder,
-} from '@backstage/core-plugin-api';
+import { useApi, useApiHolder, coreApis } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { TemplateEntityV1beta3 } from '@backstage/plugin-scaffolder-common';
 import { formDecoratorsApiRef } from '@backstage/plugin-scaffolder/alpha';
@@ -126,7 +122,7 @@ const useAllFieldExtensions = (
  */
 const useFormDecoratorRunner = () => {
   const apiHolder = useApiHolder();
-  const errorApi = useApi(errorApiRef);
+  const errorApi = useApi(coreApis.error);
   const formDecoratorsApi = apiHolder.get(formDecoratorsApiRef) ?? null;
   const { value: decorators } = useAsync(
     () => formDecoratorsApi?.getFormDecorators() ?? Promise.resolve([]),

@@ -1,4 +1,5 @@
-import { renderHook, act } from '@testing-library/react';
+import { act } from 'react';
+import { renderHook } from '@testing-library/react';
 import { useDevpod } from './useDevpod';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { DevpodIDE } from '../types';

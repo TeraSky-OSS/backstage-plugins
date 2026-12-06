@@ -21,54 +21,25 @@ Install the plugin package using your package manager:
 yarn --cwd packages/app add @terasky/backstage-plugin-devpod
 ```
 
-### 2. Import Components
+### 2. Add the Plugin to Your App
 
-Add the necessary imports to your Entity Page file (typically `packages/app/src/components/catalog/EntityPage.tsx`):
-
-```typescript
-import { DevpodComponent, isDevpodAvailable } from '@terasky/backstage-plugin-devpod';
-```
-
-### 3. Add to Entity Page
-
-Add the DevPod component to your overview content:
-
-```typescript
-const overviewContent = (
-  <Grid container spacing={3} alignItems="stretch">
-    {/* ... other grid items ... */}
-
-    <EntitySwitch>
-      <EntitySwitch.Case if={isDevpodAvailable}>
-        <Grid item md={6}>
-          <DevpodComponent />
-        </Grid>
-      </EntitySwitch.Case>
-    </EntitySwitch>
-
-    {/* ... other grid items ... */}
-  </Grid>
-);
-```
-
-## New Frontend System Support (Alpha)
-
-The plugin now supports the new frontend system available in the `/alpha` export. To use this:
+The plugin supports only the new frontend system. With feature discovery enabled (`app.packages: all`), installing the package is enough. Otherwise add it to your app's features:
 
 ```typescript
 import { createApp } from '@backstage/frontend-defaults';
-import { devpodPlugin } from '@terasky/backstage-plugin-devpod/alpha';
+import devpodPlugin from '@terasky/backstage-plugin-devpod';
 
 export default createApp({
   features: [
-    ...
+    // ...
     devpodPlugin,
-    ...
   ],
 });
 ```
 
-This replaces the need for manual route configuration in `EntityPage.tsx` and other files. The plugin will be automatically integrated into the appropriate entity pages.
+The plugin adds its Remote Development card (`entity-card:devpod/devpod`) to the overview of entities whose `backstage.io/source-location` annotation starts with `url:`; no `EntityPage.tsx` changes are needed.
+
+> **Breaking change:** the legacy frontend system is no longer supported. The `createPlugin`-based plugin and its `DevpodComponent`/`DevpodProvider` component extensions were removed. Import the plugin from the main entry point; the `/alpha` entry point still re-exports it for existing imports. The `DevpodComponent` and `DevpodProvider` React components and `isDevpodAvailable` are still exported for use in your own extensions.
 
 ## Verification
 
@@ -84,9 +55,9 @@ After installation, verify that:
 Common issues and solutions:
 
 1. **Missing DevPod Button**
-    - Ensure the component is properly imported
-    - Check if the entity meets the availability conditions
-    - Verify the grid layout configuration
+    - Ensure the plugin is included in your app's features (or discovered through `app.packages`)
+    - Check if the entity meets the availability conditions (`isDevpodAvailable`)
+    - Check that `entity-card:devpod/devpod` is not disabled in `app.extensions`
 
 2. **IDE Selection Issues**
     - Confirm DevPod installation on your machine

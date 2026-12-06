@@ -2,53 +2,34 @@
 
 This guide covers the configuration options available for the AI Coding Rules frontend plugin.
 
-## Component Overview
+## Extension Overview
 
-The plugin provides six components:
+The plugin supports only the new frontend system; the legacy frontend system is no longer supported. It provides these extensions, added to entity pages that have a source location:
 
-1. **AiInstructionsComponent** (Recommended)
-   - Unified component with a 5-tab interface
-   - Combines Agent Rules, MCP Servers, Ignore Files, Agent Configs, and Agent Skills
-   - Recommended for most use cases
+| Extension ID | Tab | Default |
+|---|---|---|
+| `entity-content:ai-rules/aiInstructions` | AI Instructions (`/ai-instructions`): unified 5-tab view of Agent Rules, MCP Servers, Ignore Files, Agent Configs and Agent Skills | Enabled (recommended) |
+| `entity-content:ai-rules/aiRules` | AI Rules (`/ai-rules`) | Disabled |
+| `entity-content:ai-rules/mcpServers` | MCP Servers (`/mcp-servers`), from 5 sources | Disabled |
+| `entity-content:ai-rules/ignoreFiles` | Ignore Files (`/ignore-files`) | Disabled |
+| `entity-content:ai-rules/agentConfigs` | Agent Configs (`/agent-configs`) | Disabled |
+| `entity-content:ai-rules/agentSkills` | Agent Skills (`/agent-skills`), agentskills.io standard | Disabled |
+| `api:ai-rules/aiRulesApi` | API client | Enabled |
 
-2. **AIRulesComponent**
-   - Standalone component for AI coding rules
-   - Use when you only need rules functionality
-
-3. **MCPServersComponent**
-   - Standalone component for MCP server configuration
-   - Displays server configurations from 5 sources
-
-4. **IgnoreFilesComponent**
-   - Standalone component for agent ignore file contents
-
-5. **AgentConfigsComponent**
-   - Standalone component for agent configuration files
-
-6. **AgentSkillsComponent**
-   - Standalone component for Agent Skills (agentskills.io standard)
-
-## New Frontend System Configuration (Alpha)
-
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. Configuration in `app-config.yaml` is still respected:
+Enable, disable or reconfigure them under `app.extensions` in `app-config.yaml`:
 
 ```yaml
-aiRules:
-  allowedRuleTypes:
-    - cursor
-    - copilot
-    - cline
-    - claude-code
-    - windsurf
-    - roo-code
-    - codex
-    - gemini
-    - amazon-q
-    - continue
-    - aider
+app:
+  extensions:
+    # Use separate tabs instead of the unified one
+    - entity-content:ai-rules/aiInstructions: false
+    - entity-content:ai-rules/aiRules
+    - entity-content:ai-rules/mcpServers
+    # Change a tab's title
+    - entity-content:ai-rules/agentSkills:
+        config:
+          title: Skills
 ```
-
-The plugin will be automatically integrated into the appropriate entity pages without requiring manual route configuration.
 
 ## Plugin Configuration
 
@@ -161,19 +142,35 @@ interface AiInstructionsComponentProps {
 }
 ```
 
-Usage:
+The built-in tabs render the components with their default titles. To use a custom title, register your own entity content extension with the exported component, for example in an app module:
 
 ```typescript
-// Default usage — shows all 5 tabs
-<EntityLayout.Route path="/ai-rules" title="AI Rules">
-  <AiInstructionsComponent />
-</EntityLayout.Route>
+import { createFrontendModule } from '@backstage/frontend-plugin-api';
+import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
+import {
+  AiInstructionsComponent,
+  isAIRulesAvailable,
+} from '@terasky/backstage-plugin-ai-rules';
 
-// Custom title
-<EntityLayout.Route path="/coding-rules" title="Coding Rules">
-  <AiInstructionsComponent title="Development Guidelines" />
-</EntityLayout.Route>
+export const codingRulesModule = createFrontendModule({
+  pluginId: 'ai-rules',
+  extensions: [
+    EntityContentBlueprint.make({
+      name: 'codingRules',
+      params: {
+        path: '/coding-rules',
+        title: 'Coding Rules',
+        filter: isAIRulesAvailable,
+        loader: async () => (
+          <AiInstructionsComponent title="Development Guidelines" />
+        ),
+      },
+    }),
+  ],
+});
 ```
+
+Add the module to your app's `features` and disable `entity-content:ai-rules/aiInstructions` if it replaces the default tab.
 
 ### AIRulesComponent Props
 
