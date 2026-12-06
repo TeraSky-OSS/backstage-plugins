@@ -8,12 +8,12 @@ import {
 import { Entity } from '@backstage/catalog-model';
 
 // Mock the Backstage APIs
-jest.mock('@backstage/core-plugin-api', () => ({
+jest.mock('@backstage/frontend-plugin-api', () => ({
+  ...jest.requireActual('@backstage/frontend-plugin-api'),
   useApi: jest.fn().mockReturnValue({
     getOptionalBoolean: jest.fn().mockReturnValue(false),
     getOptionalString: jest.fn().mockReturnValue('terasky.backstage.io'),
   }),
-  configApiRef: { id: 'config' },
 }));
 
 jest.mock('@backstage/plugin-permission-react', () => ({
@@ -103,7 +103,7 @@ describe('IfCrossplaneOverviewAvailable', () => {
 
   it('should not render children when permission denied and permissions enabled', () => {
     const { usePermission } = require('@backstage/plugin-permission-react');
-    const { useApi } = require('@backstage/core-plugin-api');
+    const { useApi } = require('@backstage/frontend-plugin-api');
     
     usePermission.mockReturnValue({ allowed: false, loading: false });
     useApi.mockReturnValue({
@@ -123,7 +123,7 @@ describe('IfCrossplaneOverviewAvailable', () => {
 
 describe('IfCrossplaneResourceGraphAvailable', () => {
   beforeEach(() => {
-    const { useApi } = require('@backstage/core-plugin-api');
+    const { useApi } = require('@backstage/frontend-plugin-api');
     const { usePermission } = require('@backstage/plugin-permission-react');
     
     useApi.mockReturnValue({
@@ -146,7 +146,7 @@ describe('IfCrossplaneResourceGraphAvailable', () => {
 
 describe('IfCrossplaneResourcesListAvailable', () => {
   beforeEach(() => {
-    const { useApi } = require('@backstage/core-plugin-api');
+    const { useApi } = require('@backstage/frontend-plugin-api');
     const { usePermission } = require('@backstage/plugin-permission-react');
     
     useApi.mockReturnValue({

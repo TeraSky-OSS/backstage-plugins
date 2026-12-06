@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
-import { TestApiProvider } from '@backstage/test-utils';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
-import { configApiRef } from '@backstage/core-plugin-api';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import CrossplaneV2OverviewCard from './CrossplaneV2OverviewCard';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
 
@@ -73,7 +73,7 @@ describe('CrossplaneV2OverviewCard', () => {
 
     render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
+        [coreApis.config, mockConfigApi],
         [crossplaneApiRef, mockCrossplaneApi],
       ]}>
         <CrossplaneV2OverviewCard />
@@ -86,7 +86,7 @@ describe('CrossplaneV2OverviewCard', () => {
   it('should render loading state initially', () => {
     render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
+        [coreApis.config, mockConfigApi],
         [crossplaneApiRef, mockCrossplaneApi],
       ]}>
         <CrossplaneV2OverviewCard />
@@ -108,7 +108,7 @@ describe('CrossplaneV2OverviewCard', () => {
 
     render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
+        [coreApis.config, mockConfigApi],
         [crossplaneApiRef, mockCrossplaneApi],
       ]}>
         <CrossplaneV2OverviewCard />

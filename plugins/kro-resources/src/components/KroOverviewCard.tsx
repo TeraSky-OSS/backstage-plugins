@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Badge, Box, Card, CardBody, Flex, Grid, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { kroApiRef } from '../api/KroApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
@@ -12,7 +12,7 @@ import styles from './KroOverviewCard.module.css';
 const KroOverviewCard = () => {
   const { entity } = useEntity();
   const kroApi = useApi(kroApiRef);
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
   const annotationPrefix = getAnnotationPrefix(config);
   const { allowed: canShowOverviewTemp } = usePermission({ permission: showOverview });

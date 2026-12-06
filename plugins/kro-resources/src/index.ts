@@ -1,9 +1,10 @@
-export * from './plugin';
-export { 
+export { default, kroResourcesPlugin } from './plugin';
+export {
   isKroAvailable,
   IfKroOverviewAvailable,
   IfKroResourceGraphAvailable,
   IfKroResourcesListAvailable,
   useKroResourceGraphAvailable,
   useKroResourceListAvailable,
-} from './components/isKroAvailable'
+} from './components/isKroAvailable';
+export { kroApiRef, KroApiClient } from './api/KroApi';

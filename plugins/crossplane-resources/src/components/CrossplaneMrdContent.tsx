@@ -1,6 +1,4 @@
 import { useState, useEffect, useMemo } from 'react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
 import {
   Badge,
   Box,
@@ -26,7 +24,7 @@ import {
   RiFileTextLine,
   RiSearchLine,
 } from '@remixicon/react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import {
@@ -41,6 +39,7 @@ import { getAnnotationPrefix } from './annotationUtils';
 import { getProviderClusterName, getProviderName } from './isCrossplaneProviderEntity';
 import { MrdDefinitionWidget } from './MrdDefinitionWidget';
 import styles from './CrossplaneMrdContent.module.css';
+import { SidePanel } from './SidePanel/SidePanel';
 
 const SCOPE_OPTIONS = [
   { id: 'All', label: 'All Scopes' },
@@ -57,7 +56,7 @@ const STATE_OPTIONS = [
 const CrossplaneMrdContent = () => {
   const { entity } = useEntity();
   const crossplaneApi = useApi(crossplaneApiRef);
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const annotationPrefix = getAnnotationPrefix(config);
   const { allowed: canListTemp } = usePermission({
@@ -208,16 +207,16 @@ const CrossplaneMrdContent = () => {
             <Box className={styles.filterSelect}>
               <Select
                 label="Scope"
-                selectedKey={scopeFilter}
-                onSelectionChange={key => setScopeFilter(String(key) as typeof scopeFilter)}
+                value={scopeFilter}
+                onChange={key => setScopeFilter(String(key) as typeof scopeFilter)}
                 options={SCOPE_OPTIONS}
               />
             </Box>
             <Box className={styles.filterSelect}>
               <Select
                 label="State"
-                selectedKey={stateFilter}
-                onSelectionChange={key => setStateFilter(String(key) as typeof stateFilter)}
+                value={stateFilter}
+                onChange={key => setStateFilter(String(key) as typeof stateFilter)}
                 options={STATE_OPTIONS}
               />
             </Box>
@@ -316,7 +315,7 @@ const CrossplaneMrdContent = () => {
       )}
 
       {/* ── Detail Drawer ── */}
-      <Drawer anchor="right" open={drawerOpen} onClose={closeDrawer}>
+      <SidePanel open={drawerOpen} onClose={closeDrawer} aria-label="Managed resource definition details">
         <Box className={styles.drawerBody}>
           {selectedMrd && (
             <>
@@ -375,7 +374,7 @@ const CrossplaneMrdContent = () => {
             </>
           )}
         </Box>
-      </Drawer>
+      </SidePanel>
     </Box>
   );
 };

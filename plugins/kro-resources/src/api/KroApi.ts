@@ -1,4 +1,4 @@
-import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/frontend-plugin-api';
 import { GetResourcesRequest, KroResourceListResponse, GetEventsRequest, KroEventsResponse, KroResourceGraphResponse } from '@terasky/backstage-plugin-kro-common';
 
 export interface KroApi {
@@ -16,7 +16,7 @@ export interface KroApi {
   }): Promise<KroResourceGraphResponse>;
 }
 
-export const kroApiRef = createApiRef<KroApi>({
+export const kroApiRef = createApiRef<KroApi>().with({
   id: 'plugin.kro.api',
 });
 

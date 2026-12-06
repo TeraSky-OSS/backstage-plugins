@@ -2,16 +2,16 @@
 
 This guide covers the configuration options and best practices for the Crossplane Resources frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected:
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported). It is configured automatically with sensible defaults, and the configuration in `app-config.yaml` is still respected:
 
 ```yaml
 crossplane:
   enablePermissions: false # Whether to enable permission checks for the crossplane plugin
 ```
 
-The plugin will be automatically integrated into the appropriate entity pages without requiring manual route configuration.
+The plugin is integrated into the appropriate entity pages without manual route configuration.
 
 ## Configuration Options
 
@@ -45,9 +45,9 @@ When `enablePermissions` is set to `true`, the plugin integrates with Backstage'
 - `crossplane.additional-resources.show-events`
 - `crossplane.resource-graph.show`
 
-### Permission-Aware Components
+### Permission-Aware Helpers
 
-The plugin provides several permission-aware components that automatically handle access control:
+The plugin's own cards and tabs check permissions for you. If you build your own extensions around Crossplane entities, the main entry point also exports the permission-aware helpers it uses:
 
 ```typescript
 // Permission Hooks
@@ -62,50 +62,29 @@ useResourceGraphAvailable()
 
 ## UI Customization
 
-### Component Placement
+### Extension Placement
 
-You can customize where and how the Crossplane components appear in your Backstage instance:
+The plugin provides these extensions:
 
-1. **Overview Card**: Can be placed anywhere in the entity overview page
-2. **Resource Table**: Typically placed in a dedicated tab
-3. **Resource Graph**: Usually in its own tab for better visibility
+| Extension ID | Kind | Shown on |
+| --- | --- | --- |
+| `entity-card:crossplane-resources/crossplane.overview` | Overview card | Entities with Crossplane annotations |
+| `entity-content:crossplane-resources/crossplane.table` | Resources Table tab (`/crossplane-resources-table`) | Entities with Crossplane annotations |
+| `entity-content:crossplane-resources/crossplane.graph` | Resources Graph tab (`/crossplane-resources-graph`) | Entities with Crossplane annotations |
+| `entity-card:crossplane-resources/crossplane.mrd-overview` | Managed Resource Definitions card | Crossplane provider entities |
+| `entity-content:crossplane-resources/crossplane.mrd` | Managed Resource Definitions tab (`/crossplane-mrd`) | Crossplane provider entities |
 
-Example custom placement:
+Disable, reorder or retitle them through `app.extensions` in `app-config.yaml`, for example:
 
-```typescript
-// Custom overview layout
-const customOverviewContent = (
-  <Grid container spacing={3}>
-    <Grid item xs={12} md={6}>
-      <IfCrossplaneOverviewAvailable>
-        <CrossplaneOverviewCardSelector />
-      </IfCrossplaneOverviewAvailable>
-    </Grid>
-    {/* Add other cards/components */}
-  </Grid>
-);
-
-// Custom tab arrangement
-<EntityLayout>
-  <EntityLayout.Route 
-    path="/resources" 
-    title="All Resources"
-    if={isResourcesListAvailable}
-  >
-    <Grid container spacing={3}>
-      <Grid item xs={12}>
-        <IfCrossplaneResourcesListAvailable>
-          <CrossplaneResourcesTableSelector />
-        </IfCrossplaneResourcesListAvailable>
-      </Grid>
-      <Grid item xs={12}>
-        <IfCrossplaneResourceGraphAvailable>
-          <CrossplaneResourceGraphSelector />
-        </IfCrossplaneResourceGraphAvailable>
-      </Grid>
-    </Grid>
-  </EntityLayout.Route>
-</EntityLayout>
+```yaml
+app:
+  extensions:
+    # Hide the graph tab
+    - entity-content:crossplane-resources/crossplane.graph: false
+    # Rename the table tab
+    - entity-content:crossplane-resources/crossplane.table:
+        config:
+          title: All Resources
 ```
 
 ## Integration with Other Plugins
@@ -134,7 +113,7 @@ When using the permission framework:
     - Configure granular permissions based on user roles
 
 2. **Performance Optimization**
-    - Place resource-intensive components (like graphs) in separate tabs
+    - Keep resource-intensive views (like graphs) in their own tabs
     - Use permission checks to conditionally render components
     - Consider pagination for large resource sets
 

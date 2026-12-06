@@ -1,13 +1,7 @@
 import { useState, useEffect } from 'react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-// `useTheme` is kept narrowly to feed `react-syntax-highlighter` and `react-flow-renderer`
-// (including this file's `CustomNode`, which renders literal colors into a canvas-like
-// transform context for a third-party graph library), which need real JS color strings,
-// not CSS custom properties.
-import { useTheme, Drawer } from '@material-ui/core';
 import { Badge, Box, ButtonIcon, Flex, Tab, TabList, TabPanel, Tabs, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { Progress, Table, TableColumn, CopyTextButton } from '@backstage/core-components';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -22,6 +16,8 @@ import dagre from 'dagre';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { showResourceGraph } from '@terasky/backstage-plugin-crossplane-common';
 import { getAnnotation, getAnnotationPrefix } from './annotationUtils';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { SidePanel } from './SidePanel/SidePanel';
 
 const removeManagedFields = (resource: KubernetesObject) => {
     const resourceCopy = JSON.parse(JSON.stringify(resource)); // Deep copy the resource
@@ -126,9 +122,7 @@ const getLayoutedElements = (nodes: any[], edges: any[]) => {
 };
 
 const CustomNode = ({ data }: { data: any }) => {
-    const theme = useTheme();
-    const isDarkMode = theme.palette.type === 'dark';
-
+    const isDark = useThemeMode() === 'dark';
     // Truncate text with ellipsis if too long
     const truncateText = (text: string, maxLength: number = 20) => {
         if (text.length <= maxLength) return text;
@@ -137,7 +131,7 @@ const CustomNode = ({ data }: { data: any }) => {
 
     // Define badge colors based on category and theme
     const getBadgeStyles = (categoryBadge: string) => {
-        if (isDarkMode) {
+        if (isDark) {
             switch (categoryBadge) {
                 case 'Claim':
                     return {
@@ -161,8 +155,8 @@ const CustomNode = ({ data }: { data: any }) => {
                     };
                 default:
                     return {
-                        backgroundColor: theme.palette.primary.dark,
-                        color: theme.palette.primary.contrastText
+                        backgroundColor: 'var(--bui-accent-bg-hover)',
+                        color: 'var(--bui-accent-fg)'
                     };
             }
         } else {
@@ -189,7 +183,7 @@ const CustomNode = ({ data }: { data: any }) => {
                     };
                 default:
                     return {
-                        backgroundColor: theme.palette.primary.main,
+                        backgroundColor: 'var(--bui-accent-bg)',
                         color: 'white'
                     };
             }
@@ -200,7 +194,7 @@ const CustomNode = ({ data }: { data: any }) => {
 
     // Get status indicator colors based on theme
     const getStatusColors = (isPositive: boolean) => {
-        if (isDarkMode) {
+        if (isDark) {
             return {
                 backgroundColor: isPositive ? 'rgba(76, 175, 80, 0.2)' : 'rgba(244, 67, 54, 0.2)',
                 color: isPositive ? '#81c784' : '#e57373'
@@ -216,9 +210,9 @@ const CustomNode = ({ data }: { data: any }) => {
         <div
             style={{
                 padding: '8px',
-                border: `1px solid ${isDarkMode ? theme.palette.grey[700] : theme.palette.grey[400]}`,
-                backgroundColor: isDarkMode ? theme.palette.background.paper : '#ffffff',
-                color: theme.palette.text.primary,
+                border: '1px solid var(--bui-border-2)',
+                backgroundColor: 'var(--bui-bg-neutral-1)',
+                color: 'var(--bui-fg-primary)',
                 fontSize: '12px',
                 width: nodeWidth,
                 minHeight: nodeHeight + 20,
@@ -228,7 +222,7 @@ const CustomNode = ({ data }: { data: any }) => {
                 justifyContent: 'flex-start',
                 position: 'relative',
                 borderRadius: '4px',
-                boxShadow: isDarkMode ? '0 1px 3px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.1)',
+                boxShadow: isDark ? '0 1px 3px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.1)',
                 boxSizing: 'border-box',
                 cursor: 'pointer'
             }}
@@ -258,7 +252,7 @@ const CustomNode = ({ data }: { data: any }) => {
                     whiteSpace: 'nowrap',
                     flex: '1 1 auto',
                     minWidth: 0,
-                    color: theme.palette.text.primary
+                    color: 'var(--bui-fg-primary)'
                 }}>
                     {truncateText(data.kind)}
                 </span>
@@ -281,7 +275,7 @@ const CustomNode = ({ data }: { data: any }) => {
             <div style={{
                 fontStyle: 'italic',
                 fontSize: '11px',
-                color: theme.palette.text.secondary,
+                color: 'var(--bui-fg-secondary)',
                 marginBottom: '2px',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -297,7 +291,7 @@ const CustomNode = ({ data }: { data: any }) => {
                 marginBottom: '6px',
                 wordBreak: 'break-word',
                 width: '100%',
-                color: theme.palette.text.primary
+                color: 'var(--bui-fg-primary)'
             }}>
                 {data.name}
             </div>
@@ -305,7 +299,7 @@ const CustomNode = ({ data }: { data: any }) => {
             {/* Status indicators */}
             <div style={{
                 width: '100%',
-                borderTop: `1px solid ${isDarkMode ? theme.palette.grey[700] : theme.palette.grey[300]}`,
+                borderTop: '1px solid var(--bui-border-1)',
                 marginTop: 'auto',
                 paddingTop: '6px'
             }}>
@@ -357,7 +351,7 @@ const CustomNode = ({ data }: { data: any }) => {
                             top: '50%',
                             width: 15,
                             height: 2,
-                            backgroundColor: isDarkMode ? theme.palette.grey[500] : '#999',
+                            backgroundColor: 'var(--bui-fg-secondary)',
                             transform: 'translateY(-50%)',
                             zIndex: 1
                         }}
@@ -372,8 +366,8 @@ const CustomNode = ({ data }: { data: any }) => {
                             top: '50%',
                             transform: 'translateY(-50%)',
                             cursor: 'pointer',
-                            backgroundColor: isDarkMode ? theme.palette.grey[300] : '#000000',
-                            border: `1px solid ${isDarkMode ? theme.palette.grey[400] : '#000000'}`,
+                            backgroundColor: 'var(--bui-fg-primary)',
+                            border: '1px solid var(--bui-fg-primary)',
                             borderRadius: '50%',
                             width: 16,
                             height: 16,
@@ -382,10 +376,10 @@ const CustomNode = ({ data }: { data: any }) => {
                             justifyContent: 'center',
                             fontSize: '10px',
                             fontWeight: 'bold',
-                            color: isDarkMode ? theme.palette.grey[900] : '#ffffff',
+                            color: 'var(--bui-bg-app)',
                             userSelect: 'none',
                             zIndex: 2,
-                            boxShadow: isDarkMode ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.2)'
+                            boxShadow: isDark ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.2)'
                         }}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -417,9 +411,9 @@ const nodeTypes = {
 
 const CrossplaneV1ResourceGraph = () => {
     const { entity } = useEntity();
-    const theme = useTheme();
+    const isDark = useThemeMode() === 'dark';
     const crossplaneApi = useApi(crossplaneApiRef);
-    const config = useApi(configApiRef);
+    const config = useApi(coreApis.config);
     const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
     const annotationPrefix = getAnnotationPrefix(config);
     const [resources, setResources] = useState<Array<KubernetesObject>>([]);
@@ -880,36 +874,36 @@ const CrossplaneV1ResourceGraph = () => {
                     edges={edges}
                     onNodeClick={handleElementClick}
                     nodeTypes={nodeTypes}
-                    style={{ width: '100%', height: '100%', background: theme.palette.type === 'dark' ? theme.palette.background.default : '#fff' }}
+                    style={{ width: '100%', height: '100%', background: isDark ? 'var(--bui-bg-app)' : '#fff' }}
                 >
                     <MiniMap
-                        nodeColor={theme.palette.type === 'dark' ? theme.palette.grey[300] : theme.palette.grey[700]}
-                        nodeStrokeColor={theme.palette.type === 'dark' ? theme.palette.grey[400] : theme.palette.grey[800]}
+                        nodeColor={isDark ? '#e0e0e0' : '#616161'}
+                        nodeStrokeColor={isDark ? '#bdbdbd' : '#424242'}
                         nodeBorderRadius={2}
                         style={{ 
-                            backgroundColor: theme.palette.type === 'dark' ? theme.palette.background.paper : theme.palette.background.default,
-                            border: `1px solid ${theme.palette.type === 'dark' ? theme.palette.grey[700] : theme.palette.grey[300]}`
+                            backgroundColor: isDark ? 'var(--bui-bg-neutral-1)' : 'var(--bui-bg-app)',
+                            border: '1px solid var(--bui-border-1)'
                         }}
                     />
                     <Controls 
                         style={{ 
-                            backgroundColor: theme.palette.type === 'dark' ? theme.palette.background.paper : theme.palette.background.default,
-                            color: theme.palette.text.primary,
-                            border: `1px solid ${theme.palette.type === 'dark' ? theme.palette.grey[700] : theme.palette.grey[300]}`,
+                            backgroundColor: isDark ? 'var(--bui-bg-neutral-1)' : 'var(--bui-bg-app)',
+                            color: 'var(--bui-fg-primary)',
+                            border: '1px solid var(--bui-border-1)',
                             borderRadius: '4px',
-                            boxShadow: theme.palette.type === 'dark' ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.1)'
+                            boxShadow: isDark ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.1)'
                         }} 
                     />
                     <Background 
-                        color={theme.palette.type === 'dark' ? theme.palette.grey[800] : theme.palette.grey[200]}
+                        color={isDark ? '#424242' : '#eeeeee'}
                         gap={16}
                     />
                 </ReactFlow>
             </div>
 
-            <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
-                <Box style={{ width: '50vw', backgroundColor: theme.palette.background.default, color: theme.palette.text.primary, height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    <Flex align="center" justify="between" style={{ padding: 'var(--bui-space-4)', borderBottom: `1px solid ${theme.palette.divider}` }}>
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label="Resource details">
+                <Box style={{ width: '50vw', backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)', height: '100%', display: 'flex', flexDirection: 'column' }}>
+                    <Flex align="center" justify="between" style={{ padding: 'var(--bui-space-4)', borderBottom: '1px solid var(--bui-border-1)' }}>
                         <Text variant="title-small" weight="bold">
                             {selectedResource?.metadata?.name || 'Resource Details'}
                         </Text>
@@ -969,7 +963,7 @@ const CrossplaneV1ResourceGraph = () => {
                         </TabPanel>
                     </Tabs>
                 </Box>
-            </Drawer>
+            </SidePanel>
         </ReactFlowProvider>
     );
 };

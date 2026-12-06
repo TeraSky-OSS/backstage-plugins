@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Box, Card, CardBody, Grid, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { showOverview } from '@terasky/backstage-plugin-crossplane-common';
-import { configApiRef } from '@backstage/core-plugin-api';
 import { getAnnotation, getAnnotationPrefix } from './annotationUtils';
 import { RiCheckboxCircleLine, RiCloseCircleLine } from '@remixicon/react';
 import styles from './CrossplaneV2OverviewCard.module.css';
@@ -13,7 +12,7 @@ import styles from './CrossplaneV2OverviewCard.module.css';
 const CrossplaneV2OverviewCard = () => {
     const { entity } = useEntity();
     const crossplaneApi = useApi(crossplaneApiRef);
-    const config = useApi(configApiRef);
+    const config = useApi(coreApis.config);
     const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
     const annotationPrefix = getAnnotationPrefix(config);
     const { allowed: canShowOverviewTemp } = usePermission({ permission: showOverview });

@@ -1,4 +1,4 @@
-import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/frontend-plugin-api';
 import {
   GetResourcesRequest,
   GetEventsRequest,
@@ -22,7 +22,7 @@ export interface CrossplaneApi {
   ): Promise<ManagedResourceDefinitionListResponse>;
 }
 
-export const crossplaneApiRef = createApiRef<CrossplaneApi>({
+export const crossplaneApiRef = createApiRef<CrossplaneApi>().with({
   id: 'plugin.crossplane.api',
 });
 

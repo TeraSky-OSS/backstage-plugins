@@ -2,8 +2,6 @@
 import { useState, useEffect } from 'react';
 import { default as React } from 'react';
 import { useNavigate } from 'react-router-dom';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
 import {
   Box,
   ButtonIcon,
@@ -24,7 +22,7 @@ import {
   TooltipTrigger,
 } from '@backstage/ui';
 import { CopyTextButton, Progress } from '@backstage/core-components';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -49,6 +47,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import yaml from 'js-yaml';
 import styles from './CrossplaneV2ResourceTable.module.css';
+import { SidePanel } from './SidePanel/SidePanel';
 
 // Custom Sitemap Icon Component (repo-specific icon, not in the RemixIcon set)
 const SitemapIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -171,7 +170,7 @@ const removeManagedFields = (resource: KubernetesObject) => {
 const CrossplaneV2ResourceTable = () => {
   const { entity } = useEntity();
   const crossplaneApi = useApi(crossplaneApiRef);
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const navigate = useNavigate();
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const annotationPrefix = getAnnotationPrefix(config);
@@ -1614,7 +1613,7 @@ const CrossplaneV2ResourceTable = () => {
         </CardBody>
       </Card>
 
-      <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
+      <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label="Resource details">
         <Box style={{ width: '800px' }}>
           <Flex align="center" justify="between" className={styles.drawerHeader}>
             <Text variant="title-small" weight="bold">{selectedResource?.metadata?.name || 'Resource Details'}</Text>
@@ -1682,7 +1681,7 @@ const CrossplaneV2ResourceTable = () => {
             </TabPanel>
           </Tabs>
         </Box>
-      </Drawer>
+      </SidePanel>
     </>
   );
 };

@@ -2,15 +2,15 @@
 
 This guide covers the configuration options and best practices for the KRO Resources frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults and integrated into the appropriate entity pages without requiring manual route configuration.
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported). It is configured automatically with sensible defaults and integrated into the appropriate entity pages without manual route configuration.
 
 ## Configuration Options
 
 ### Permission Framework Integration
 
-The plugin integrates with Backstage's permission framework through conditional rendering hooks and wrapper components:
+The plugin's own card and tabs check permissions for you. If you build your own extensions around KRO entities, the main entry point also exports the conditional rendering hooks and wrapper components it uses:
 
 ```typescript
 // Permission Hooks
@@ -23,76 +23,29 @@ useKroResourceGraphAvailable()
 <IfKroResourcesListAvailable>
 ```
 
-Use these components to conditionally render KRO UI elements based on user permissions:
-
-```typescript
-<IfKroOverviewAvailable>
-  <KroOverviewCard />
-</IfKroOverviewAvailable>
-```
-
 ## UI Customization
 
-### Component Placement
+### Extension Placement
 
-You can customize where and how the KRO components appear in your Backstage instance:
+The plugin provides these extensions, shown on entities with KRO annotations:
 
-1. **Overview Card** (`KroOverviewCard`): Place in the entity overview tab for quick status insights
-2. **Resource Table** (`KroResourceTable`): Place in a dedicated tab for detailed resource management
-3. **Resource Graph** (`KroResourceGraph`): Place in its own tab for interactive relationship visualization
+| Extension ID | Kind |
+| --- | --- |
+| `entity-card:kro-resources/kro.overview` | Overview card |
+| `entity-content:kro-resources/kro.table` | Resources Table tab (`/kro-resources-table`) |
+| `entity-content:kro-resources/kro.graph` | Resources Graph tab (`/kro-resources-graph`) |
 
-Example custom layout:
+Disable, reorder or retitle them through `app.extensions` in `app-config.yaml`, for example:
 
-```typescript
-const kroOverviewContent = (
-  <Grid container spacing={3} alignItems="stretch">
-    <Grid item md={6}>
-      <EntityAboutCard variant="gridItem" />
-    </Grid>
-    <IfKroOverviewAvailable>
-      <Grid item md={6}>
-        <KroOverviewCard />
-      </Grid>
-    </IfKroOverviewAvailable>
-  </Grid>
-);
-```
-
-### Conditional Route Rendering
-
-Use the permission hooks to conditionally show tabs based on access:
-
-```typescript
-const KroEntityPage = () => {
-  const isKroResourceListAvailable = useKroResourceListAvailable();
-  const isKroResourceGraphAvailable = useKroResourceGraphAvailable();
-
-  return (
-    <EntityLayout>
-      <EntityLayout.Route path="/" title="Overview">
-        {kroOverviewContent}
-      </EntityLayout.Route>
-      <EntityLayout.Route
-        if={isKroResourceListAvailable}
-        path="/kro-resources"
-        title="KRO Resources"
-      >
-        <IfKroResourcesListAvailable>
-          <KroResourceTable />
-        </IfKroResourcesListAvailable>
-      </EntityLayout.Route>
-      <EntityLayout.Route
-        if={isKroResourceGraphAvailable}
-        path="/kro-graph"
-        title="KRO Graph"
-      >
-        <IfKroResourceGraphAvailable>
-          <KroResourceGraph />
-        </IfKroResourceGraphAvailable>
-      </EntityLayout.Route>
-    </EntityLayout>
-  );
-};
+```yaml
+app:
+  extensions:
+    # Hide the graph tab
+    - entity-content:kro-resources/kro.graph: false
+    # Rename the table tab
+    - entity-content:kro-resources/kro.table:
+        config:
+          title: KRO Resources
 ```
 
 ## Integration with Other Plugins
@@ -117,6 +70,6 @@ Ensure the backend plugin is installed and configured before enabling the fronte
 
 ## Best Practices
 
-1. **Performance**: Place the Resource Graph in a dedicated tab — it is more resource-intensive than table views.
-2. **Permissions**: Use the conditional rendering hooks (`useKroResourceListAvailable`, `useKroResourceGraphAvailable`) to gate tabs rather than rendering empty components.
-3. **Entity Types**: Limit the KRO entity page to the `kro-instance` component type to avoid the page appearing on unrelated entities.
+1. **Performance**: Keep the Resource Graph in its own tab — it is more resource-intensive than table views.
+2. **Permissions**: In custom extensions, use the conditional rendering hooks (`useKroResourceListAvailable`, `useKroResourceGraphAvailable`) to gate content rather than rendering empty components.
+3. **Entity Types**: The plugin's extensions only appear on entities with KRO annotations (`isKroAvailable`), such as the `kro-instance` component type.

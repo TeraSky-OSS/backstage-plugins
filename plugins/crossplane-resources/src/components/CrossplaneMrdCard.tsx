@@ -8,7 +8,7 @@ import {
   Text,
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { listManagedResourceDefinitionsPermission } from '@terasky/backstage-plugin-crossplane-common';
@@ -20,7 +20,7 @@ import styles from './CrossplaneMrdCard.module.css';
 const CrossplaneMrdCard = () => {
   const { entity } = useEntity();
   const crossplaneApi = useApi(crossplaneApiRef);
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const annotationPrefix = getAnnotationPrefix(config);
   const { allowed: canListTemp } = usePermission({

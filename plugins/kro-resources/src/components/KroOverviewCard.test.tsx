@@ -1,23 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import KroOverviewCard from './KroOverviewCard';
-import { TestApiProvider } from '@backstage/test-utils';
-import { configApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import { kroApiRef } from '../api/KroApi';
 import { EntityProvider } from '@backstage/plugin-catalog-react';
 
 // Mock the permission hook
 jest.mock('@backstage/plugin-permission-react', () => ({
   usePermission: jest.fn().mockReturnValue({ allowed: true, loading: false }),
-}));
-
-// Mock Material-UI styles
-jest.mock('@material-ui/core/styles', () => ({
-  ...jest.requireActual('@material-ui/core/styles'),
-  makeStyles: () => () => ({
-    button: 'button',
-    customWidth: 'customWidth',
-    noMaxWidth: 'noMaxWidth',
-  }),
 }));
 
 const mockEntity = {
@@ -97,7 +87,7 @@ describe('KroOverviewCard', () => {
     return render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfig],
+          [coreApis.config, mockConfig],
           [kroApiRef, mockKroApi],
         ]}
       >

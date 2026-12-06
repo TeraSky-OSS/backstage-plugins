@@ -1,8 +1,8 @@
 import { render } from '@testing-library/react';
-import { TestApiProvider } from '@backstage/test-utils';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
-import { configApiRef } from '@backstage/core-plugin-api';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import { MemoryRouter } from 'react-router-dom';
 import CrossplaneV2ResourcesTable from './CrossplaneV2ResourceTable';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
@@ -68,7 +68,7 @@ describe('CrossplaneV2ResourceTable', () => {
     const { container } = render(
       <MemoryRouter>
         <TestApiProvider apis={[
-          [configApiRef, mockConfigApi],
+          [coreApis.config, mockConfigApi],
           [crossplaneApiRef, mockCrossplaneApi],
         ]}>
           <CrossplaneV2ResourcesTable />
@@ -91,7 +91,7 @@ describe('CrossplaneV2ResourceTable', () => {
     render(
       <MemoryRouter>
         <TestApiProvider apis={[
-          [configApiRef, mockConfigApi],
+          [coreApis.config, mockConfigApi],
           [crossplaneApiRef, mockCrossplaneApi],
         ]}>
           <CrossplaneV2ResourcesTable />

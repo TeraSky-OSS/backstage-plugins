@@ -341,18 +341,7 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
     } catch {
-      const ta = document.createElement('textarea');
-      ta.value = exampleYaml;
-      ta.style.position = 'fixed';
-      ta.style.left = '-999999px';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        setCopySuccess(true);
-        setTimeout(() => setCopySuccess(false), 2000);
-      } catch { /* silent */ }
-      document.body.removeChild(ta);
+      // Clipboard access denied or unavailable (e.g. an insecure context): nothing to fall back to.
     }
   };
 
@@ -379,8 +368,8 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
           <Box mb="4" style={{ maxWidth: '300px' }}>
             <Select
               label="Select Version"
-              selectedKey={currentVersion}
-              onSelectionChange={key => setSelectedVersion(String(key))}
+              value={currentVersion}
+              onChange={key => setSelectedVersion(String(key))}
               options={versions.map(v => {
                 let suffix = '';
                 if (v.referenceable) {

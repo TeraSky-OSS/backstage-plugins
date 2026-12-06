@@ -1,5 +1,5 @@
 import { Entity } from '@backstage/catalog-model';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { showOverview, showResourceGraph, listResourcesPermission } from '@terasky/backstage-plugin-kro-common';
 import { hasKroResourceAnnotation, getAnnotationPrefix } from './annotationUtils';
@@ -10,7 +10,7 @@ export const isKroAvailable = (entity: Entity): boolean => {
 
 // Create wrapper components that handle the permission checks for content
 export const IfKroOverviewAvailable = (props: { children: JSX.Element }) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: showOverview });
   
@@ -18,7 +18,7 @@ export const IfKroOverviewAvailable = (props: { children: JSX.Element }) => {
 };
 
 export const IfKroResourceGraphAvailable = (props: { children: JSX.Element }) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: showResourceGraph });
   
@@ -26,7 +26,7 @@ export const IfKroResourceGraphAvailable = (props: { children: JSX.Element }) =>
 };
 
 export const IfKroResourcesListAvailable = (props: { children: JSX.Element }) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: listResourcesPermission });
   
@@ -35,7 +35,7 @@ export const IfKroResourcesListAvailable = (props: { children: JSX.Element }) =>
 
 // Create components that provide the condition functions for EntityLayout.Route
 export const useKroResourceGraphAvailable = () => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const annotationPrefix = getAnnotationPrefix(config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: showResourceGraph });
@@ -44,7 +44,7 @@ export const useKroResourceGraphAvailable = () => {
 };
 
 export const useKroResourceListAvailable = () => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const annotationPrefix = getAnnotationPrefix(config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: listResourcesPermission });
