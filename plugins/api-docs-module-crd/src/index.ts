@@ -23,3 +23,4 @@
 export { default } from './plugin';
 export { default as apiDocsModuleCrdPlugin } from './plugin';
 export { crdApiWidget } from './widgets';
+export { apiDocsModuleCrdTranslationRef } from './translation';

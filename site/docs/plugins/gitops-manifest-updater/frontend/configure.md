@@ -402,6 +402,50 @@ The GitOps Manifest Updater plugin itself works with both API types without addi
 
 Add the plugin to the `features` of `createApp` (see the installation guide). The `GitOpsManifestUpdater` field then becomes available to every scaffolder template through `ui:field: GitOpsManifestUpdater`.
 
+## Translations
+
+Every string the `GitOpsManifestUpdater` field shows (labels, buttons, the metadata editor, error messages and the field's validation message) comes from the `gitopsManifestUpdaterTranslationRef` translation ref, whose id is `gitops-manifest-updater`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/gitopsManifestUpdater.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { gitopsManifestUpdaterTranslationRef } from '@terasky/backstage-plugin-gitops-manifest-updater';
+
+export const gitopsManifestUpdaterTranslations = TranslationBlueprint.make({
+  name: 'gitops-manifest-updater-de',
+  params: {
+    resource: createTranslationResource({
+      ref: gitopsManifestUpdaterTranslationRef,
+      translations: {
+        de: () => import('./gitopsManifestUpdater-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/gitopsManifestUpdater-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { gitopsManifestUpdaterTranslationRef } from '@terasky/backstage-plugin-gitops-manifest-updater';
+
+export default createTranslationMessages({
+  ref: gitopsManifestUpdaterTranslationRef,
+  messages: {
+    'form.sourceFileUrlLabel': 'URL der Quelldatei',
+    'metadata.editToggle': 'Metadaten bearbeiten (Labels und Annotationen)',
+    'arrayEditor.addItem': 'Eintrag hinzufügen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [gitopsManifestUpdaterTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. Field titles and descriptions that come from the CRD or OpenAPI schema of the manifest are shown as they are and are not part of the translation ref. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/gitops-manifest-updater/src/translation.ts).
+
 ## Best Practices
 
 1. **Template Design**

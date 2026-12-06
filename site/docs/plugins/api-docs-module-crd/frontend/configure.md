@@ -326,6 +326,50 @@ spec:
   owner: platform-team
 ```
 
+## Translations
+
+Every string the CRD definition widget shows (buttons, badges, labels and messages) comes from the `apiDocsModuleCrdTranslationRef` translation ref, whose id is `api-docs-module-crd`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/apiDocsModuleCrd.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { apiDocsModuleCrdTranslationRef } from '@terasky/backstage-plugin-api-docs-module-crd';
+
+export const apiDocsModuleCrdTranslations = TranslationBlueprint.make({
+  name: 'api-docs-module-crd-de',
+  params: {
+    resource: createTranslationResource({
+      ref: apiDocsModuleCrdTranslationRef,
+      translations: {
+        de: () => import('./apiDocsModuleCrd-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/apiDocsModuleCrd-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { apiDocsModuleCrdTranslationRef } from '@terasky/backstage-plugin-api-docs-module-crd';
+
+export default createTranslationMessages({
+  ref: apiDocsModuleCrdTranslationRef,
+  messages: {
+    'widget.copyExampleYaml': 'Beispiel-YAML kopieren',
+    'widget.expandAll': '+ alle aufklappen',
+    'widget.collapseAll': '- alle zuklappen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [apiDocsModuleCrdTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. This package is a module of the `api-docs` plugin, so its translation ref has its own id instead of `api-docs`. Property names, types, descriptions and enum values from the CRD schema are shown as they are. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/api-docs-module-crd/src/translation.ts).
+
 ## Best Practices
 
 ### Documentation

@@ -4,6 +4,7 @@ import {
   EntityContentBlueprint,
 } from '@backstage/plugin-catalog-react/alpha';
 import { isScaleopsAvailable } from './components/isScaleopsAvailable';
+import { scaleopsTranslationRef } from './translation';
 
 /** @public */
 export const scaleopsCard = EntityCardBlueprint.make({
@@ -21,7 +22,7 @@ export const scaleopsContent = EntityContentBlueprint.make({
   name: 'scaleops.dashboard',
   params: {
     path: '/scaleops',
-    title: 'ScaleOps Dashboard',
+    title: scaleopsTranslationRef('entityContent.title'),
     filter: isScaleopsAvailable,
     loader: () =>
       import('./components/ScaleOpsDashboard').then(m => (

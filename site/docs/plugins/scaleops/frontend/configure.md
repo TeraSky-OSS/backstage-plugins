@@ -92,6 +92,50 @@ app:
 
 The `isScaleopsAvailable` function checks for the `kubernetes-label-selector` annotation. The tab only appears when this annotation is present.
 
+## Translations
+
+Every string the plugin shows (the entity tab title, table and column titles, card titles and labels, Yes/No and unit labels) comes from the `scaleopsTranslationRef` translation ref, whose id is `scaleops`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/scaleops.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { scaleopsTranslationRef } from '@terasky/backstage-plugin-scaleops-frontend';
+
+export const scaleopsTranslations = TranslationBlueprint.make({
+  name: 'scaleops-de',
+  params: {
+    resource: createTranslationResource({
+      ref: scaleopsTranslationRef,
+      translations: {
+        de: () => import('./scaleops-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/scaleops-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { scaleopsTranslationRef } from '@terasky/backstage-plugin-scaleops-frontend';
+
+export default createTranslationMessages({
+  ref: scaleopsTranslationRef,
+  messages: {
+    'entityContent.title': 'ScaleOps-Dashboard',
+    'workloadsTable.title': 'ScaleOps-Workloads',
+    'savingsCard.title': 'Mögliche Einsparungen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [scaleopsTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. Workload data returned by ScaleOps (cluster, workload and policy names, error text) is shown as it is. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/scaleops-frontend/src/translation.ts).
+
 ## Best Practices
 
 ### Entity Annotations

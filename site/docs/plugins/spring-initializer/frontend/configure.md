@@ -605,6 +605,50 @@ springInitializer:
     - jersey
 ```
 
+## Translations
+
+Every string the `SpringInitializer` field shows (field labels and helper text, dependency status labels and the field's validation messages) comes from the `springInitializerTranslationRef` translation ref, whose id is `spring-initializer`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/springInitializer.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { springInitializerTranslationRef } from '@terasky/backstage-plugin-spring-initializer';
+
+export const springInitializerTranslations = TranslationBlueprint.make({
+  name: 'spring-initializer-de',
+  params: {
+    resource: createTranslationResource({
+      ref: springInitializerTranslationRef,
+      translations: {
+        de: () => import('./springInitializer-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/springInitializer-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { springInitializerTranslationRef } from '@terasky/backstage-plugin-spring-initializer';
+
+export default createTranslationMessages({
+  ref: springInitializerTranslationRef,
+  messages: {
+    'form.title': 'Spring-Boot-Projektkonfiguration',
+    'dependencies.title': 'Abhängigkeiten',
+    'validation.groupIdRequired': 'Gruppen-ID ist erforderlich',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [springInitializerTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. Values from the Spring Initializr metadata (project types, versions, dependency names and descriptions) are shown as they are. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/spring-initializer/src/translation.ts).
+
 ## Troubleshooting Configuration
 
 ### Verify Configuration Loading

@@ -1,6 +1,6 @@
 import { render, waitFor, cleanup } from '@testing-library/react';
 import { ScaleOpsDashboard } from './ScaleOpsDashboard';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 
@@ -112,6 +112,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />
@@ -130,6 +131,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />
@@ -157,6 +159,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />
@@ -179,6 +182,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />
@@ -200,6 +204,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />
@@ -227,6 +232,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />
@@ -312,6 +318,7 @@ describe('ScaleOpsDashboard', () => {
           [coreApis.config, mockConfigApi],
           [coreApis.identity, mockIdentityApi],
           [coreApis.error, mockErrorApi],
+          mockApis.translation(),
         ]}
       >
         <ScaleOpsDashboard />

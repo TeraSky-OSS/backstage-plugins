@@ -1,5 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useApi, githubAuthApiRef, gitlabAuthApiRef, bitbucketAuthApiRef, coreApis } from '@backstage/frontend-plugin-api';
+import {
+  useApi,
+  useTranslationRef,
+  githubAuthApiRef,
+  gitlabAuthApiRef,
+  bitbucketAuthApiRef,
+  coreApis,
+} from '@backstage/frontend-plugin-api';
 import {
   Progress,
   ResponseErrorPanel,
@@ -23,6 +30,7 @@ import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { parse as parseYaml } from 'yaml';
 import { FieldExtensionComponentProps } from '@backstage/plugin-scaffolder-react';
 import { scmIntegrationsApiRef } from '@backstage/integration-react';
+import { gitopsManifestUpdaterTranslationRef } from '../../translation';
 
 type FormData = {
   sourceURI?: string;
@@ -82,6 +90,7 @@ const crossplaneFields = [
 ];
 
 const KeyValueEditor = ({ value, onChange }: { value: Record<string, string>, onChange: (kv: Record<string, string>) => void }) => {
+  const { t } = useTranslationRef(gitopsManifestUpdaterTranslationRef);
   const [entries, setEntries] = useState<Array<[string, string]>>([]);
   const entryIdsRef = useRef<string[]>([]);
   const idCounterRef = useRef(0);
@@ -131,7 +140,7 @@ const KeyValueEditor = ({ value, onChange }: { value: Record<string, string>, on
           <Flex key={entryId} gap="2" mb="1" align="center">
             <Box style={{ minWidth: 250, flexGrow: 1 }}>
               <TextField
-                label="Key"
+                label={t('keyValueEditor.key')}
                 value={k}
                 onChange={val => handleChange(idx, val, v)}
                 size="small"
@@ -139,17 +148,17 @@ const KeyValueEditor = ({ value, onChange }: { value: Record<string, string>, on
             </Box>
             <Box style={{ minWidth: 350, flexGrow: 2 }}>
               <TextField
-                label="Value"
+                label={t('keyValueEditor.value')}
                 value={v}
                 onChange={val => handleChange(idx, k, val)}
                 size="small"
               />
             </Box>
-            <Button variant="secondary" size="small" onPress={() => handleRemove(idx)}>Remove</Button>
+            <Button variant="secondary" size="small" onPress={() => handleRemove(idx)}>{t('keyValueEditor.remove')}</Button>
           </Flex>
         );
       })}
-      <Button variant="secondary" size="small" onPress={handleAdd}>Add</Button>
+      <Button variant="secondary" size="small" onPress={handleAdd}>{t('keyValueEditor.add')}</Button>
     </Box>
   );
 };
@@ -165,6 +174,7 @@ const ArrayEditor = ({
   onChange: (path: string, value: any) => void;
   basePath: string;
 }) => {
+  const { t } = useTranslationRef(gitopsManifestUpdaterTranslationRef);
   const arrayValue = value || [];
   
   // Use refs to maintain stable IDs across renders without causing re-renders
@@ -260,7 +270,7 @@ const ArrayEditor = ({
                 {items.type === 'object' && items.properties ? (
                   <Box>
                     <Text variant="body-small" weight="bold" style={{ marginBottom: 'var(--bui-space-2)' }}>
-                      Item {idx + 1}
+                      {t('arrayEditor.itemLabel', { index: String(idx + 1) })}
                     </Text>
                     {Object.entries(items.properties).map(([key, prop]) => {
                       const itemPath = `${basePath}.${idx}.${key}`;
@@ -283,14 +293,14 @@ const ArrayEditor = ({
                   <RenderField
                     prop={items}
                     value={item}
-                    label={`Item ${idx + 1}`}
+                    label={t('arrayEditor.itemLabel', { index: String(idx + 1) })}
                     fullPath={`${basePath}.${idx}`}
                     onChange={(_, val) => handleItemChange(idx, `${idx}`, val)}
                   />
                 )}
               </Box>
               <ButtonIcon
-                aria-label={`Remove item ${idx + 1}`}
+                aria-label={t('arrayEditor.removeItem', { index: String(idx + 1) })}
                 icon={<RiDeleteBinLine />}
                 size="small"
                 variant="tertiary"
@@ -307,7 +317,7 @@ const ArrayEditor = ({
         variant="secondary"
         size="small"
       >
-        Add Item
+        {t('arrayEditor.addItem')}
       </Button>
     </Box>
   );
@@ -326,11 +336,14 @@ const RenderField = ({
   fullPath: string;
   onChange: (path: string, value: any) => void;
 }) => {
+  const { t } = useTranslationRef(gitopsManifestUpdaterTranslationRef);
+  const fieldLabel = t('form.fieldLabel', { label });
+
   // Handle fields with x-kubernetes-preserve-unknown-fields: true that don't have a type
   if (prop['x-kubernetes-preserve-unknown-fields'] === true && !prop.type) {
     return (
       <Flex align="start" gap="4" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-        <Text style={{ minWidth: 150, marginTop: 'var(--bui-space-2)' }}>{label}:</Text>
+        <Text style={{ minWidth: 150, marginTop: 'var(--bui-space-2)' }}>{fieldLabel}</Text>
         <Box style={{ flexGrow: 1 }}>
           <TextAreaField
             description={prop.description}
@@ -348,7 +361,7 @@ const RenderField = ({
     const rows = prop['ui:options']?.rows || 10;
     return (
       <Flex align="start" gap="4" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-        <Text style={{ minWidth: 150, marginTop: 'var(--bui-space-2)' }}>{label}:</Text>
+        <Text style={{ minWidth: 150, marginTop: 'var(--bui-space-2)' }}>{fieldLabel}</Text>
         <Box style={{ flexGrow: 1 }}>
           <TextAreaField
             description={prop.description}
@@ -369,7 +382,7 @@ const RenderField = ({
   ) {
     return (
       <Box style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-        <Text style={{ minWidth: 150 }}>{label}:</Text>
+        <Text style={{ minWidth: 150 }}>{fieldLabel}</Text>
         <KeyValueEditor
           value={value || {}}
           onChange={kv => onChange(fullPath, kv)}
@@ -383,7 +396,7 @@ const RenderField = ({
     return (
       <Box style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
         <Text style={{ minWidth: 150, marginBottom: 'var(--bui-space-2)' }}>
-          {label}:
+          {fieldLabel}
         </Text>
         {prop.description && (
           <Text as="div" variant="body-small" color="secondary" style={{ marginBottom: 'var(--bui-space-2)' }}>
@@ -403,13 +416,13 @@ const RenderField = ({
   if (prop.enum) {
     return (
       <Flex align="center" gap="4">
-        <Text style={{ minWidth: 150 }}>{label}:</Text>
+        <Text style={{ minWidth: 150 }}>{fieldLabel}</Text>
         <Box style={{ flexGrow: 1 }}>
           <Select
             value={value === undefined ? '' : value}
             onChange={key => onChange(fullPath, key === '' || key === null ? undefined : key)}
             options={[
-              { id: '', label: 'None' },
+              { id: '', label: t('form.noneOption') },
               ...prop.enum.map(option => ({ id: option, label: option })),
             ]}
           />
@@ -423,7 +436,7 @@ const RenderField = ({
       return (
         <Flex align="center" gap="4" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
           <Text style={{ minWidth: 150 }}>
-            {label}:
+            {fieldLabel}
           </Text>
           <Checkbox
             isSelected={value === undefined ? false : Boolean(value)}
@@ -435,7 +448,7 @@ const RenderField = ({
     case 'number':
       return (
         <Flex align="center" gap="4" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-          <Text style={{ minWidth: 150 }}>{label}:</Text>
+          <Text style={{ minWidth: 150 }}>{fieldLabel}</Text>
           <Box style={{ flexGrow: 1 }}>
             <NumberField
               description={prop.description}
@@ -448,7 +461,7 @@ const RenderField = ({
     default:
       return (
         <Flex align="center" gap="4" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-1)' }}>
-          <Text style={{ minWidth: 150 }}>{label}:</Text>
+          <Text style={{ minWidth: 150 }}>{fieldLabel}</Text>
           <Box style={{ flexGrow: 1 }}>
             <TextField
               description={prop.description}
@@ -484,6 +497,7 @@ const RenderFields = ({
   onToggleCheckbox?: (checked: boolean) => void;
   isTopLevel?: boolean;
 }) => {
+  const { t } = useTranslationRef(gitopsManifestUpdaterTranslationRef);
   const getNestedValue = (data: JsonObject, path: string): any => {
     if (!path) return data;
     const parts = path.split('.');
@@ -557,7 +571,7 @@ const RenderFields = ({
               isSelected={!!showCrossplaneSettings}
               onChange={isSelected => onToggleCheckbox(isSelected)}
             >
-              Show Crossplane Settings
+              {t('form.showCrossplaneSettings')}
             </Checkbox>
           </Box>
         )}
@@ -676,17 +690,23 @@ export const GitOpsManifestUpdaterForm = ({
   const gitlabAuth = useApi(gitlabAuthApiRef);
   const bitbucketAuth = useApi(bitbucketAuthApiRef);
   const config = useApi(coreApis.config);
+  const { t } = useTranslationRef(gitopsManifestUpdaterTranslationRef);
+  // Read through a ref inside the fetch effect so a translation change does not refetch the manifest.
+  const tRef = useRef(t);
+  tRef.current = t;
   const annotationPrefix = config.getOptionalString('kubernetesIngestor.annotationPrefix') || 'terasky.backstage.io';
 
   const getEntityFromRef = useCallback(async (entityRef: string) => {
     try {
       const response = await catalogApi.getEntityByRef(entityRef);
       if (!response) {
-        throw new Error('Entity not found');
+        throw new Error(tRef.current('errors.entityNotFound'));
       }
       return response;
     } catch (err) {
-      throw new Error(`Failed to fetch entity: ${err}`);
+      throw new Error(
+        tRef.current('errors.fetchEntityFailed', { error: String(err) }),
+      );
     }
   }, [catalogApi]);
 
@@ -694,6 +714,7 @@ export const GitOpsManifestUpdaterForm = ({
     const fetchData = async () => {
       try {
         setLoading(true);
+        const translate = tRef.current;
         const entityRef = formContext?.formData?.entity;
         
         let sourceURI: string | undefined;
@@ -719,7 +740,7 @@ export const GitOpsManifestUpdaterForm = ({
         const scmIntegration = scmIntegrations.byUrl(sourceURI);
         
         if (!scmIntegration) {
-          throw new Error('No matching SCM integration found for URL');
+          throw new Error(translate('errors.noScmIntegration'));
         }
 
         // Convert SCM URLs to API URLs
@@ -732,7 +753,7 @@ export const GitOpsManifestUpdaterForm = ({
           // or: https://github.enterprise.com/owner/repo/blob/branch/path/to/file.yaml
           const githubMatch = sourceURI.match(/^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/);
           if (!githubMatch) {
-            throw new Error(`Invalid GitHub URL format: ${sourceURI}. Expected format: https://github.com/owner/repo/blob/branch/path/to/file.yaml`);
+            throw new Error(translate('errors.invalidGithubUrl', { url: sourceURI }));
           }
           const [, host, owner, repo, branch, path] = githubMatch;
           
@@ -751,7 +772,7 @@ export const GitOpsManifestUpdaterForm = ({
               headers.Authorization = `token ${token}`;
             }
           } catch (authError) {
-            throw new Error('Failed to get GitHub authentication token');
+            throw new Error(translate('errors.githubTokenFailed'));
           }
         } else if (scmIntegration.type === 'gitlab') {
           // Handle both GitLab.com and self-hosted GitLab
@@ -759,7 +780,7 @@ export const GitOpsManifestUpdaterForm = ({
           // or: https://gitlab.company.com/group/subgroup/project/-/blob/branch/path/to/file.yaml
           const gitlabMatch = sourceURI.match(/^https?:\/\/([^/]+)\/(.+)\/-\/blob\/([^/]+)\/(.+)$/);
           if (!gitlabMatch) {
-            throw new Error(`Invalid GitLab URL format: ${sourceURI}. Expected format: https://gitlab.com/group/project/-/blob/branch/path/to/file.yaml`);
+            throw new Error(translate('errors.invalidGitlabUrl', { url: sourceURI }));
           }
           const [, host, groupAndProject, branch, path] = gitlabMatch;
           const projectPath = encodeURIComponent(groupAndProject);
@@ -773,14 +794,14 @@ export const GitOpsManifestUpdaterForm = ({
               headers.Authorization = `Bearer ${token}`;
             }
           } catch (authError) {
-            throw new Error('Failed to get GitLab authentication token');
+            throw new Error(translate('errors.gitlabTokenFailed'));
           }
         } else if (scmIntegration.type === 'bitbucket') {
           // Handle Bitbucket Cloud
           // URL format: https://bitbucket.org/workspace/repo/src/branch/path/to/file.yaml
           const bitbucketCloudMatch = sourceURI.match(/^https?:\/\/bitbucket\.org\/([^/]+)\/([^/]+)\/src\/([^/]+)\/(.+)$/);
           if (!bitbucketCloudMatch) {
-            throw new Error(`Invalid Bitbucket Cloud URL format: ${sourceURI}. Expected format: https://bitbucket.org/workspace/repo/src/branch/path/to/file.yaml`);
+            throw new Error(translate('errors.invalidBitbucketCloudUrl', { url: sourceURI }));
           }
           const [, workspace, repo, branch, path] = bitbucketCloudMatch;
           fetchUrl = `https://api.bitbucket.org/2.0/repositories/${workspace}/${repo}/src/${branch}/${path}`;
@@ -791,7 +812,7 @@ export const GitOpsManifestUpdaterForm = ({
               headers.Authorization = `Bearer ${token}`;
             }
           } catch (authError) {
-            throw new Error('Failed to get Bitbucket authentication token');
+            throw new Error(translate('errors.bitbucketTokenFailed'));
           }
         } else if (scmIntegration.type === 'bitbucket-server') {
           // Handle Bitbucket Server (on-premises)
@@ -803,7 +824,7 @@ export const GitOpsManifestUpdaterForm = ({
             bitbucketServerMatch = sourceURI.match(/^https?:\/\/([^/]+)\/projects\/([^/]+)\/repos\/([^/]+)\/browse\/([^?]+)\?at=([^&]+)/);
           }
           if (!bitbucketServerMatch) {
-            throw new Error(`Invalid Bitbucket Server URL format: ${sourceURI}. Expected format: https://bitbucket.company.com/projects/PROJECT/repos/repo/browse/path/to/file.yaml?at=branch`);
+            throw new Error(translate('errors.invalidBitbucketServerUrl', { url: sourceURI }));
           }
           const [, host, project, repo, path, branch] = bitbucketServerMatch;
           fetchUrl = `https://${host}/rest/api/1.0/projects/${project}/repos/${repo}/raw/${path}?at=${branch}`;
@@ -814,10 +835,12 @@ export const GitOpsManifestUpdaterForm = ({
               headers.Authorization = `Bearer ${token}`;
             }
           } catch (authError) {
-            throw new Error('Failed to get Bitbucket Server authentication token');
+            throw new Error(translate('errors.bitbucketServerTokenFailed'));
           }
         } else {
-          throw new Error(`Unsupported SCM integration type: ${scmIntegration.type}. Supported types: github, gitlab, bitbucket, bitbucket-server`);
+          throw new Error(
+            translate('errors.unsupportedScmType', { type: scmIntegration.type }),
+          );
         }
 
         // Use Backstage's fetch API with auth headers
@@ -826,7 +849,12 @@ export const GitOpsManifestUpdaterForm = ({
         });
 
         if (!response.ok) {
-          throw new Error(`Failed to fetch manifest: ${response.status} ${response.statusText}`);
+          throw new Error(
+            translate('errors.fetchManifestFailed', {
+              status: String(response.status),
+              statusText: response.statusText,
+            }),
+          );
         }
 
         const fileContent = await response.text();
@@ -835,11 +863,13 @@ export const GitOpsManifestUpdaterForm = ({
         try {
           yamlContent = parseYaml(fileContent.trim());
         } catch (parseError: any) {
-          throw new Error(`Failed to parse YAML content: ${parseError.message}`);
+          throw new Error(
+            translate('errors.parseYamlFailed', { message: parseError.message }),
+          );
         }
 
         if (!yamlContent || typeof yamlContent !== 'object') {
-          throw new Error('Invalid YAML content: expected an object');
+          throw new Error(translate('errors.invalidYaml'));
         }
 
         const { items: entities } = await catalogApi.getEntities({
@@ -850,7 +880,7 @@ export const GitOpsManifestUpdaterForm = ({
         });
 
         if (entities.length === 0) {
-          throw new Error('No matching API entity found');
+          throw new Error(translate('errors.noApiEntity'));
         }
 
         const apiEntity = entities[0];
@@ -865,7 +895,7 @@ export const GitOpsManifestUpdaterForm = ({
             : apiEntity?.spec?.definition) as CRDDefinition;
 
           if (!crdDefinition?.spec?.versions || !Array.isArray(crdDefinition.spec.versions)) {
-            throw new Error('Invalid CRD definition: missing or invalid versions array');
+            throw new Error(translate('errors.invalidCrdVersions'));
           }
 
           // Find the version that matches the yamlContent apiVersion
@@ -876,12 +906,14 @@ export const GitOpsManifestUpdaterForm = ({
             || crdDefinition.spec.versions[0];
 
           if (!crdVersion) {
-            throw new Error(`No suitable CRD version found for ${requestedVersion}`);
+            throw new Error(
+              translate('errors.noCrdVersion', { version: requestedVersion }),
+            );
           }
 
           const schemaProps = crdVersion.schema?.openAPIV3Schema?.properties?.spec?.properties;
           if (!schemaProps) {
-            throw new Error('Invalid CRD schema: missing spec.properties in openAPIV3Schema');
+            throw new Error(translate('errors.invalidCrdSchema'));
           }
 
           specSchema = schemaProps;
@@ -893,7 +925,7 @@ export const GitOpsManifestUpdaterForm = ({
             : apiEntity?.spec?.definition) as OpenAPISpec;
 
           if (!openApiSpec?.components?.schemas?.Resource) {
-            throw new Error('Invalid OpenAPI spec: missing Resource schema in components.schemas');
+            throw new Error(translate('errors.invalidOpenApiSpec'));
           }
 
           const resourceSchema = openApiSpec.components.schemas.Resource as any;
@@ -1035,8 +1067,8 @@ export const GitOpsManifestUpdaterForm = ({
     <Flex direction="column" gap="3">
       {!formContext?.formData?.entity && (
         <TextField
-          label="Source File URL"
-          description="The URL to the YAML file in your repository if not available in the entity annotations"
+          label={t('form.sourceFileUrlLabel')}
+          description={t('form.sourceFileUrlDescription')}
           value={manualSourceUrl}
           onChange={setManualSourceUrl}
         />
@@ -1062,32 +1094,32 @@ export const GitOpsManifestUpdaterForm = ({
               isSelected={!!showMetadataSettings}
               onChange={isSelected => setShowMetadataSettings(isSelected)}
             >
-              Edit Metadata (Labels & Annotations)
+              {t('metadata.editToggle')}
             </Checkbox>
           </Box>
 
           {showMetadataSettings && (
             <Box style={{ marginLeft: 'var(--bui-space-4)', marginTop: 'var(--bui-space-2)' }}>
-              <Text variant="title-medium" weight="bold" style={{ marginBottom: 'var(--bui-space-4)' }}>Metadata</Text>
+              <Text variant="title-medium" weight="bold" style={{ marginBottom: 'var(--bui-space-4)' }}>{t('metadata.title')}</Text>
 
               {/* Read-only fields */}
               <Flex direction="column" gap="2" style={{ marginBottom: 'var(--bui-space-4)' }}>
                 <TextField
-                  label="API Version"
+                  label={t('metadata.apiVersion')}
                   value={manifestMetadata.apiVersion ? String(manifestMetadata.apiVersion) : ''}
                   size="small"
                   isDisabled
                   isReadOnly
                 />
                 <TextField
-                  label="Kind"
+                  label={t('metadata.kind')}
                   value={manifestMetadata.kind ? String(manifestMetadata.kind) : ''}
                   size="small"
                   isDisabled
                   isReadOnly
                 />
                 <TextField
-                  label="Name"
+                  label={t('metadata.name')}
                   value={manifestMetadata.name ? String(manifestMetadata.name) : ''}
                   size="small"
                   isDisabled
@@ -1097,7 +1129,7 @@ export const GitOpsManifestUpdaterForm = ({
 
               {/* Labels */}
               <Box style={{ marginTop: 'var(--bui-space-4)', marginBottom: 'var(--bui-space-4)' }}>
-                <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-2)' }}>Labels</Text>
+                <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-2)' }}>{t('metadata.labels')}</Text>
                 <KeyValueEditor
                   value={metadataLabels}
                   onChange={setMetadataLabels}
@@ -1106,7 +1138,7 @@ export const GitOpsManifestUpdaterForm = ({
 
               {/* Annotations */}
               <Box style={{ marginTop: 'var(--bui-space-4)' }}>
-                <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-2)' }}>Annotations</Text>
+                <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-2)' }}>{t('metadata.annotations')}</Text>
                 <KeyValueEditor
                   value={metadataAnnotations}
                   onChange={setMetadataAnnotations}

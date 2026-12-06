@@ -4,3 +4,4 @@ export {
   springInitializerExtension,
 } from './plugin';
 export * from './components';
+export { springInitializerTranslationRef } from './translation';

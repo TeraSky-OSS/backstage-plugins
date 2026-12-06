@@ -5,3 +5,4 @@ export {
   gitopsManifestUpdaterPlugin,
   gitopsManifestUpdaterExtension,
 } from './plugin';
+export { gitopsManifestUpdaterTranslationRef } from './translation';

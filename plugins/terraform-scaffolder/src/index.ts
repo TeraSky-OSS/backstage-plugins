@@ -13,3 +13,4 @@ export type {
 export { terraformScaffolderApiRef } from './api/TerraformScaffolderApi';
 export type { TerraformScaffolderApi } from './api/TerraformScaffolderApi';
 export { TerraformScaffolderClient } from './api/TerraformScaffolderClient';
+export { terraformScaffolderTranslationRef } from './translation';

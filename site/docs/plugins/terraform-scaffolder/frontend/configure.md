@@ -140,6 +140,49 @@ These will be:
 2. Treated securely in templates
 3. Never logged or displayed
 
+## Translations
+
+Every string the `TerraformModule` field shows (the module and version labels, error messages and the field's validation message) comes from the `terraformScaffolderTranslationRef` translation ref, whose id is `terraform-scaffolder`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/terraformScaffolder.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { terraformScaffolderTranslationRef } from '@terasky/backstage-plugin-terraform-scaffolder';
+
+export const terraformScaffolderTranslations = TranslationBlueprint.make({
+  name: 'terraform-scaffolder-de',
+  params: {
+    resource: createTranslationResource({
+      ref: terraformScaffolderTranslationRef,
+      translations: {
+        de: () => import('./terraformScaffolder-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/terraformScaffolder-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { terraformScaffolderTranslationRef } from '@terasky/backstage-plugin-terraform-scaffolder';
+
+export default createTranslationMessages({
+  ref: terraformScaffolderTranslationRef,
+  messages: {
+    'form.moduleLabel': 'Terraform-Modul',
+    'errors.loadModulesFailed': 'Modulreferenzen konnten nicht geladen werden',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [terraformScaffolderTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. Variable names and descriptions come from the module's `variables.tf` and are shown as they are. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/terraform-scaffolder/src/translation.ts).
+
 ## Best Practices
 
 ### Module Organization

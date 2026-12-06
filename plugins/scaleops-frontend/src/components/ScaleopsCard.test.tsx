@@ -1,7 +1,7 @@
 import { render, waitFor } from '@testing-library/react';
 import { isScaleopsAvailable, ScaleopsCard } from './ScaleopsCard';
 import { Entity } from '@backstage/catalog-model';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { coreApis } from '@backstage/frontend-plugin-api';
 
 // Mock dependencies
@@ -159,6 +159,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -175,6 +176,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -199,6 +201,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -219,6 +222,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -249,6 +253,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -272,6 +277,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -314,6 +320,7 @@ describe('ScaleopsCard', () => {
         [coreApis.config, mockConfigApi],
         [coreApis.identity, mockIdentityApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
