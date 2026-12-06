@@ -3,7 +3,7 @@ import {
   useApi,
   appTreeApiRef,
   AppTree,
-  ExtensionAttachTo,
+  Extension,
 } from '@backstage/frontend-plugin-api';
 import {
   Content,
@@ -90,7 +90,7 @@ const EXTENSION_TYPE_LABELS: Record<string, string> = {
   'feature-flag': 'Feature Flag',
 };
 
-function normalizeAttachTo(attachTo: ExtensionAttachTo): { id: string; input: string } {
+function normalizeAttachTo(attachTo: Extension<unknown>['attachTo']): { id: string; input: string } {
   if (Array.isArray(attachTo)) {
     return attachTo[0] ?? { id: '', input: '' };
   }
