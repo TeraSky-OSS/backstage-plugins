@@ -91,7 +91,7 @@ export function createSpringInitializerAction({ config }: { config: any }) {
           throw new Error(errorMessage);
         }
 
-        const buffer = await response.buffer();
+        const buffer = Buffer.from(await response.arrayBuffer());
         
         // Create AdmZip instance from buffer
         const zip = new AdmZip(buffer);

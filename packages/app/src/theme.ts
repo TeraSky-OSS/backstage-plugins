@@ -7,8 +7,7 @@ import {
   UnifiedThemeProvider,
 } from '@backstage/theme';
 import { ThemeBlueprint } from '@backstage/plugin-app-react';
-import LightIcon from '@material-ui/icons/WbSunny';
-import Brightness2Icon from '@material-ui/icons/Brightness2';
+import { RiMoonLine, RiSunLine } from '@remixicon/react';
 import { createElement } from 'react';
 
 const teraskyLightTheme = createUnifiedTheme({
@@ -352,7 +351,7 @@ export const teraskyThemeDark = ThemeBlueprint.make({
       id: 'terasky-dark',
       title: 'TeraSky Dark',
       variant: 'dark',
-      icon: createElement(Brightness2Icon),
+      icon: createElement(RiMoonLine),
       Provider: ({ children }) => {
         return createElement(UnifiedThemeProvider, {
           theme: teraskyDarkTheme,
@@ -370,7 +369,7 @@ export const teraskyThemeLight = ThemeBlueprint.make({
       id: 'terasky-light',
       title: 'TeraSky Light',
       variant: 'light',
-      icon: createElement(LightIcon),
+      icon: createElement(RiSunLine),
       Provider: ({ children }) => {
         return createElement(UnifiedThemeProvider, {
           theme: teraskyLightTheme,
