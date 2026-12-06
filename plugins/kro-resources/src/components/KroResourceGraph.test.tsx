@@ -130,6 +130,8 @@ describe('KroResourceGraph', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         mockApis.appTheme(),
+        mockApis.translation(),
+        mockApis.error(),
       ]}>
         <KroResourceGraph />
       </TestApiProvider>
@@ -146,6 +148,8 @@ describe('KroResourceGraph', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         mockApis.appTheme(),
+        mockApis.translation(),
+        mockApis.error(),
       ]}>
         <KroResourceGraph />
       </TestApiProvider>
@@ -164,6 +168,8 @@ describe('KroResourceGraph', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         mockApis.appTheme(),
+        mockApis.translation(),
+        mockApis.error(),
       ]}>
         <KroResourceGraph />
       </TestApiProvider>

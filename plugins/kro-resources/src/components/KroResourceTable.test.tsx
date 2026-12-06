@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import KroResourceTable from './KroResourceTable';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { kroApiRef } from '../api/KroApi';
@@ -195,6 +195,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -211,6 +212,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -228,6 +230,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -244,6 +247,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -260,6 +264,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -287,6 +292,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -309,6 +315,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -327,6 +334,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -344,6 +352,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -360,6 +369,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -377,6 +387,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -401,6 +412,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -417,6 +429,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>
@@ -433,6 +446,7 @@ describe('KroResourceTable', () => {
         [kroApiRef, mockApi],
         [coreApis.config, mockConfigApi],
         [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <KroResourceTable />
       </TestApiProvider>

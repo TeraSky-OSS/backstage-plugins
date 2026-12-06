@@ -15,6 +15,8 @@ import {
 import { RiFileCopyLine, RiLinkM } from '@remixicon/react';
 import { CodeSnippet } from '@backstage/core-components';
 import { ManagedResourceDefinition } from '@terasky/backstage-plugin-crossplane-common';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { crossplaneResourcesTranslationRef } from '../translation';
 import { default as React } from 'react';
 import styles from './MrdDefinitionWidget.module.css';
 
@@ -174,6 +176,7 @@ const SchemaPart: React.FC<SchemaPartProps> = ({
   expandAll,
   collapseAll,
 }) => {
+  const { t } = useTranslationRef(crossplaneResourcesTranslationRef);
   const [props, propKeys, required, type, schema] = useMemo(() => {
     let currentSchema: MRDSchema = property;
     let currentProps: Record<string, MRDSchema> = property.properties ?? {};
@@ -237,7 +240,7 @@ const SchemaPart: React.FC<SchemaPartProps> = ({
           <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-8)' }}>
             <Text weight="bold">{propertyKey}</Text>
             <Badge className={styles.typeChip}>{type}</Badge>
-            {required && <Badge className={styles.requiredChip}>required</Badge>}
+            {required && <Badge className={styles.requiredChip}>{t('mrdDefinition.required')}</Badge>}
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
@@ -268,7 +271,7 @@ const SchemaPart: React.FC<SchemaPartProps> = ({
         </AccordionPanel>
       </Accordion>
       <ButtonIcon
-        aria-label="Copy link to this property"
+        aria-label={t('mrdDefinition.copyPropertyLink')}
         icon={<RiLinkM />}
         size="small"
         variant="tertiary"
@@ -299,6 +302,7 @@ export interface MrdDefinitionWidgetProps {
 }
 
 export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd }) => {
+  const { t } = useTranslationRef(crossplaneResourcesTranslationRef);
   const [expandAll, setExpandAll] = useState(false);
   const [collapseAll, setCollapseAll] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
@@ -315,7 +319,7 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
   if (!parsed) {
     return (
       <Card style={{ padding: 'var(--bui-space-4)' }}>
-        <Text style={{ color: 'var(--bui-fg-negative)' }}>Failed to parse ManagedResourceDefinition</Text>
+        <Text style={{ color: 'var(--bui-fg-negative)' }}>{t('mrdDefinition.parseFailed')}</Text>
       </Card>
     );
   }
@@ -350,15 +354,15 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
       {/* ── Header ── */}
       <Box mb="5">
         <Flex justify="between" align="start" gap="4" mb="4" direction="row" style={{ flexWrap: 'wrap' }}>
-          <PartLabel type="Kind" value={kind} />
-          <PartLabel type="Group" value={group} />
-          <PartLabel type="Scope" value={scope} />
+          <PartLabel type={t('mrdDefinition.kind')} value={kind} />
+          <PartLabel type={t('mrdDefinition.group')} value={group} />
+          <PartLabel type={t('mrdDefinition.scope')} value={scope} />
           <Box style={{ textAlign: 'center' }}>
             <Badge className={state === 'Active' ? styles.stateChipActive : styles.stateChipInactive}>
-              {state}
+              {mrd.spec?.state ? state : t('common.unknown')}
             </Badge>
             <Text as="div" variant="body-x-small" color="secondary" style={{ textTransform: 'uppercase', marginTop: 'var(--bui-space-1)' }}>
-              State
+              {t('mrdDefinition.state')}
             </Text>
           </Box>
         </Flex>
@@ -367,17 +371,17 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
         {versions.length > 1 && (
           <Box mb="4" style={{ maxWidth: '300px' }}>
             <Select
-              label="Select Version"
+              label={t('mrdDefinition.selectVersion')}
               value={currentVersion}
               onChange={key => setSelectedVersion(String(key))}
               options={versions.map(v => {
-                let suffix = '';
+                let label = v.name;
                 if (v.referenceable) {
-                  suffix = ' (referenceable)';
+                  label = t('mrdDefinition.versionReferenceable', { version: v.name });
                 } else if (v.served) {
-                  suffix = ' (served)';
+                  label = t('mrdDefinition.versionServed', { version: v.name });
                 }
-                return { id: v.name, label: `${v.name}${suffix}` };
+                return { id: v.name, label };
               })}
             />
           </Box>
@@ -413,7 +417,7 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
               iconStart={<RiFileCopyLine />}
               onPress={handleCopyExampleYAML}
             >
-              {copySuccess ? 'Copied!' : 'Copy Example YAML'}
+              {copySuccess ? t('mrdDefinition.copied') : t('mrdDefinition.copyExampleYaml')}
             </Button>
             <Flex gap="2">
               <Button
@@ -421,14 +425,14 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
                 variant="secondary"
                 size="small"
               >
-                − collapse all
+                {t('mrdDefinition.collapseAll')}
               </Button>
               <Button
                 onPress={() => { setCollapseAll(false); setExpandAll(prev => !prev); }}
                 variant="secondary"
                 size="small"
               >
-                + expand all
+                {t('mrdDefinition.expandAll')}
               </Button>
             </Flex>
           </Flex>
@@ -446,7 +450,7 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
         </>
       ) : (
         <Card className={styles.emptySchema}>
-          <Text variant="title-small">This MRD has an empty or unspecified schema.</Text>
+          <Text variant="title-small">{t('mrdDefinition.emptySchema')}</Text>
         </Card>
       )}
     </Box>

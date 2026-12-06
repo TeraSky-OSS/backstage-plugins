@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import KroOverviewCard from './KroOverviewCard';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { coreApis } from '@backstage/frontend-plugin-api';
 import { kroApiRef } from '../api/KroApi';
 import { EntityProvider } from '@backstage/plugin-catalog-react';
@@ -89,6 +89,8 @@ describe('KroOverviewCard', () => {
         apis={[
           [coreApis.config, mockConfig],
           [kroApiRef, mockKroApi],
+          mockApis.translation(),
+          mockApis.error(),
         ]}
       >
         <EntityProvider entity={entity}>

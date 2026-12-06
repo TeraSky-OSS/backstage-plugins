@@ -87,6 +87,61 @@ app:
           title: All Resources
 ```
 
+### Translations
+
+All user-visible text in the plugin can be translated. The plugin ships English only and
+exports a translation ref, `crossplaneResourcesTranslationRef` (id `crossplane-resources`), that you can bring your own
+translations for. The full list of message keys and their English defaults is in the
+plugin's [`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/crossplane-resources/src/translation.ts).
+
+Provide the messages for a language with `createTranslationMessages`. Keys you leave out keep
+their English default:
+
+```ts
+// crossplane-resources-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { crossplaneResourcesTranslationRef } from '@terasky/backstage-plugin-crossplane-resources-frontend';
+
+export default createTranslationMessages({
+  ref: crossplaneResourcesTranslationRef,
+  messages: {
+    'entityContent.resourcesTable': 'Ressourcentabelle',
+    'entityContent.resourcesGraph': 'Ressourcengraph',
+    'overviewCard.title': 'Crossplane-Übersicht',
+  },
+});
+```
+
+Then register them with a `TranslationBlueprint` extension, for example in an app module:
+
+```ts
+import {
+  createFrontendModule,
+  createTranslationResource,
+} from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { crossplaneResourcesTranslationRef } from '@terasky/backstage-plugin-crossplane-resources-frontend';
+
+const crossplaneResourcesGerman = TranslationBlueprint.make({
+  name: 'crossplane-resources-de',
+  params: {
+    resource: createTranslationResource({
+      ref: crossplaneResourcesTranslationRef,
+      translations: { de: () => import('./crossplane-resources-de') },
+    }),
+  },
+});
+
+export const translationsModule = createFrontendModule({
+  pluginId: 'app',
+  extensions: [crossplaneResourcesGerman],
+});
+```
+
+Add `translationsModule` to the `features` of `createApp`. The tab titles are translated too
+(`entityContent.*` keys); a `title` set through `app.extensions` config takes precedence over
+the translation.
+
 ## Integration with Other Plugins
 
 ### Kubernetes Ingestor Integration

@@ -6,6 +6,7 @@ import {
 import { EntityCardBlueprint, EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { isKroAvailable } from './components/isKroAvailable';
 import { KroApiClient, kroApiRef } from './api/KroApi';
+import { kroResourcesTranslationRef } from './translation';
 
 /** @public */
 export const kroResourcesPlugin = createFrontendPlugin({
@@ -38,7 +39,7 @@ export const kroResourcesPlugin = createFrontendPlugin({
       params: {
         filter: isKroAvailable,
         path: '/kro-resources-table',
-        title: 'Resources Table',
+        title: kroResourcesTranslationRef('entityContent.resourcesTable'),
         loader: () => import('./components/KroResourceTable').then(m => <m.default />),
       },
       disabled: false,
@@ -48,7 +49,7 @@ export const kroResourcesPlugin = createFrontendPlugin({
       params: {
         filter: isKroAvailable,
         path: '/kro-resources-graph',
-        title: 'Resources Graph',
+        title: kroResourcesTranslationRef('entityContent.resourcesGraph'),
         loader: () => import('./components/KroResourceGraph').then(m => <m.default />),
       },
       disabled: false,

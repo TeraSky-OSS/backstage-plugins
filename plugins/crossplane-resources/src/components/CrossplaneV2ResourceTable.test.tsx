@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { coreApis } from '@backstage/frontend-plugin-api';
@@ -70,6 +70,8 @@ describe('CrossplaneV2ResourceTable', () => {
         <TestApiProvider apis={[
           [coreApis.config, mockConfigApi],
           [crossplaneApiRef, mockCrossplaneApi],
+          mockApis.translation(),
+          mockApis.error(),
         ]}>
           <CrossplaneV2ResourcesTable />
         </TestApiProvider>
@@ -93,6 +95,8 @@ describe('CrossplaneV2ResourceTable', () => {
         <TestApiProvider apis={[
           [coreApis.config, mockConfigApi],
           [crossplaneApiRef, mockCrossplaneApi],
+          mockApis.translation(),
+          mockApis.error(),
         ]}>
           <CrossplaneV2ResourcesTable />
         </TestApiProvider>

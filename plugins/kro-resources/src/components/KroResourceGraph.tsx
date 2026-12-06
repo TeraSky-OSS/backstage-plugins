@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Badge, Box, ButtonIcon, Flex, Tab, TabList, TabPanel, Tabs, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { Progress, Table, TableColumn, CopyTextButton } from '@backstage/core-components';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { kroResourcesTranslationRef } from '../translation';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { kroApiRef } from '../api/KroApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -77,6 +78,7 @@ const nodeHeight = 80;
 
 const CustomNode = ({ data }: { data: any }) => {
     const isDark = useThemeMode() === 'dark';
+    const { t } = useTranslationRef(kroResourcesTranslationRef);
     const truncateText = (text: string, maxLength: number = 20) => {
         if (text.length <= maxLength) return text;
         return `${text.substring(0, maxLength - 3)  }...`;
@@ -184,7 +186,7 @@ const CustomNode = ({ data }: { data: any }) => {
       if (data.categoryBadge === 'External') {
         return (
           <div style={{ ...getStatusColors(true), padding: '2px 8px', borderRadius: '3px', fontSize: '10px', fontWeight: 'bold' }}>
-            External Ref
+            {t('resourceGraph.node.externalRef')}
           </div>
         );
       }
@@ -198,7 +200,7 @@ const CustomNode = ({ data }: { data: any }) => {
       }
       return (
         <div style={{ ...getStatusColors(true), padding: '2px 8px', borderRadius: '3px', fontSize: '10px', fontWeight: 'bold' }}>
-          No Conditions
+          {t('common.noConditions')}
         </div>
       );
     };
@@ -301,7 +303,7 @@ const CustomNode = ({ data }: { data: any }) => {
                     borderRadius: '3px',
                     display: 'inline-block',
                 }}>
-                    Cluster-Scoped
+                    {t('common.clusterScoped')}
                 </div>
             )}
 
@@ -437,6 +439,7 @@ const getLayoutedElements = (nodes: any[], edges: any[]) => {
 
 const KroResourceGraph = () => {
     const { entity } = useEntity();
+    const { t } = useTranslationRef(kroResourcesTranslationRef);
     const isDark = useThemeMode() === 'dark';
     const kroApi = useApi(kroApiRef);
     const config = useApi(coreApis.config);
@@ -601,8 +604,8 @@ const KroResourceGraph = () => {
         (condition.type === 'InstanceSynced' || condition.type === 'Ready') && condition.status === 'True'
       );
 
-            const resourceName = resource.metadata?.name || 'Unknown';
-            const resourceKind = resource.kind || 'Unknown';
+            const resourceName = resource.metadata?.name || t('common.unknown');
+            const resourceKind = resource.kind || t('common.unknown');
             const apiVersion = (resource as any).apiVersion || '';
             const nodeId = resource.metadata?.uid || `${resource.kind}-${Math.random()}`;
 
@@ -984,7 +987,7 @@ const KroResourceGraph = () => {
     };
 
     const getRelativeTime = (timestamp: string) => {
-        if (!timestamp) return 'Unknown';
+        if (!timestamp) return t('common.unknown');
         const date = new Date(timestamp);
         const now = new Date();
         const diff = now.getTime() - date.getTime();
@@ -993,10 +996,10 @@ const KroResourceGraph = () => {
         const hours = Math.floor(minutes / 60);
         const days = Math.floor(hours / 24);
 
-        if (days > 0) return `${days}d ago`;
-        if (hours > 0) return `${hours}h ago`;
-        if (minutes > 0) return `${minutes}m ago`;
-        return `${seconds}s ago`;
+        if (days > 0) return t('relativeTimeShort.days', { count: days });
+        if (hours > 0) return t('relativeTimeShort.hours', { count: hours });
+        if (minutes > 0) return t('relativeTimeShort.minutes', { count: minutes });
+        return t('relativeTimeShort.seconds', { count: seconds });
     };
 
     if (loading) {
@@ -1004,20 +1007,20 @@ const KroResourceGraph = () => {
     }
 
     if (!canShowResourceGraph) {
-        return <Text>You don't have permissions to view the resource graph</Text>;
+        return <Text>{t('resourceGraph.noPermission')}</Text>;
     }
 
     const eventColumns: TableColumn<any>[] = [
-        { title: 'Type', field: 'type', render: (row: any) => getEventTypeChip(row.type) },
-        { title: 'Reason', field: 'reason' },
-        { title: 'Age', field: 'lastTimestamp', render: (row: any) => getRelativeTime(row.lastTimestamp || row.firstTimestamp) },
-        { title: 'Message', field: 'message' },
+        { title: t('resourceDrawer.eventColumns.type'), field: 'type', render: (row: any) => getEventTypeChip(row.type) },
+        { title: t('resourceDrawer.eventColumns.reason'), field: 'reason' },
+        { title: t('resourceDrawer.eventColumns.age'), field: 'lastTimestamp', render: (row: any) => getRelativeTime(row.lastTimestamp || row.firstTimestamp) },
+        { title: t('resourceDrawer.eventColumns.message'), field: 'message' },
     ];
 
     return (
         <ReactFlowProvider>
       <Box mb="4">
-        <Text variant="title-small" weight="bold">KRO Resource Graph</Text>
+        <Text variant="title-small" weight="bold">{t('resourceGraph.title')}</Text>
       </Box>
             <div style={{ height: '80vh' }}>
                 <ReactFlow
@@ -1059,19 +1062,19 @@ const KroResourceGraph = () => {
                 </ReactFlow>
             </div>
 
-            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label="Resource details">
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label={t('resourceDrawer.ariaLabel')}>
                 <Box style={{ width: '50vw', backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)', height: '100%', display: 'flex', flexDirection: 'column' }}>
                     <Flex align="center" justify="between" style={{ padding: 'var(--bui-space-4)', borderBottom: '1px solid var(--bui-border-1)' }}>
                         <Text variant="title-small" weight="bold">
-                            {selectedResource?.metadata?.name || 'Resource Details'}
+                            {selectedResource?.metadata?.name || t('resourceDrawer.titleFallback')}
                         </Text>
-                        <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+                        <ButtonIcon aria-label={t('common.close')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
                     </Flex>
 
                     <Tabs selectedKey={selectedTab} onSelectionChange={key => setSelectedTab(String(key))}>
                         <TabList>
-                            <Tab id="manifest">Kubernetes Manifest</Tab>
-                            <Tab id="events">Kubernetes Events</Tab>
+                            <Tab id="manifest">{t('resourceDrawer.manifestTab')}</Tab>
+                            <Tab id="events">{t('resourceDrawer.eventsTab')}</Tab>
                         </TabList>
 
                         <TabPanel id="manifest">
@@ -1079,10 +1082,10 @@ const KroResourceGraph = () => {
                                 {selectedResource && (
                                     <>
                                         <Flex justify="end" gap="2" mb="2">
-                                            <CopyTextButton text={yaml.dump(removeManagedFields(selectedResource))} aria-label="Copy YAML to clipboard" />
+                                            <CopyTextButton text={yaml.dump(removeManagedFields(selectedResource))} aria-label={t('resourceDrawer.copyYaml')} />
                                             <TooltipTrigger>
-                                                <ButtonIcon aria-label="Download YAML" icon={<RiDownloadLine />} onPress={handleDownloadYaml} />
-                                                <Tooltip>Download YAML</Tooltip>
+                                                <ButtonIcon aria-label={t('resourceDrawer.downloadYaml')} icon={<RiDownloadLine />} onPress={handleDownloadYaml} />
+                                                <Tooltip>{t('resourceDrawer.downloadYaml')}</Tooltip>
                                             </TooltipTrigger>
                                         </Flex>
                                         <SyntaxHighlighter
@@ -1113,7 +1116,7 @@ const KroResourceGraph = () => {
                                         />
                                     ) : (
                                         <Text style={{ textAlign: 'center', color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                                            No events found for this resource
+                                            {t('resourceDrawer.noEvents')}
                                         </Text>
                                     )
                                 )}

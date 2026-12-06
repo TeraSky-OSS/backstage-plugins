@@ -7,6 +7,7 @@ import { EntityCardBlueprint, EntityContentBlueprint } from '@backstage/plugin-c
 import { isCrossplaneAvailable } from './components/isCrossplaneAvailable';
 import { isCrossplaneProviderEntity } from './components/isCrossplaneProviderEntity';
 import { CrossplaneApiClient, crossplaneApiRef } from './api/CrossplaneApi';
+import { crossplaneResourcesTranslationRef } from './translation';
 /** @public */
 export const crossplaneResourcesPlugin = createFrontendPlugin({
   pluginId: 'crossplane-resources',
@@ -25,7 +26,7 @@ export const crossplaneResourcesPlugin = createFrontendPlugin({
       params: {
         filter: isCrossplaneAvailable,
         path: '/crossplane-resources-table',
-        title: 'Resources Table',
+        title: crossplaneResourcesTranslationRef('entityContent.resourcesTable'),
         loader: () => import('./components/CrossplaneResourcesTableSelector').then(m => <m.default />),
       },
       disabled: false,
@@ -35,7 +36,7 @@ export const crossplaneResourcesPlugin = createFrontendPlugin({
       params: {
         filter: isCrossplaneAvailable,
         path: '/crossplane-resources-graph',
-        title: 'Resources Graph',
+        title: crossplaneResourcesTranslationRef('entityContent.resourcesGraph'),
         loader: () => import('./components/CrossplaneResourceGraphSelector').then(m => <m.default />),
       },
       disabled: false,
@@ -53,7 +54,7 @@ export const crossplaneResourcesPlugin = createFrontendPlugin({
       params: {
         filter: isCrossplaneProviderEntity,
         path: '/crossplane-mrd',
-        title: 'Managed Resource Definitions',
+        title: crossplaneResourcesTranslationRef('entityContent.managedResourceDefinitions'),
         loader: () => import('./components/CrossplaneMrdContent').then(m => <m.default />),
       },
       disabled: false,

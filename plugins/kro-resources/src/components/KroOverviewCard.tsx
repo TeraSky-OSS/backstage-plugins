@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Badge, Box, Card, CardBody, Flex, Grid, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { kroResourcesTranslationRef } from '../translation';
 import { kroApiRef } from '../api/KroApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
@@ -11,6 +12,7 @@ import styles from './KroOverviewCard.module.css';
 
 const KroOverviewCard = () => {
   const { entity } = useEntity();
+  const { t } = useTranslationRef(kroResourcesTranslationRef);
   const kroApi = useApi(kroApiRef);
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kro.enablePermissions') ?? false;
@@ -74,11 +76,11 @@ const KroOverviewCard = () => {
       <Card style={{ width: '450px' }}>
         <CardBody>
           <Text variant="title-small" weight="bold" style={{ display: 'block', textAlign: 'center' }}>
-            KRO Overview
+            {t('overviewCard.title')}
           </Text>
           <Box m="2">
             <Text>
-              You don't have permissions to view KRO resources
+              {t('overviewCard.noPermission')}
             </Text>
           </Box>
         </CardBody>
@@ -97,11 +99,11 @@ const KroOverviewCard = () => {
 
   const renderConditionTooltip = (condition: any) => (
     <Box style={{ width: '380px' }}>
-      <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Condition: {condition.type}</Text>
-      <Text variant="body-small" style={{ display: 'block' }}>Status: {condition.status}</Text>
-      <Text variant="body-small" style={{ display: 'block' }}>Reason: {condition.reason}</Text>
-      <Text variant="body-small" style={{ display: 'block' }}>Last Transition Time: {condition.lastTransitionTime}</Text>
-      <Text variant="body-small" style={{ wordWrap: 'break-word', display: 'block' }}>Message: {condition.message}</Text>
+      <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('condition.type', { type: condition.type ?? '' })}</Text>
+      <Text variant="body-small" style={{ display: 'block' }}>{t('condition.status', { status: condition.status ?? '' })}</Text>
+      <Text variant="body-small" style={{ display: 'block' }}>{t('condition.reason', { reason: condition.reason ?? '' })}</Text>
+      <Text variant="body-small" style={{ display: 'block' }}>{t('condition.lastTransitionTime', { time: condition.lastTransitionTime ?? '' })}</Text>
+      <Text variant="body-small" style={{ wordWrap: 'break-word', display: 'block' }}>{t('condition.message', { message: condition.message ?? '' })}</Text>
     </Box>
   );
 
@@ -109,17 +111,17 @@ const KroOverviewCard = () => {
     <Card>
       <CardBody>
         <Box mb="4">
-          <Text variant="title-small" weight="bold">KRO Overview</Text>
+          <Text variant="title-small" weight="bold">{t('overviewCard.title')}</Text>
         </Box>
         {rgd ? (
           <Box>
             <Grid.Root columns="12" gap="4">
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>RGD Name</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.rgdName')}</Text>
                 <Text variant="body-small">{rgd.metadata?.name}</Text>
               </Grid.Item>
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>RGD State</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.rgdState')}</Text>
                 <TooltipTrigger>
                   <Text variant="body-small" style={{ display: 'inline-block' }}>
                     {renderStatusIcon(rgd.status?.conditions?.find((condition: any) => condition.type === 'Ready')?.status || 'Unknown')}
@@ -130,11 +132,11 @@ const KroOverviewCard = () => {
                 </TooltipTrigger>
               </Grid.Item>
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>Instance Name</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.instanceName')}</Text>
                 <Text variant="body-small">{getKroAnnotation(entity.metadata?.annotations, annotationPrefix, 'kro-instance-name')}</Text>
               </Grid.Item>
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>Instance State</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.instanceState')}</Text>
                 <TooltipTrigger>
                   <Text variant="body-small" style={{ display: 'inline-block' }}>
                     {renderStatusIcon(
@@ -153,19 +155,19 @@ const KroOverviewCard = () => {
                 </TooltipTrigger>
               </Grid.Item>
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>Namespace</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.namespace')}</Text>
                 {isClusterScoped ? (
-                  <Badge style={{ color: 'var(--bui-fg-announcement)' }}>Cluster-Scoped</Badge>
+                  <Badge style={{ color: 'var(--bui-fg-announcement)' }}>{t('common.clusterScoped')}</Badge>
                 ) : (
                   <Text variant="body-small">{getKroAnnotation(entity.metadata?.annotations, annotationPrefix, 'kro-instance-namespace') || 'default'}</Text>
                 )}
               </Grid.Item>
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>Cluster</Text>
-                <Text variant="body-small">{entity.metadata?.annotations?.['backstage.io/managed-by-location']?.split(": ")[1] || "Unknown"}</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.cluster')}</Text>
+                <Text variant="body-small">{entity.metadata?.annotations?.['backstage.io/managed-by-location']?.split(": ")[1] || t('common.unknown')}</Text>
               </Grid.Item>
               <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
-                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>RGD API Version</Text>
+                <Text variant="body-small" weight="bold" style={{ display: 'block', color: 'var(--bui-fg-secondary)' }}>{t('overviewCard.rgdApiVersion')}</Text>
                 <Text variant="body-small">{rgd.apiVersion}</Text>
               </Grid.Item>
               {reconcilePaused && (
@@ -173,7 +175,7 @@ const KroOverviewCard = () => {
                   <Flex align="center" gap="2" mt="1">
                     <RiPauseCircleLine style={{ color: 'var(--bui-fg-warning)' }} />
                     <Text variant="body-small" weight="bold" style={{ color: 'var(--bui-fg-warning)' }}>
-                      Reconciliation is paused for this instance
+                      {t('overviewCard.reconcilePaused')}
                     </Text>
                   </Flex>
                 </Grid.Item>
@@ -181,7 +183,7 @@ const KroOverviewCard = () => {
             </Grid.Root>
           </Box>
         ) : (
-          <Text>Loading...</Text>
+          <Text>{t('common.loading')}</Text>
         )}
       </CardBody>
     </Card>

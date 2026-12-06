@@ -8,7 +8,8 @@ import {
   Text,
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { crossplaneResourcesTranslationRef } from '../translation';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { listManagedResourceDefinitionsPermission } from '@terasky/backstage-plugin-crossplane-common';
@@ -19,6 +20,7 @@ import styles from './CrossplaneMrdCard.module.css';
 
 const CrossplaneMrdCard = () => {
   const { entity } = useEntity();
+  const { t } = useTranslationRef(crossplaneResourcesTranslationRef);
   const crossplaneApi = useApi(crossplaneApiRef);
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
@@ -61,17 +63,17 @@ const CrossplaneMrdCard = () => {
         });
       })
       .catch(err => {
-        setError(err?.message || 'Failed to load MRDs');
+        setError(err?.message || t('mrd.loadFailed'));
       })
       .finally(() => setLoading(false));
-  }, [canList, crossplaneApi, entity, annotationPrefix]);
+  }, [canList, crossplaneApi, entity, annotationPrefix, t]);
 
   if (!canList) {
     return (
       <Card style={{ minWidth: '300px' }}>
         <CardBody>
           <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
-            You do not have permission to view Managed Resource Definitions.
+            {t('mrd.noPermission')}
           </Text>
         </CardBody>
       </Card>
@@ -80,7 +82,7 @@ const CrossplaneMrdCard = () => {
 
   return (
     <Card style={{ minWidth: '300px' }}>
-      <CardHeader title="Managed Resource Definitions" />
+      <CardHeader title={t('mrdCard.title')} />
       <hr className={styles.divider} />
       <CardBody>
         {loading && (
@@ -97,18 +99,18 @@ const CrossplaneMrdCard = () => {
           <>
             <Box mb="4" style={{ textAlign: 'center' }}>
               <Text className={styles.statValue}>{summary.total}</Text>
-              <Text className={styles.statLabel}>Total MRDs</Text>
+              <Text className={styles.statLabel}>{t('mrdCard.totalMrds')}</Text>
             </Box>
             <hr className={styles.divider} />
             <Box mt="4" mb="2">
-              <Text className={styles.sectionTitle}>By Scope</Text>
+              <Text className={styles.sectionTitle}>{t('mrdCard.byScope')}</Text>
               <Grid.Root columns="12" gap="2">
                 <Grid.Item colSpan="6">
                   <Box className={styles.statBox}>
                     <Text className={styles.statValue} style={{ color: 'var(--bui-fg-announcement)' }}>
                       {summary.namespacedCount}
                     </Text>
-                    <Text className={styles.statLabel}>Namespaced</Text>
+                    <Text className={styles.statLabel}>{t('mrdCard.namespaced')}</Text>
                   </Box>
                 </Grid.Item>
                 <Grid.Item colSpan="6">
@@ -116,21 +118,21 @@ const CrossplaneMrdCard = () => {
                     <Text className={styles.statValue} style={{ color: 'var(--bui-fg-warning)' }}>
                       {summary.clusterScopedCount}
                     </Text>
-                    <Text className={styles.statLabel}>Cluster Scoped</Text>
+                    <Text className={styles.statLabel}>{t('mrdCard.clusterScoped')}</Text>
                   </Box>
                 </Grid.Item>
               </Grid.Root>
             </Box>
             <hr className={styles.divider} />
             <Box mt="4">
-              <Text className={styles.sectionTitle}>By State</Text>
+              <Text className={styles.sectionTitle}>{t('mrdCard.byState')}</Text>
               <Grid.Root columns="12" gap="2">
                 <Grid.Item colSpan="6">
                   <Box className={styles.statBox}>
                     <Text className={styles.statValue} style={{ color: 'var(--bui-fg-positive)' }}>
                       {summary.activeCount}
                     </Text>
-                    <Text className={styles.statLabel}>Active</Text>
+                    <Text className={styles.statLabel}>{t('mrdCard.active')}</Text>
                   </Box>
                 </Grid.Item>
                 <Grid.Item colSpan="6">
@@ -138,7 +140,7 @@ const CrossplaneMrdCard = () => {
                     <Text className={styles.statValue} style={{ color: 'var(--bui-fg-negative)' }}>
                       {summary.inactiveCount}
                     </Text>
-                    <Text className={styles.statLabel}>Inactive</Text>
+                    <Text className={styles.statLabel}>{t('mrdCard.inactive')}</Text>
                   </Box>
                 </Grid.Item>
               </Grid.Root>

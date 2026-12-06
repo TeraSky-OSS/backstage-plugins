@@ -48,6 +48,61 @@ app:
           title: KRO Resources
 ```
 
+### Translations
+
+All user-visible text in the plugin can be translated. The plugin ships English only and
+exports a translation ref, `kroResourcesTranslationRef` (id `kro-resources`), that you can bring your own
+translations for. The full list of message keys and their English defaults is in the
+plugin's [`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/kro-resources/src/translation.ts).
+
+Provide the messages for a language with `createTranslationMessages`. Keys you leave out keep
+their English default:
+
+```ts
+// kro-resources-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { kroResourcesTranslationRef } from '@terasky/backstage-plugin-kro-resources-frontend';
+
+export default createTranslationMessages({
+  ref: kroResourcesTranslationRef,
+  messages: {
+    'entityContent.resourcesTable': 'Ressourcentabelle',
+    'entityContent.resourcesGraph': 'Ressourcengraph',
+    'overviewCard.title': 'KRO-Übersicht',
+  },
+});
+```
+
+Then register them with a `TranslationBlueprint` extension, for example in an app module:
+
+```ts
+import {
+  createFrontendModule,
+  createTranslationResource,
+} from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { kroResourcesTranslationRef } from '@terasky/backstage-plugin-kro-resources-frontend';
+
+const kroResourcesGerman = TranslationBlueprint.make({
+  name: 'kro-resources-de',
+  params: {
+    resource: createTranslationResource({
+      ref: kroResourcesTranslationRef,
+      translations: { de: () => import('./kro-resources-de') },
+    }),
+  },
+});
+
+export const translationsModule = createFrontendModule({
+  pluginId: 'app',
+  extensions: [kroResourcesGerman],
+});
+```
+
+Add `translationsModule` to the `features` of `createApp`. The tab titles are translated too
+(`entityContent.*` keys); a `title` set through `app.extensions` config takes precedence over
+the translation.
+
 ## Integration with Other Plugins
 
 ### Kubernetes Ingestor Integration

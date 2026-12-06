@@ -24,7 +24,8 @@ import {
   RiFileTextLine,
   RiSearchLine,
 } from '@remixicon/react';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { crossplaneResourcesTranslationRef } from '../translation';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import {
@@ -41,20 +42,9 @@ import { MrdDefinitionWidget } from './MrdDefinitionWidget';
 import styles from './CrossplaneMrdContent.module.css';
 import { SidePanel } from './SidePanel/SidePanel';
 
-const SCOPE_OPTIONS = [
-  { id: 'All', label: 'All Scopes' },
-  { id: 'Namespaced', label: 'Namespaced' },
-  { id: 'Cluster', label: 'Cluster Scoped' },
-];
-
-const STATE_OPTIONS = [
-  { id: 'All', label: 'All States' },
-  { id: 'Active', label: 'Active' },
-  { id: 'Inactive', label: 'Inactive' },
-];
-
 const CrossplaneMrdContent = () => {
   const { entity } = useEntity();
+  const { t } = useTranslationRef(crossplaneResourcesTranslationRef);
   const crossplaneApi = useApi(crossplaneApiRef);
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
@@ -73,6 +63,24 @@ const CrossplaneMrdContent = () => {
   const [selectedMrd, setSelectedMrd] = useState<ManagedResourceDefinition | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState('schema');
+
+  const scopeOptions = useMemo(
+    () => [
+      { id: 'All', label: t('mrdContent.scopeFilter.all') },
+      { id: 'Namespaced', label: t('mrdContent.scopeFilter.namespaced') },
+      { id: 'Cluster', label: t('mrdContent.scopeFilter.cluster') },
+    ],
+    [t],
+  );
+
+  const stateOptions = useMemo(
+    () => [
+      { id: 'All', label: t('mrdContent.stateFilter.all') },
+      { id: 'Active', label: t('mrdContent.stateFilter.active') },
+      { id: 'Inactive', label: t('mrdContent.stateFilter.inactive') },
+    ],
+    [t],
+  );
 
   const [summary, setSummary] = useState({
     total: 0,
@@ -106,10 +114,10 @@ const CrossplaneMrdContent = () => {
         });
       })
       .catch(err => {
-        setError(err?.message || 'Failed to load MRDs');
+        setError(err?.message || t('mrd.loadFailed'));
       })
       .finally(() => setLoading(false));
-  }, [canList, crossplaneApi, entity, annotationPrefix]);
+  }, [canList, crossplaneApi, entity, annotationPrefix, t]);
 
   const filtered = useMemo(() => {
     return items.filter(item => {
@@ -159,7 +167,7 @@ const CrossplaneMrdContent = () => {
       <Card>
         <CardBody>
           <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
-            You do not have permission to view Managed Resource Definitions.
+            {t('mrd.noPermission')}
           </Text>
         </CardBody>
       </Card>
@@ -186,11 +194,11 @@ const CrossplaneMrdContent = () => {
         <>
           {/* ── Summary badges ── */}
           <Box className={styles.summaryBadges}>
-            <Badge>{`Total: ${summary.total}`}</Badge>
-            <Badge style={{ color: 'var(--bui-fg-announcement)' }}>{`Namespaced: ${summary.namespacedCount}`}</Badge>
-            <Badge style={{ color: 'var(--bui-fg-warning)' }}>{`Cluster Scoped: ${summary.clusterScopedCount}`}</Badge>
-            <Badge style={{ color: 'var(--bui-fg-positive)' }}>{`Active: ${summary.activeCount}`}</Badge>
-            <Badge style={{ color: 'var(--bui-fg-negative)' }}>{`Inactive: ${summary.inactiveCount}`}</Badge>
+            <Badge>{t('mrdContent.summary.total', { count: summary.total })}</Badge>
+            <Badge style={{ color: 'var(--bui-fg-announcement)' }}>{t('mrdContent.summary.namespaced', { count: summary.namespacedCount })}</Badge>
+            <Badge style={{ color: 'var(--bui-fg-warning)' }}>{t('mrdContent.summary.clusterScoped', { count: summary.clusterScopedCount })}</Badge>
+            <Badge style={{ color: 'var(--bui-fg-positive)' }}>{t('mrdContent.summary.active', { count: summary.activeCount })}</Badge>
+            <Badge style={{ color: 'var(--bui-fg-negative)' }}>{t('mrdContent.summary.inactive', { count: summary.inactiveCount })}</Badge>
           </Box>
 
           {/* ── Toolbar: search + filters ── */}
@@ -198,7 +206,7 @@ const CrossplaneMrdContent = () => {
             <Box className={styles.searchField}>
               <TextField
                 size="small"
-                placeholder="Search by name, kind, group..."
+                placeholder={t('mrdContent.searchPlaceholder')}
                 icon={<RiSearchLine />}
                 value={search}
                 onChange={setSearch}
@@ -206,18 +214,18 @@ const CrossplaneMrdContent = () => {
             </Box>
             <Box className={styles.filterSelect}>
               <Select
-                label="Scope"
+                label={t('mrdContent.scopeFilter.label')}
                 value={scopeFilter}
                 onChange={key => setScopeFilter(String(key) as typeof scopeFilter)}
-                options={SCOPE_OPTIONS}
+                options={scopeOptions}
               />
             </Box>
             <Box className={styles.filterSelect}>
               <Select
-                label="State"
+                label={t('mrdContent.stateFilter.label')}
                 value={stateFilter}
                 onChange={key => setStateFilter(String(key) as typeof stateFilter)}
-                options={STATE_OPTIONS}
+                options={stateOptions}
               />
             </Box>
             {(search || scopeFilter !== 'All' || stateFilter !== 'All') && (
@@ -230,7 +238,7 @@ const CrossplaneMrdContent = () => {
                   setStateFilter('All');
                 }}
               >
-                Clear Filters
+                {t('mrdContent.clearFilters')}
               </Button>
             )}
           </Flex>
@@ -240,13 +248,13 @@ const CrossplaneMrdContent = () => {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>Name</th>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>Kind</th>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>Group</th>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>Plural</th>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>Scope</th>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>State</th>
-                  <th className={`${styles.tableCell} ${styles.headerCell}`}>Actions</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.name')}</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.kind')}</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.group')}</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.plural')}</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.scope')}</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.state')}</th>
+                  <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('mrdContent.columns.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -255,8 +263,8 @@ const CrossplaneMrdContent = () => {
                     <td className={styles.tableCell} colSpan={7} style={{ textAlign: 'center' }}>
                       <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
                         {items.length === 0
-                          ? 'No Managed Resource Definitions found.'
-                          : 'No results match the current filters.'}
+                          ? t('mrdContent.noMrds')
+                          : t('mrdContent.noMatches')}
                       </Text>
                     </td>
                   </tr>
@@ -286,18 +294,18 @@ const CrossplaneMrdContent = () => {
                     </td>
                     <td className={styles.tableCell}>
                       <Badge className={mrd.spec?.state === 'Active' ? styles.stateChipActive : styles.stateChipInactive}>
-                        {mrd.spec?.state ?? 'Unknown'}
+                        {mrd.spec?.state ?? t('common.unknown')}
                       </Badge>
                     </td>
                     <td className={styles.tableCell}>
                       <TooltipTrigger>
                         <ButtonIcon
-                          aria-label="View Definition"
+                          aria-label={t('mrdContent.viewDefinition')}
                           icon={<RiFileTextLine />}
                           size="small"
                           onPress={() => openDrawer(mrd)}
                         />
-                        <Tooltip>View Definition</Tooltip>
+                        <Tooltip>{t('mrdContent.viewDefinition')}</Tooltip>
                       </TooltipTrigger>
                     </td>
                   </tr>
@@ -308,14 +316,14 @@ const CrossplaneMrdContent = () => {
 
           <Box mt="2">
             <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
-              Showing {filtered.length} of {items.length} MRDs
+              {t('mrdContent.showingCount', { shown: String(filtered.length), total: String(items.length) })}
             </Text>
           </Box>
         </>
       )}
 
       {/* ── Detail Drawer ── */}
-      <SidePanel open={drawerOpen} onClose={closeDrawer} aria-label="Managed resource definition details">
+      <SidePanel open={drawerOpen} onClose={closeDrawer} aria-label={t('mrdContent.drawerAriaLabel')}>
         <Box className={styles.drawerBody}>
           {selectedMrd && (
             <>
@@ -328,18 +336,18 @@ const CrossplaneMrdContent = () => {
                       {selectedMrd.spec?.scope}
                     </Badge>
                     <Badge className={selectedMrd.spec?.state === 'Active' ? styles.stateChipActive : styles.stateChipInactive}>
-                      {selectedMrd.spec?.state ?? 'Unknown'}
+                      {selectedMrd.spec?.state ?? t('common.unknown')}
                     </Badge>
                   </Flex>
                 </Box>
-                <ButtonIcon aria-label="Close" icon={<RiCloseLine />} size="small" onPress={closeDrawer} />
+                <ButtonIcon aria-label={t('common.close')} icon={<RiCloseLine />} size="small" onPress={closeDrawer} />
               </Flex>
 
               {/* Tab bar */}
               <Tabs selectedKey={drawerTab} onSelectionChange={key => setDrawerTab(String(key))}>
                 <TabList>
-                  <Tab id="schema">Schema Explorer</Tab>
-                  <Tab id="yaml">Raw YAML</Tab>
+                  <Tab id="schema">{t('mrdContent.schemaTab')}</Tab>
+                  <Tab id="yaml">{t('mrdContent.rawYamlTab')}</Tab>
                 </TabList>
 
                 <TabPanel id="schema">
@@ -350,10 +358,10 @@ const CrossplaneMrdContent = () => {
 
                 <TabPanel id="yaml">
                   <Flex className={styles.rawYamlActions}>
-                    <CopyTextButton text={getRawYaml(selectedMrd)} aria-label="Copy YAML to clipboard" />
+                    <CopyTextButton text={getRawYaml(selectedMrd)} aria-label={t('resourceDrawer.copyYaml')} />
                     <TooltipTrigger>
-                      <ButtonIcon aria-label="Download YAML" icon={<RiDownloadLine />} size="small" onPress={handleYamlDownload} />
-                      <Tooltip>Download YAML</Tooltip>
+                      <ButtonIcon aria-label={t('resourceDrawer.downloadYaml')} icon={<RiDownloadLine />} size="small" onPress={handleYamlDownload} />
+                      <Tooltip>{t('resourceDrawer.downloadYaml')}</Tooltip>
                     </TooltipTrigger>
                   </Flex>
                   <Box className={styles.drawerContent} style={{ padding: 'var(--bui-space-4)' }}>

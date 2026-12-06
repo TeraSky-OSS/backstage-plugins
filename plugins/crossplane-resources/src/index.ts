@@ -8,3 +8,4 @@ export {
   useResourcesListAvailable,
 } from './components/isCrossplaneAvailable';
 export { crossplaneApiRef, CrossplaneApiClient } from './api/CrossplaneApi';
+export { crossplaneResourcesTranslationRef } from './translation';

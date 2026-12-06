@@ -8,3 +8,4 @@ export {
   useKroResourceListAvailable,
 } from './components/isKroAvailable';
 export { kroApiRef, KroApiClient } from './api/KroApi';
+export { kroResourcesTranslationRef } from './translation';
