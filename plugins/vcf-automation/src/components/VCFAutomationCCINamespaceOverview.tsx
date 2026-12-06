@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import {
   InfoCard,
@@ -17,6 +18,7 @@ import useAsync from 'react-use/lib/useAsync';
 export const VCFAutomationCCINamespaceOverview = () => {
   const { entity } = useEntity();
   const api = useApi(vcfAutomationApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
 
   // Extract stable values from entity
   const deploymentId = entity.spec?.system as string;
@@ -104,7 +106,7 @@ export const VCFAutomationCCINamespaceOverview = () => {
 
   if (loading) {
     return (
-      <InfoCard title={`CCI Supervisor Namespace${annotationData.isStandalone ? ' (Standalone)' : ''}`}>
+      <InfoCard title={annotationData.isStandalone ? t('cciNamespace.overviewLoadingTitleStandalone') : t('cciNamespace.overviewLoadingTitle')}>
         <Progress />
       </InfoCard>
     );
@@ -116,8 +118,8 @@ export const VCFAutomationCCINamespaceOverview = () => {
 
   if (!namespaceData) {
     return (
-              <InfoCard title={`CCI Supervisor Namespace${annotationData.isStandalone ? ' (Standalone)' : ''}`}>
-        <Text>No namespace data available.</Text>
+              <InfoCard title={annotationData.isStandalone ? t('cciNamespace.overviewLoadingTitleStandalone') : t('cciNamespace.overviewLoadingTitle')}>
+        <Text>{t('cciNamespace.noData')}</Text>
       </InfoCard>
     );
   }
@@ -136,20 +138,20 @@ export const VCFAutomationCCINamespaceOverview = () => {
   };
 
   const basicInfo = {
-    'Namespace Name': namespaceData.name,
-    'Resource Link': namespaceData.resourceLink,
-    'Phase': status?.phase || 'Unknown',
-    'Endpoint URL': status?.namespaceEndpointURL || 'Not available',
-    'Infrastructure ID': metadata?.['infrastructure.cci.vmware.com/id'] || 'Not available',
-    'Project ID': metadata?.['infrastructure.cci.vmware.com/project-id'] || 'Not available',
+    [t('cciNamespace.namespaceName')]: namespaceData.name,
+    [t('cciNamespace.resourceLink')]: namespaceData.resourceLink,
+    [t('common.phase')]: status?.phase || t('common.unknown'),
+    [t('cciNamespace.endpointUrl')]: status?.namespaceEndpointURL || t('common.notAvailable'),
+    [t('cciNamespace.infrastructureId')]: metadata?.['infrastructure.cci.vmware.com/id'] || t('common.notAvailable'),
+    [t('common.projectId')]: metadata?.['infrastructure.cci.vmware.com/project-id'] || t('common.notAvailable'),
   };
 
   return (
-            <InfoCard title={`CCI Supervisor Namespace Overview${annotationData.isStandalone ? ' (Standalone)' : ''}`}>
+            <InfoCard title={annotationData.isStandalone ? t('cciNamespace.overviewTitleStandalone') : t('cciNamespace.overviewTitle')}>
       <Grid.Root columns="12" gap="5">
         <Grid.Item colSpan="12">
           <Box mb="4">
-            <Text variant="title-small" weight="bold">Basic Information</Text>
+            <Text variant="title-small" weight="bold">{t('common.basicInformation')}</Text>
           </Box>
           <StructuredMetadataTable metadata={basicInfo} />
         </Grid.Item>
@@ -157,7 +159,7 @@ export const VCFAutomationCCINamespaceOverview = () => {
         {status?.conditions && status.conditions.length > 0 && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Conditions</Text>
+              <Text variant="title-small" weight="bold">{t('cciNamespace.conditions')}</Text>
             </Box>
             <Box>
               {status.conditions.map((condition: any, index: number) => (
@@ -178,7 +180,7 @@ export const VCFAutomationCCINamespaceOverview = () => {
         {status?.vmClasses && status.vmClasses.length > 0 && (
           <Grid.Item colSpan={{ xs: '12', md: '6' }}>
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Available VM Classes</Text>
+              <Text variant="title-small" weight="bold">{t('cciNamespace.availableVmClasses')}</Text>
             </Box>
             <Flex gap="1" style={{ flexWrap: 'wrap' }}>
               {status.vmClasses.map((vmClass: any, index: number) => (
@@ -191,14 +193,14 @@ export const VCFAutomationCCINamespaceOverview = () => {
         {status?.storageClasses && status.storageClasses.length > 0 && (
           <Grid.Item colSpan={{ xs: '12', md: '6' }}>
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Storage Classes</Text>
+              <Text variant="title-small" weight="bold">{t('cciNamespace.storageClasses')}</Text>
             </Box>
             <Box>
               {status.storageClasses.map((storageClass: any, index: number) => (
                 <Box key={index} mb="2">
                   <Badge>{storageClass.name}</Badge>
                   <Text variant="body-small" style={{ display: 'block' }}>
-                    Limit: {storageClass.limit}
+                    {t('cciNamespace.storageClassLimit', { limit: storageClass.limit })}
                   </Text>
                 </Box>
               ))}
@@ -209,7 +211,7 @@ export const VCFAutomationCCINamespaceOverview = () => {
         {status?.zones && status.zones.length > 0 && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Resource Zones</Text>
+              <Text variant="title-small" weight="bold">{t('cciNamespace.resourceZones')}</Text>
             </Box>
             <Grid.Root columns="12" gap="5">
               {status.zones.map((zone: any, index: number) => (
@@ -217,10 +219,10 @@ export const VCFAutomationCCINamespaceOverview = () => {
                   <InfoCard title={zone.name}>
                     <StructuredMetadataTable
                       metadata={{
-                        'CPU Limit': zone.cpuLimit,
-                        'CPU Reservation': zone.cpuReservation,
-                        'Memory Limit': zone.memoryLimit,
-                        'Memory Reservation': zone.memoryReservation,
+                        [t('cciNamespace.cpuLimit')]: zone.cpuLimit,
+                        [t('cciNamespace.cpuReservation')]: zone.cpuReservation,
+                        [t('cciNamespace.memoryLimit')]: zone.memoryLimit,
+                        [t('cciNamespace.memoryReservation')]: zone.memoryReservation,
                       }}
                     />
                   </InfoCard>

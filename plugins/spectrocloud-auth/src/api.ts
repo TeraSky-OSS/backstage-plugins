@@ -1,10 +1,10 @@
-import { createApiRef } from '@backstage/core-plugin-api';
+import { createApiRef } from '@backstage/frontend-plugin-api';
 import type {
   OpenIdConnectApi,
   ProfileInfoApi,
   BackstageIdentityApi,
   SessionApi,
-} from '@backstage/core-plugin-api';
+} from '@backstage/frontend-plugin-api';
 
 /**
  * Custom API interface for SpectroCloud that extends standard OAuth APIs
@@ -31,6 +31,6 @@ export interface SpectroCloudAuthApi extends OpenIdConnectApi, ProfileInfoApi, B
  *
  * @public
  */
-export const spectroCloudAuthApiRef = createApiRef<SpectroCloudAuthApi>({
+export const spectroCloudAuthApiRef = createApiRef<SpectroCloudAuthApi>().with({
   id: 'auth.spectrocloud',
 });

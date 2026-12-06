@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import { default as React } from 'react';
 import { useNavigate } from 'react-router-dom';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
 import {
   Box,
   ButtonIcon,
@@ -23,7 +21,8 @@ import {
   TooltipTrigger,
 } from '@backstage/ui';
 import { CopyTextButton, Progress } from '@backstage/core-components';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { crossplaneResourcesTranslationRef } from '../translation';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -49,6 +48,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import yaml from 'js-yaml';
 import styles from './CrossplaneV1ResourceTable.module.css';
+import { SidePanel } from './SidePanel/SidePanel';
 
 // Function to remove managed fields and other sensitive data from resources
 const removeManagedFields = (resource: KubernetesObject) => {
@@ -176,8 +176,9 @@ interface K8sEvent {
 
 const CrossplaneV1ResourcesTable = () => {
     const { entity } = useEntity();
+    const { t } = useTranslationRef(crossplaneResourcesTranslationRef);
     const crossplaneApi = useApi(crossplaneApiRef);
-    const config = useApi(configApiRef);
+    const config = useApi(coreApis.config);
     const navigate = useNavigate();
     const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
     const annotationPrefix = getAnnotationPrefix(config);
@@ -221,7 +222,7 @@ const CrossplaneV1ResourcesTable = () => {
 
     // Helper function to extract API group from apiVersion
     const getApiGroup = (apiVersion?: string): string => {
-        if (!apiVersion) return 'Unknown';
+        if (!apiVersion) return t('common.unknown');
 
         if (apiVersion.includes('/')) {
             const [group, _version] = apiVersion.split('/');
@@ -281,9 +282,9 @@ const CrossplaneV1ResourcesTable = () => {
 
                 return {
                     type: resourceType,
-                    name: nestedResource.metadata?.name || 'Unknown',
+                    name: nestedResource.metadata?.name || t('common.unknown'),
                     group: getApiGroup(nestedResource.apiVersion),
-                    kind: nestedResource.kind || 'Unknown',
+                    kind: nestedResource.kind || t('common.unknown'),
                     status: status,
                     createdAt: nestedResource.metadata?.creationTimestamp || '',
                     resource: nestedResource,
@@ -484,7 +485,7 @@ const CrossplaneV1ResourcesTable = () => {
                                 name: functionName,
                             },
                             status: {
-                                conditions: [{ type: 'Error', status: 'Error fetching function' }],
+                                conditions: [{ type: 'Error', status: t('supportingResources.errorFetchingFunction') }],
                             },
                         });
                     }
@@ -618,7 +619,7 @@ const CrossplaneV1ResourcesTable = () => {
                                     name: providerRef.name,
                                 },
                                 status: {
-                                    conditions: [{ type: 'Error', status: 'Error fetching provider' }],
+                                    conditions: [{ type: 'Error', status: t('supportingResources.errorFetchingProvider') }],
                                 },
                             };
                         }
@@ -727,10 +728,10 @@ const CrossplaneV1ResourcesTable = () => {
 
                             return {
                                 type: resourceType,
-                                name: resource.metadata?.name || 'Unknown',
+                                name: resource.metadata?.name || t('common.unknown'),
                                 namespace: resource.metadata?.namespace,
                                 group: getApiGroup(resource.apiVersion),
-                                kind: resource.kind || 'Unknown',
+                                kind: resource.kind || t('common.unknown'),
                                 status,
                                 createdAt: resource.metadata?.creationTimestamp || '',
                                 resource,
@@ -884,19 +885,19 @@ const CrossplaneV1ResourcesTable = () => {
                 </span>
                 <Tooltip>
                     <Box style={{ maxWidth: '380px' }}>
-                        <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Condition: {condition.type}</Text>
-                        <Text variant="body-small" style={{ display: 'block' }}>Status: {condition.status}</Text>
+                        <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('condition.type', { type: condition.type ?? '' })}</Text>
+                        <Text variant="body-small" style={{ display: 'block' }}>{t('condition.status', { status: condition.status ?? '' })}</Text>
                         {condition.reason && (
-                            <Text variant="body-small" style={{ display: 'block' }}>Reason: {condition.reason}</Text>
+                            <Text variant="body-small" style={{ display: 'block' }}>{t('condition.reason', { reason: condition.reason ?? '' })}</Text>
                         )}
                         {condition.lastTransitionTime && (
                             <Text variant="body-small" style={{ display: 'block' }}>
-                                Last Transition: {new Date(condition.lastTransitionTime).toLocaleString()}
+                                {t('condition.lastTransition', { time: new Date(condition.lastTransitionTime).toLocaleString() })}
                             </Text>
                         )}
                         {condition.message && (
                             <Text variant="body-small" style={{ wordWrap: 'break-word', display: 'block' }}>
-                                Message: {condition.message}
+                                {t('condition.message', { message: condition.message ?? '' })}
                             </Text>
                         )}
                     </Box>
@@ -906,44 +907,44 @@ const CrossplaneV1ResourcesTable = () => {
     };
 
     const formatDate = (dateString?: string) => {
-        if (!dateString) return 'Unknown';
+        if (!dateString) return t('common.unknown');
         const date = new Date(dateString);
         return `${date.toLocaleDateString()  } ${  date.toLocaleTimeString()}`;
     };
 
     const getRelativeTime = (dateString?: string) => {
-        if (!dateString) return 'Unknown';
+        if (!dateString) return t('common.unknown');
 
         const date = new Date(dateString);
         const now = new Date();
         const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
         if (diffInSeconds < 60) {
-            return `${diffInSeconds} second${diffInSeconds !== 1 ? 's' : ''} ago`;
+            return t('relativeTime.seconds', { count: diffInSeconds });
         }
 
         const diffInMinutes = Math.floor(diffInSeconds / 60);
         if (diffInMinutes < 60) {
-            return `${diffInMinutes} minute${diffInMinutes !== 1 ? 's' : ''} ago`;
+            return t('relativeTime.minutes', { count: diffInMinutes });
         }
 
         const diffInHours = Math.floor(diffInMinutes / 60);
         if (diffInHours < 24) {
-            return `${diffInHours} hour${diffInHours !== 1 ? 's' : ''} ago`;
+            return t('relativeTime.hours', { count: diffInHours });
         }
 
         const diffInDays = Math.floor(diffInHours / 24);
         if (diffInDays < 30) {
-            return `${diffInDays} day${diffInDays !== 1 ? 's' : ''} ago`;
+            return t('relativeTime.days', { count: diffInDays });
         }
 
         const diffInMonths = Math.floor(diffInDays / 30);
         if (diffInMonths < 12) {
-            return `${diffInMonths} month${diffInMonths !== 1 ? 's' : ''} ago`;
+            return t('relativeTime.months', { count: diffInMonths });
         }
 
         const diffInYears = Math.floor(diffInMonths / 12);
-        return `${diffInYears} year${diffInYears !== 1 ? 's' : ''} ago`;
+        return t('relativeTime.years', { count: diffInYears });
     };
 
     const getTypeBadgeClass = (type: string) => {
@@ -1059,8 +1060,8 @@ const CrossplaneV1ResourcesTable = () => {
         };
 
         supportingResources.forEach(resource => {
-            allValues.type.add(resource.kind || 'Unknown');
-            allValues.name.add(resource.metadata?.name || 'Unknown');
+            allValues.type.add(resource.kind || t('common.unknown'));
+            allValues.name.add(resource.metadata?.name || t('common.unknown'));
 
             resource.status?.conditions?.forEach((condition: any) => {
                 allValues.status.add(condition.type);
@@ -1258,7 +1259,7 @@ const CrossplaneV1ResourcesTable = () => {
                             <div className={styles.resourceNameContent}>
                                 {hasNestedResourcesToShow && (
                                     <ButtonIcon
-                                        aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                                        aria-label={isExpanded ? t('resourcesTable.collapse') : t('resourcesTable.expand')}
                                         icon={isExpanded ? <RiArrowDownSLine /> : <RiArrowRightSLine />}
                                         size="small"
                                         onPress={() => handleRowExpand(row)}
@@ -1280,19 +1281,19 @@ const CrossplaneV1ResourcesTable = () => {
                                         </span>
                                         <Tooltip>
                                             <Box style={{ maxWidth: '380px' }}>
-                                                <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Condition: {condition.type}</Text>
-                                                <Text variant="body-small" style={{ display: 'block' }}>Status: {condition.status}</Text>
+                                                <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('condition.type', { type: condition.type ?? '' })}</Text>
+                                                <Text variant="body-small" style={{ display: 'block' }}>{t('condition.status', { status: condition.status ?? '' })}</Text>
                                                 {condition.reason && (
-                                                    <Text variant="body-small" style={{ display: 'block' }}>Reason: {condition.reason}</Text>
+                                                    <Text variant="body-small" style={{ display: 'block' }}>{t('condition.reason', { reason: condition.reason ?? '' })}</Text>
                                                 )}
                                                 {condition.lastTransitionTime && (
                                                     <Text variant="body-small" style={{ display: 'block' }}>
-                                                        Last Transition: {new Date(condition.lastTransitionTime).toLocaleString()}
+                                                        {t('condition.lastTransition', { time: new Date(condition.lastTransitionTime).toLocaleString() })}
                                                     </Text>
                                                 )}
                                                 {condition.message && (
                                                     <Text variant="body-small" style={{ wordWrap: 'break-word', display: 'block' }}>
-                                                        Message: {condition.message}
+                                                        {t('condition.message', { message: condition.message ?? '' })}
                                                     </Text>
                                                 )}
                                             </Box>
@@ -1301,7 +1302,7 @@ const CrossplaneV1ResourcesTable = () => {
                                 ))
                             )}
                             {row.type === 'K8s' && row.status.conditions.length === 0 && (
-                                <span className={`${styles.statusBadge} ${styles.badgePositive}`}>No Conditions</span>
+                                <span className={`${styles.statusBadge} ${styles.badgePositive}`}>{t('common.noConditions')}</span>
                             )}
                             {row.type !== 'K8s' && (
                                 // For Claim, XR and MR resources, show Synced and Ready
@@ -1322,21 +1323,21 @@ const CrossplaneV1ResourcesTable = () => {
                         <Flex className={styles.actionButtons}>
                             <TooltipTrigger>
                                 <ButtonIcon
-                                    aria-label="View Graph"
+                                    aria-label={t('resourcesTable.viewGraph')}
                                     icon={<SitemapIcon />}
                                     size="small"
                                     onPress={() => navigate(`/catalog/${entity.metadata.namespace}/component/${entity.metadata.name}/crossplane-graph`)}
                                 />
-                                <Tooltip>View Graph</Tooltip>
+                                <Tooltip>{t('resourcesTable.viewGraph')}</Tooltip>
                             </TooltipTrigger>
                             <TooltipTrigger>
                                 <ButtonIcon
-                                    aria-label="View YAML & Events"
+                                    aria-label={t('resourcesTable.viewYamlAndEvents')}
                                     icon={<RiFileTextLine />}
                                     size="small"
                                     onPress={() => handleOpenDrawer(row.resource, 'manifest')}
                                 />
-                                <Tooltip>View YAML & Events</Tooltip>
+                                <Tooltip>{t('resourcesTable.viewYamlAndEvents')}</Tooltip>
                             </TooltipTrigger>
                         </Flex>
                     </td>
@@ -1352,9 +1353,9 @@ const CrossplaneV1ResourcesTable = () => {
 
     const getArtifact = (resource: ExtendedKubernetesObject) => {
         if (resource.kind === 'Composition' || resource.kind === 'CompositeResourceDefinition') {
-            return 'N/A';
+            return t('common.notApplicable');
         }
-        const packageName = resource.spec?.package || 'N/A';
+        const packageName = resource.spec?.package || t('common.notApplicable');
 
         if ((resource.kind === 'Function' || resource.kind === 'Provider') && packageName.startsWith('xpkg.upbound.io/')) {
             const [_, path] = packageName.split('xpkg.upbound.io/');
@@ -1397,7 +1398,7 @@ const CrossplaneV1ResourcesTable = () => {
                 <tr>
                     <td className={styles.tableCell} colSpan={5}>
                         <Text style={{ textAlign: 'center', display: 'block' }}>
-                            You don't have permissions to view supporting resources
+                            {t('supportingResources.noPermission')}
                         </Text>
                     </td>
                 </tr>
@@ -1421,7 +1422,7 @@ const CrossplaneV1ResourcesTable = () => {
             return (
                 <tr>
                     <td className={styles.tableCell} colSpan={5}>
-                        <Text style={{ textAlign: 'center', display: 'block' }}>No supporting resources found</Text>
+                        <Text style={{ textAlign: 'center', display: 'block' }}>{t('supportingResources.noResources')}</Text>
                     </td>
                 </tr>
             );
@@ -1449,18 +1450,29 @@ const CrossplaneV1ResourcesTable = () => {
                     <Flex className={styles.actionButtons}>
                         <TooltipTrigger>
                             <ButtonIcon
-                                aria-label="View YAML & Events"
+                                aria-label={t('resourcesTable.viewYamlAndEvents')}
                                 icon={<RiFileTextLine />}
                                 size="small"
                                 onPress={() => handleOpenDrawer(resource, 'manifest')}
                             />
-                            <Tooltip>View YAML & Events</Tooltip>
+                            <Tooltip>{t('resourcesTable.viewYamlAndEvents')}</Tooltip>
                         </TooltipTrigger>
                     </Flex>
                 </td>
             </tr>
         ));
     };
+
+
+    // Filter option values stay as the English words the matching logic expects;
+    // only the label shown in the filter list is translated.
+    const statusFilterLabels: Record<string, string> = {
+        'Synced': t('resourcesTable.statusFilter.synced'),
+        'Ready': t('resourcesTable.statusFilter.ready'),
+        'Not Synced': t('resourcesTable.statusFilter.notSynced'),
+        'Not Ready': t('resourcesTable.statusFilter.notReady'),
+    };
+    const statusFilterLabel = (option: string) => statusFilterLabels[option] ?? option;
 
     // Reusable filterable column header: owns its own popover open state via DialogTrigger,
     // so no anchor-element/open-state bookkeeping is needed in the parent component.
@@ -1469,15 +1481,18 @@ const CrossplaneV1ResourcesTable = () => {
         options,
         selected,
         onChange,
+        getOptionLabel,
     }: {
         label: string;
         options: string[];
         selected: string[];
         onChange: (values: string[]) => void;
+        getOptionLabel?: (option: string) => string;
     }) => {
         const [searchValue, setSearchValue] = useState('');
         const isActive = selected.length > 0;
-        const filteredOptions = options.filter(option => option.toLowerCase().includes(searchValue.toLowerCase()));
+        const optionLabel = (option: string) => (getOptionLabel ? getOptionLabel(option) : option);
+        const filteredOptions = options.filter(option => optionLabel(option).toLowerCase().includes(searchValue.toLowerCase()));
         const allSelected = selected.length === options.length || (selected.length > 0 && filteredOptions.every(opt => selected.includes(opt)));
         const handleToggle = (option: string) => {
             if (selected.includes(option)) {
@@ -1498,7 +1513,7 @@ const CrossplaneV1ResourcesTable = () => {
                 <span>{label}</span>
                 <DialogTrigger>
                     <ButtonIcon
-                        aria-label={`Filter ${label}`}
+                        aria-label={t('resourcesTable.filter.ariaLabel', { column: label })}
                         icon={<RiFilterLine />}
                         size="small"
                         style={isActive ? { color: 'var(--bui-accent-bg)' } : undefined}
@@ -1507,7 +1522,7 @@ const CrossplaneV1ResourcesTable = () => {
                         <Box className={styles.filterPopoverBody}>
                             <TextField
                                 size="small"
-                                placeholder="Search..."
+                                placeholder={t('resourcesTable.filter.searchPlaceholder')}
                                 icon={<RiSearchLine />}
                                 value={searchValue}
                                 onChange={setSearchValue}
@@ -1518,11 +1533,11 @@ const CrossplaneV1ResourcesTable = () => {
                                     isIndeterminate={selected.length > 0 && !allSelected}
                                     onChange={handleSelectAll}
                                 >
-                                    All
+                                    {t('resourcesTable.filter.all')}
                                 </Checkbox>
                                 {filteredOptions.map(option => (
                                     <Checkbox key={option} isSelected={selected.includes(option)} onChange={() => handleToggle(option)}>
-                                        {option}
+                                        {optionLabel(option)}
                                     </Checkbox>
                                 ))}
                             </Box>
@@ -1538,10 +1553,10 @@ const CrossplaneV1ResourcesTable = () => {
             <Card>
                 <CardBody>
                     <Box mb="4">
-                        <Text variant="title-small" weight="bold">Resources ({getTotalResourceCount()})</Text>
+                        <Text variant="title-small" weight="bold">{t('resourcesTable.title', { count: getTotalResourceCount() })}</Text>
                     </Box>
                     <Box m="2">
-                        <Text>You don't have permissions to view Crossplane resources</Text>
+                        <Text>{t('resourcesTable.noPermission')}</Text>
                     </Box>
                 </CardBody>
             </Card>
@@ -1553,7 +1568,7 @@ const CrossplaneV1ResourcesTable = () => {
             <Card>
                 <CardBody>
                     <Box mb="4">
-                        <Text variant="title-small" weight="bold">Resources ({getTotalResourceCount()})</Text>
+                        <Text variant="title-small" weight="bold">{t('resourcesTable.title', { count: getTotalResourceCount() })}</Text>
                     </Box>
 
                     {loading && (
@@ -1567,24 +1582,24 @@ const CrossplaneV1ResourcesTable = () => {
                                 <thead>
                                     <tr>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Type" options={getAllResourceValues().type} selected={filters.type} onChange={(v) => handleFilterChange('type', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.type')} options={getAllResourceValues().type} selected={filters.type} onChange={(v) => handleFilterChange('type', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Name" options={getAllResourceValues().name} selected={filters.name} onChange={(v) => handleFilterChange('name', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.name')} options={getAllResourceValues().name} selected={filters.name} onChange={(v) => handleFilterChange('name', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Group" options={getAllResourceValues().group} selected={filters.group} onChange={(v) => handleFilterChange('group', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.group')} options={getAllResourceValues().group} selected={filters.group} onChange={(v) => handleFilterChange('group', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Kind" options={getAllResourceValues().kind} selected={filters.kind} onChange={(v) => handleFilterChange('kind', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.kind')} options={getAllResourceValues().kind} selected={filters.kind} onChange={(v) => handleFilterChange('kind', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Status" options={getAllResourceValues().status} selected={filters.status} onChange={(v) => handleFilterChange('status', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.status')} options={getAllResourceValues().status} getOptionLabel={statusFilterLabel} selected={filters.status} onChange={(v) => handleFilterChange('status', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Created" options={getAllResourceValues().created} selected={filters.created} onChange={(v) => handleFilterChange('created', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.created')} options={getAllResourceValues().created} selected={filters.created} onChange={(v) => handleFilterChange('created', v)} />
                                         </th>
-                                        <th className={`${styles.tableCell} ${styles.headerCell}`}>Actions</th>
+                                        <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('resourcesTable.columns.actions')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1594,7 +1609,7 @@ const CrossplaneV1ResourcesTable = () => {
                         </div>
                     )}
                     {!loading && allResources.length === 0 && (
-                        <Text>No resources found</Text>
+                        <Text>{t('resourcesTable.noResources')}</Text>
                     )}
                 </CardBody>
             </Card>
@@ -1603,7 +1618,7 @@ const CrossplaneV1ResourcesTable = () => {
             <Card style={{ marginTop: 'var(--bui-space-6)' }}>
                 <CardBody>
                     <Box mb="4">
-                        <Text variant="title-small" weight="bold">Supporting Resources</Text>
+                        <Text variant="title-small" weight="bold">{t('supportingResources.title')}</Text>
                     </Box>
                     {loadingSupportingResources ? (
                         <Flex align="center" justify="center" style={{ height: '200px' }}>
@@ -1615,18 +1630,18 @@ const CrossplaneV1ResourcesTable = () => {
                                 <thead>
                                     <tr>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Type" options={getSupportingResourceValues().type} selected={supportingFilters.type} onChange={(v) => handleSupportingFilterChange('type', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.type')} options={getSupportingResourceValues().type} selected={supportingFilters.type} onChange={(v) => handleSupportingFilterChange('type', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Name" options={getSupportingResourceValues().name} selected={supportingFilters.name} onChange={(v) => handleSupportingFilterChange('name', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.name')} options={getSupportingResourceValues().name} selected={supportingFilters.name} onChange={(v) => handleSupportingFilterChange('name', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Status" options={getSupportingResourceValues().status} selected={supportingFilters.status} onChange={(v) => handleSupportingFilterChange('status', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.status')} options={getSupportingResourceValues().status} selected={supportingFilters.status} onChange={(v) => handleSupportingFilterChange('status', v)} />
                                         </th>
                                         <th className={`${styles.tableCell} ${styles.headerCell}`}>
-                                            <ColumnFilterHeader label="Artifact" options={getSupportingResourceValues().artifact} selected={supportingFilters.artifact} onChange={(v) => handleSupportingFilterChange('artifact', v)} />
+                                            <ColumnFilterHeader label={t('resourcesTable.columns.artifact')} options={getSupportingResourceValues().artifact} selected={supportingFilters.artifact} onChange={(v) => handleSupportingFilterChange('artifact', v)} />
                                         </th>
-                                        <th className={`${styles.tableCell} ${styles.headerCell}`}>Actions</th>
+                                        <th className={`${styles.tableCell} ${styles.headerCell}`}>{t('resourcesTable.columns.actions')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1638,19 +1653,19 @@ const CrossplaneV1ResourcesTable = () => {
                 </CardBody>
             </Card>
 
-            <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label={t('resourceDrawer.ariaLabel')}>
                 <Box style={{ width: '800px' }}>
                     <Flex align="center" justify="between" className={styles.drawerHeader}>
                         <Text variant="title-small" weight="bold">
-                            {selectedResource?.metadata?.name || 'Resource Details'}
+                            {selectedResource?.metadata?.name || t('resourceDrawer.titleFallback')}
                         </Text>
-                        <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+                        <ButtonIcon aria-label={t('common.close')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
                     </Flex>
 
                     <Tabs selectedKey={selectedTab} onSelectionChange={key => handleTabChange(String(key))}>
                         <TabList>
-                            <Tab id="manifest">Kubernetes Manifest</Tab>
-                            <Tab id="events">Kubernetes Events</Tab>
+                            <Tab id="manifest">{t('resourceDrawer.manifestTab')}</Tab>
+                            <Tab id="events">{t('resourceDrawer.eventsTab')}</Tab>
                         </TabList>
 
                         <TabPanel id="manifest">
@@ -1658,10 +1673,10 @@ const CrossplaneV1ResourcesTable = () => {
                                 {selectedResource && (
                                     <>
                                         <Flex className={styles.yamlActions}>
-                                            <CopyTextButton text={yaml.dump(removeManagedFields(selectedResource))} aria-label="Copy YAML to clipboard" />
+                                            <CopyTextButton text={yaml.dump(removeManagedFields(selectedResource))} aria-label={t('resourceDrawer.copyYaml')} />
                                             <TooltipTrigger>
-                                                <ButtonIcon aria-label="Download YAML" icon={<RiDownloadLine />} size="small" onPress={handleDownloadYaml} />
-                                                <Tooltip>Download YAML</Tooltip>
+                                                <ButtonIcon aria-label={t('resourceDrawer.downloadYaml')} icon={<RiDownloadLine />} size="small" onPress={handleDownloadYaml} />
+                                                <Tooltip>{t('resourceDrawer.downloadYaml')}</Tooltip>
                                             </TooltipTrigger>
                                         </Flex>
                                         <SyntaxHighlighter
@@ -1688,10 +1703,10 @@ const CrossplaneV1ResourcesTable = () => {
                                         <table className={styles.table}>
                                             <thead>
                                                 <tr>
-                                                    <th className={styles.tableCell}>Type</th>
-                                                    <th className={styles.tableCell}>Reason</th>
-                                                    <th className={styles.tableCell}>Age</th>
-                                                    <th className={styles.tableCell}>Message</th>
+                                                    <th className={styles.tableCell}>{t('resourceDrawer.eventColumns.type')}</th>
+                                                    <th className={styles.tableCell}>{t('resourceDrawer.eventColumns.reason')}</th>
+                                                    <th className={styles.tableCell}>{t('resourceDrawer.eventColumns.age')}</th>
+                                                    <th className={styles.tableCell}>{t('resourceDrawer.eventColumns.message')}</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -1709,14 +1724,14 @@ const CrossplaneV1ResourcesTable = () => {
                                 )}
                                 {!loadingEvents && events.length === 0 && (
                                     <Text style={{ textAlign: 'center', color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                                        No events found for this resource
+                                        {t('resourceDrawer.noEvents')}
                                     </Text>
                                 )}
                             </Box>
                         </TabPanel>
                     </Tabs>
                 </Box>
-            </Drawer>
+            </SidePanel>
         </>
     );
 };

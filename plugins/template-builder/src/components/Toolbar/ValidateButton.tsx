@@ -3,12 +3,16 @@ import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, List, ListRow, 
 import { RiCheckboxCircleLine, RiCloseCircleLine, RiAlertLine } from '@remixicon/react';
 import type { ValidationError } from '../../api/types';
 
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
+
 export interface ValidateButtonProps {
   onValidate: () => ValidationError[];
 }
 
 export function ValidateButton(props: ValidateButtonProps) {
   const { onValidate } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<ValidationError[]>([]);
 
@@ -30,20 +34,23 @@ export function ValidateButton(props: ValidateButtonProps) {
   return (
     <>
       <Button variant="secondary" iconStart={<RiCheckboxCircleLine />} onPress={handleValidate}>
-        Validate
+        {t('validateButton.label')}
       </Button>
 
       <Dialog isOpen={open} onOpenChange={isOpen => !isOpen && handleClose()} width="800px">
         <DialogHeader>
-          {errors.length === 0 ? 'Validation Passed' : 'Validation Results'}
+          {errors.length === 0 ? t('validateButton.passedTitle') : t('validateButton.resultsTitle')}
         </DialogHeader>
         <DialogBody>
           {errors.length === 0 ? (
-            <Text color="success">Template is valid! No errors found.</Text>
+            <Text color="success">{t('validateButton.noErrors')}</Text>
           ) : (
             <>
               <Text as="p" style={{ marginBottom: 'var(--bui-space-2)' }}>
-                Found {errorCount} error(s) and {warningCount} warning(s)
+                {t('validateButton.summary', {
+                  errorCount: String(errorCount),
+                  warningCount: String(warningCount),
+                })}
               </Text>
               <List items={errorItems}>
                 {item => (
@@ -69,7 +76,7 @@ export function ValidateButton(props: ValidateButtonProps) {
         </DialogBody>
         <DialogFooter>
           <Button variant="secondary" onPress={handleClose}>
-            Close
+            {t('validateButton.close')}
           </Button>
         </DialogFooter>
       </Dialog>

@@ -2,11 +2,11 @@
 
 This guide covers the configuration options available for the Entity Scaffolder Content frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration options described below are still available and can be customised through direct component usage.
+The plugin supports only the new frontend system; the legacy frontend system is no longer supported. Its built-in entity content extensions are configured with sensible defaults. The options described below are available through direct use of the `EntityScaffolderContent` component in your own entity content extensions (see [Entity Page Integration](#entity-page-integration)).
 
-In the new frontend system, **field extensions are discovered automatically** — any extension registered via `FormFieldBlueprint` (e.g. `RepoUrlPicker`, `EntityPicker`) is available without any additional wiring.
+**Field extensions are discovered automatically**: any extension registered via `FormFieldBlueprint` (e.g. `RepoUrlPicker`, `EntityPicker`) is available without any additional wiring.
 
 ## Component Configuration
 
@@ -29,7 +29,7 @@ interface EntityScaffolderContentProps {
   ) => Record<string, JsonValue>;
 
   // Optional explicit field extensions.
-  // Not needed in the new frontend system — extensions are auto-discovered.
+  // Usually not needed: extensions registered via FormFieldBlueprint are auto-discovered.
   ScaffolderFieldExtensions?: ReactNode;
 
   // Optional custom layout options for the workflow stepper
@@ -87,13 +87,9 @@ const buildInitialState = (entity: Entity, template: TemplateEntityV1beta3) => (
 
 ### Field Extensions
 
-#### New Frontend System (recommended)
+Field extensions registered via `FormFieldBlueprint` are **automatically discovered**; no `ScaffolderFieldExtensions` prop is needed.
 
-In the new frontend system, field extensions registered via `FormFieldBlueprint` are **automatically discovered** — no `ScaffolderFieldExtensions` prop is needed.
-
-#### Legacy Frontend System
-
-If you are using the legacy frontend system, pass extensions explicitly via the `ScaffolderFieldExtensions` prop:
+To pass extensions explicitly, for example ones that are not registered as `FormFieldBlueprint` extensions, use the `ScaffolderFieldExtensions` prop:
 
 ```typescript
 import { ScaffolderFieldExtensions } from '@backstage/plugin-scaffolder-react';
@@ -111,7 +107,7 @@ import { EntityPickerFieldExtension, RepoUrlPickerFieldExtension } from '@backst
 />
 ```
 
-> The `ScaffolderFieldExtensions` prop is still accepted in the new frontend system and will be merged with auto-discovered extensions, so existing usage continues to work.
+> Extensions passed through the `ScaffolderFieldExtensions` prop are merged with the auto-discovered ones.
 
 ### Custom Layouts
 
@@ -178,7 +174,7 @@ spec:
 
 3. Decorators can set secrets (passed to the backend but not stored in the task) and/or update form state values.
 
-### Registering a Decorator (New Frontend System)
+### Registering a Decorator
 
 ```typescript
 import { createFrontendModule } from '@backstage/frontend-plugin-api';
@@ -186,7 +182,7 @@ import {
   createScaffolderFormDecorator,
   FormDecoratorBlueprint,
 } from '@backstage/plugin-scaffolder-react/alpha';
-import { githubAuthApiRef } from '@backstage/core-plugin-api';
+import { githubAuthApiRef } from '@backstage/frontend-plugin-api';
 
 const githubTokenDecorator = createScaffolderFormDecorator({
   id: 'github-token',
@@ -207,8 +203,8 @@ export const githubTokenDecoratorExtension = FormDecoratorBlueprint.make({
   },
 });
 
-// Register in App.tsx
-createFrontendModule({
+// Add this module to your app's features
+export const scaffolderDecoratorsModule = createFrontendModule({
   pluginId: 'scaffolder',
   extensions: [githubTokenDecoratorExtension],
 });
@@ -230,69 +226,35 @@ Both `setFormState` and `setSecrets` accept either a plain object (replaces the 
 
 ## Entity Page Integration
 
-### Basic Integration
+### Built-in Extensions
 
-Add the plugin to an entity page:
+The plugin registers two entity content extensions, which you can disable or reconfigure (for example `title` or `path`) under `app.extensions` in `app-config.yaml`:
 
-```typescript
-import { EntityScaffolderContent } from '@terasky/backstage-plugin-entity-scaffolder-content';
-
-const entityPage = (
-  <EntityLayout>
-    <EntityLayout.Route
-      path="/scaffolder"
-      title="Templates"
-    >
-      <EntityScaffolderContent
-        templateGroupFilters={templateGroupFilters}
-        buildInitialState={buildInitialState}
-      />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+```yaml
+app:
+  extensions:
+    - entity-content:entity-scaffolder-content/entity-scaffolder-content:
+        config:
+          title: Templates
+    - entity-content:entity-scaffolder-content/entity-scaffolder-content-crossplane: false
 ```
 
-### With Explicit Field Extensions (Legacy)
+### Custom Integration
+
+To embed templates with your own filters and initial state, register an entity content extension that renders `EntityScaffolderContent`, and add the module to your app's `features`:
 
 ```typescript
+import { createFrontendModule } from '@backstage/frontend-plugin-api';
+import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import { EntityScaffolderContent } from '@terasky/backstage-plugin-entity-scaffolder-content';
-import { GitOpsManifestUpdaterExtension } from '@terasky/backstage-plugin-gitops-manifest-updater';
-import { ScaffolderFieldExtensions } from '@backstage/plugin-scaffolder-react';
-import { EntityPickerFieldExtension, RepoUrlPickerFieldExtension } from '@backstage/plugin-scaffolder';
 
-const entityPage = (
-  <EntityLayout>
-    <EntityLayout.Route
-      path="/scaffolder"
-      title="Templates"
-    >
-      <EntityScaffolderContent
-        templateGroupFilters={templateGroupFilters}
-        buildInitialState={buildInitialState}
-        ScaffolderFieldExtensions={
-          <ScaffolderFieldExtensions>
-            <RepoUrlPickerFieldExtension />
-            <EntityPickerFieldExtension />
-            <GitOpsManifestUpdaterExtension />
-          </ScaffolderFieldExtensions>
-        }
-      />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### Advanced Integration
-
-Configure for multiple entity types:
-
-```typescript
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route
-      path="/scaffolder"
-      title="Service Templates"
-    >
+const serviceTemplatesContent = EntityContentBlueprint.make({
+  name: 'service-templates',
+  params: {
+    path: '/scaffolder',
+    title: 'Service Templates',
+    filter: entity => entity.spec?.type === 'service',
+    loader: async () => (
       <EntityScaffolderContent
         templateGroupFilters={[
           {
@@ -308,16 +270,17 @@ const serviceEntityPage = (
           type: entity.spec?.type,
         })}
       />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+    ),
+  },
+});
 
-const systemEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route
-      path="/scaffolder"
-      title="System Templates"
-    >
+const systemTemplatesContent = EntityContentBlueprint.make({
+  name: 'system-templates',
+  params: {
+    path: '/system-scaffolder',
+    title: 'System Templates',
+    filter: entity => entity.spec?.type === 'system',
+    loader: async () => (
       <EntityScaffolderContent
         templateGroupFilters={[
           {
@@ -332,9 +295,120 @@ const systemEntityPage = (
           environment: entity.spec?.environment,
         })}
       />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+    ),
+  },
+});
+
+export const entityTemplatesModule = createFrontendModule({
+  pluginId: 'entity-scaffolder-content',
+  extensions: [serviceTemplatesContent, systemTemplatesContent],
+});
+```
+
+### With Explicit Field Extensions
+
+```typescript
+import { EntityScaffolderContent } from '@terasky/backstage-plugin-entity-scaffolder-content';
+import { GitOpsManifestUpdaterExtension } from '@terasky/backstage-plugin-gitops-manifest-updater';
+import { ScaffolderFieldExtensions } from '@backstage/plugin-scaffolder-react';
+import { EntityPickerFieldExtension, RepoUrlPickerFieldExtension } from '@backstage/plugin-scaffolder';
+
+// Inside an EntityContentBlueprint loader, as above:
+<EntityScaffolderContent
+  templateGroupFilters={templateGroupFilters}
+  buildInitialState={buildInitialState}
+  ScaffolderFieldExtensions={
+    <ScaffolderFieldExtensions>
+      <RepoUrlPickerFieldExtension />
+      <EntityPickerFieldExtension />
+      <GitOpsManifestUpdaterExtension />
+    </ScaffolderFieldExtensions>
+  }
+/>
+```
+
+## Translations
+
+Every string the plugin shows (the tab titles of the built-in extensions, their template group titles, and the workflow buttons and messages) comes from the
+`entityScaffolderContentTranslationRef` translation ref, whose id is `entity-scaffolder-content`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/entityScaffolderContent.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { entityScaffolderContentTranslationRef } from '@terasky/backstage-plugin-entity-scaffolder-content';
+
+export const entityScaffolderContentTranslations = TranslationBlueprint.make({
+  name: 'entity-scaffolder-content-de',
+  params: {
+    resource: createTranslationResource({
+      ref: entityScaffolderContentTranslationRef,
+      translations: {
+        de: () => import('./entityScaffolderContent-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/entityScaffolderContent-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { entityScaffolderContentTranslationRef } from '@terasky/backstage-plugin-entity-scaffolder-content';
+
+export default createTranslationMessages({
+  ref: entityScaffolderContentTranslationRef,
+  messages: {
+    'entityContent.title': 'Entity-Scaffolder',
+    'templateGroups.management': 'Verwaltungsvorlagen',
+    'workflow.viewAllTemplates': 'Alle Vorlagen anzeigen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [entityScaffolderContentTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/entity-scaffolder-content/src/translation.ts).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { entityScaffolderContentTranslationRef } from '@terasky/backstage-plugin-entity-scaffolder-content';
+
+export const entityScaffolderContentWording = TranslationBlueprint.make({
+  name: 'entity-scaffolder-content-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: entityScaffolderContentTranslationRef,
+      messages: {
+        'entityContent.title': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
 ```
 
 ## Best Practices

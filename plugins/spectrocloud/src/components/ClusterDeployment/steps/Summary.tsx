@@ -18,17 +18,15 @@ import {
 } from '@backstage/ui';
 import { CopyTextButton } from '@backstage/core-components';
 import { RiCheckboxCircleLine, RiDownloadLine } from '@remixicon/react';
-// BUI-EXCEPTION: `react-syntax-highlighter`'s `style` prop needs a literal JS style object
-// (light/dark theme constant), which cannot be derived from a CSS custom property. `useTheme`
-// is kept narrowly for this one boolean.
-import { useTheme } from '@material-ui/core/styles';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
-import { ClusterDeploymentState, CLOUD_TYPE_LABELS, CloudType } from '../types';
+import { spectroCloudTranslationRef } from '../../../translation';
+import { ClusterDeploymentState, CloudType } from '../types';
 import { ClusterCreationRequest } from '../../../api/SpectroCloudApi';
 import ReactSyntaxHighlighter from 'react-syntax-highlighter';
 import { docco, atomOneDark } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import styles from './Summary.module.css';
+import { useThemeMode } from '../../../hooks/useThemeMode';
 
 interface SummaryProps {
   state: ClusterDeploymentState;
@@ -444,7 +442,8 @@ const generateTerraformConfig = (state: ClusterDeploymentState): string => {
 };
 
 export const Summary = ({ state, onDeploy }: SummaryProps) => {
-  const theme = useTheme();
+  const isDark = useThemeMode() === 'dark';
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [deploying, setDeploying] = useState(false);
   const [deploySuccess, setDeploySuccess] = useState(false);
@@ -680,7 +679,7 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
       setDeployedClusterUid(result.uid);
       setDeploySuccess(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create cluster');
+      setError(err instanceof Error ? err.message : t('summary.deployFailed'));
     } finally {
       setDeploying(false);
     }
@@ -693,28 +692,30 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
           status="success"
           icon={<RiCheckboxCircleLine />}
           style={{ marginTop: 'var(--bui-space-4)' }}
-          title="Cluster Deployment Initiated!"
+          title={t('summary.success.title')}
           description={
             <Flex direction="column" gap="2">
               <Text variant="body-small">
-                Your cluster <strong>{state.clusterName}</strong> has been successfully submitted
-                for deployment.
+                {t('summary.success.submitted', {
+                  clusterName: <strong>{state.clusterName}</strong>,
+                })}
               </Text>
               {deployedClusterUid && (
                 <Text variant="body-small">
-                  Cluster UID: <code>{deployedClusterUid}</code>
+                  {t('summary.success.clusterUid', {
+                    uid: <code>{deployedClusterUid}</code>,
+                  })}
                 </Text>
               )}
               <Text variant="body-small">
-                The cluster is now being provisioned. You can monitor its progress in the Spectro
-                Cloud console or in the Backstage catalog once it's discovered.
+                {t('summary.success.provisioning')}
               </Text>
             </Flex>
           }
         />
         <Box style={{ marginTop: 'var(--bui-space-4)' }}>
           <Button variant="primary" onPress={onDeploy}>
-            Deploy Another Cluster
+            {t('summary.success.deployAnother')}
           </Button>
         </Box>
       </Box>
@@ -724,10 +725,10 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
   return (
     <Box p="4">
       <Text variant="title-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-        Review & Deploy
+        {t('summary.title')}
       </Text>
       <Text variant="body-medium" color="secondary" style={{ display: 'block', marginBottom: 'var(--bui-space-4)' }}>
-        Review your cluster configuration before deployment
+        {t('summary.subtitle')}
       </Text>
 
       {error && (
@@ -740,27 +741,27 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
       <Card style={{ marginBottom: 'var(--bui-space-4)' }}>
         <CardBody>
           <Text variant="title-x-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-            Cluster Overview
+            {t('summary.overview.title')}
           </Text>
           <Grid.Root columns="12" gap="4">
             <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
               <Text>
-                <strong>Cluster Name:</strong> {state.clusterName}
+                <strong>{t('summary.overview.clusterName')}</strong> {state.clusterName}
               </Text>
             </Grid.Item>
             <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
               <Text>
-                <strong>Cloud Type:</strong> {state.cloudType && CLOUD_TYPE_LABELS[state.cloudType]}
+                <strong>{t('summary.overview.cloudType')}</strong> {state.cloudType && t(`cloudTypeSelection.cloudTypes.${state.cloudType}.label` as const)}
               </Text>
             </Grid.Item>
             <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
               <Text>
-                <strong>Project:</strong> {state.projectName}
+                <strong>{t('summary.overview.project')}</strong> {state.projectName}
               </Text>
             </Grid.Item>
             <Grid.Item colSpan={{ xs: '12', sm: '6' }}>
               <Text>
-                <strong>Cloud Account:</strong> {state.cloudAccountName}
+                <strong>{t('summary.overview.cloudAccount')}</strong> {state.cloudAccountName}
               </Text>
             </Grid.Item>
           </Grid.Root>
@@ -771,7 +772,7 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
       <Card style={{ marginBottom: 'var(--bui-space-4)' }}>
         <CardBody>
           <Text variant="title-x-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-            Cluster Profiles
+            {t('summary.profiles.title')}
           </Text>
           <Flex direction="column" gap="2">
             {state.profiles.map((profile, idx) => (
@@ -789,28 +790,44 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
       <Card style={{ marginBottom: 'var(--bui-space-4)' }}>
         <CardBody>
           <Text variant="title-x-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-            Infrastructure
+            {t('summary.infrastructure.title')}
           </Text>
-          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>Control Plane:</Text>
+          <Text variant="body-small" weight="bold" style={{ display: 'block' }}>{t('summary.infrastructure.controlPlane')}</Text>
           <Text variant="body-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-            {state.controlPlaneConfig.size || state.controlPlaneConfig.count || 1} node(s) -{' '}
-            {typeof state.controlPlaneConfig.instanceType === 'object'
-              ? `${state.controlPlaneConfig.instanceType.numCPUs || 4} CPUs, ${state.controlPlaneConfig.instanceType.memoryMiB || 8192} MiB RAM, ${state.controlPlaneConfig.instanceType.diskGiB || 60} GiB Disk`
-              : state.controlPlaneConfig.instanceType || 'default instance type'}
+            {t('summary.infrastructure.controlPlaneSummary', {
+              nodes: String(state.controlPlaneConfig.size || state.controlPlaneConfig.count || 1),
+              instance:
+                typeof state.controlPlaneConfig.instanceType === 'object'
+                  ? t('summary.infrastructure.instanceSpec', {
+                      cpus: String(state.controlPlaneConfig.instanceType.numCPUs || 4),
+                      memory: String(state.controlPlaneConfig.instanceType.memoryMiB || 8192),
+                      disk: String(state.controlPlaneConfig.instanceType.diskGiB || 60),
+                    })
+                  : state.controlPlaneConfig.instanceType || t('summary.infrastructure.defaultInstanceType'),
+            })}
           </Text>
           <Text variant="body-small" weight="bold" style={{ display: 'block', marginTop: 'var(--bui-space-2)' }}>
-            Worker Pools:
+            {t('summary.infrastructure.workerPools')}
           </Text>
           {state.workerPools.map((pool, idx) => (
             <Text key={idx} variant="body-small" style={{ display: 'block' }}>
-              • {pool.name}:{' '}
-              {pool.useAutoscaler
-                ? `${pool.minSize}-${pool.maxSize} nodes (autoscaling)`
-                : `${pool.size} node(s)`}{' '}
-              -{' '}
-              {typeof pool.instanceType === 'object'
-                ? `${pool.instanceType.numCPUs || 4} CPUs, ${pool.instanceType.memoryMiB || 8192} MiB RAM, ${pool.instanceType.diskGiB || 60} GiB Disk`
-                : pool.instanceType || 'default'}
+              {t('summary.infrastructure.workerPoolSummary', {
+                name: pool.name,
+                nodes: pool.useAutoscaler
+                  ? t('summary.infrastructure.autoscalingNodes', {
+                      min: String(pool.minSize),
+                      max: String(pool.maxSize),
+                    })
+                  : t('summary.infrastructure.fixedNodes', { nodes: String(pool.size) }),
+                instance:
+                  typeof pool.instanceType === 'object'
+                    ? t('summary.infrastructure.instanceSpec', {
+                        cpus: String(pool.instanceType.numCPUs || 4),
+                        memory: String(pool.instanceType.memoryMiB || 8192),
+                        disk: String(pool.instanceType.diskGiB || 60),
+                      })
+                    : pool.instanceType || t('summary.infrastructure.defaultInstance'),
+              })}
             </Text>
           ))}
         </CardBody>
@@ -820,34 +837,33 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
       <Accordion defaultExpanded={false}>
         <AccordionTrigger>
           <Flex align="center" justify="between" style={{ width: '100%', paddingRight: 'var(--bui-space-8)' }}>
-            <Text variant="title-x-small">Terraform Configuration (Reference)</Text>
+            <Text variant="title-x-small">{t('summary.terraform.title')}</Text>
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
           <Box style={{ width: '100%' }}>
             <Flex align="center" justify="between" style={{ marginBottom: 'var(--bui-space-2)' }}>
               <Text variant="body-small" color="secondary">
-                Below is a basic Terraform configuration template based on your selections.
-                This is for reference only and may need adjustments for production use.
+                {t('summary.terraform.description')}
               </Text>
               <Flex gap="1">
-                <CopyTextButton text={tfConfig} aria-label="Copy Terraform configuration" />
+                <CopyTextButton text={tfConfig} aria-label={t('summary.terraform.copy')} />
                 <TooltipTrigger>
                   <ButtonIcon
-                    aria-label="Download as .tf file"
+                    aria-label={t('summary.terraform.download')}
                     icon={<RiDownloadLine />}
                     size="small"
                     variant="tertiary"
                     onPress={handleDownloadTerraform}
                   />
-                  <Tooltip>Download as .tf file</Tooltip>
+                  <Tooltip>{t('summary.terraform.download')}</Tooltip>
                 </TooltipTrigger>
               </Flex>
             </Flex>
             <Box className={styles.tfPreview}>
               <ReactSyntaxHighlighter
                 language="hcl"
-                style={theme.palette.type === 'dark' ? atomOneDark : docco}
+                style={isDark ? atomOneDark : docco}
               >
                 {tfConfig}
               </ReactSyntaxHighlighter>
@@ -865,7 +881,7 @@ export const Summary = ({ state, onDeploy }: SummaryProps) => {
           isDisabled={deploying}
           isPending={deploying}
         >
-          {deploying ? 'Deploying...' : 'Deploy Cluster'}
+          {deploying ? t('summary.deploying') : t('summary.deploy')}
         </Button>
       </Flex>
     </Box>

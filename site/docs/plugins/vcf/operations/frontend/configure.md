@@ -2,14 +2,99 @@
 
 This guide covers how to configure and customize the VCF Operations Frontend plugin for your organization's needs.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration options described below are still available and can be customized through the app configuration.
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported). Once added to your app's `features`, it is configured automatically with sensible defaults. The configuration options described below are still available and can be customized through the app configuration.
 
 ## Basic Configuration
 
 The frontend plugin automatically inherits configuration from the backend plugin, but you can customize the user experience through various options.
 
+
+## Translations
+
+Every string the plugin shows (the tab title, controls, metric and category
+names, hints, and error and "coming soon" messages) comes from the
+`vcfOperationsTranslationRef` translation ref, whose id is `vcf-operations`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/vcfOperations.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { vcfOperationsTranslationRef } from '@terasky/backstage-plugin-vcf-operations';
+
+export const vcfOperationsTranslations = TranslationBlueprint.make({
+  name: 'vcf-operations-de',
+  params: {
+    resource: createTranslationResource({
+      ref: vcfOperationsTranslationRef,
+      translations: {
+        de: () => import('./vcfOperations-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/vcfOperations-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { vcfOperationsTranslationRef } from '@terasky/backstage-plugin-vcf-operations';
+
+export default createTranslationMessages({
+  ref: vcfOperationsTranslationRef,
+  messages: {
+    'entityContent.title': 'VCF Operations',
+    'metricsPanel.title': 'Verfügbare Metriken',
+    'metricsPanel.selectedCount': '{{selected}} von {{total}} ausgewählt',
+    'metricLabels.cpuUsagePercent': 'CPU-Auslastung (%)',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [vcfOperationsTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. The full list of keys and
+their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/vcf-operations/src/translation.ts).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { vcfOperationsTranslationRef } from '@terasky/backstage-plugin-vcf-operations';
+
+export const vcfOperationsWording = TranslationBlueprint.make({
+  name: 'vcf-operations-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: vcfOperationsTranslationRef,
+      messages: {
+        'entityContent.title': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```
 
 ## Permission Configuration
 

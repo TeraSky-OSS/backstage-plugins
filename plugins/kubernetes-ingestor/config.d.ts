@@ -502,7 +502,9 @@ export interface Config {
        * reaches this count the 403 is accepted and that run treats the cluster
        * as having nothing: recorded entities are removed, and a pending full
        * sync may run, which also removes entities ingested before a restart.
-       * Defaults to 3. Set to 0 to disable grace period (immediate removal).
+       * XRs and KRO instances whose kind only that cluster's read could list
+       * are still never ingested as plain workloads: their entities are
+       * removed instead. Defaults to 3. Set to 0 to disable grace period (immediate removal).
        * Increase for environments where cluster registration is slow.
        * @default 3
        * @visibility frontend

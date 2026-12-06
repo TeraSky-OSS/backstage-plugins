@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { VmPowerAction, VmPowerActionType, StandaloneVmStatus } from '../types';
 import { Progress } from '@backstage/core-components';
@@ -44,11 +45,11 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
   namespaceUrnId,
 }) => {
   const api = useApi(vcfAutomationApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
   
   const [confirmDialog, setConfirmDialog] = useState<{
     open: boolean;
     action: VmPowerActionType | null;
-    actionDisplayName?: string;
   }>({
     open: false,
     action: null,
@@ -125,11 +126,9 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
   const handleActionClick = useCallback((action: VmPowerActionType) => {
     if (!hasPermission) return;
     
-    const actionDisplayName = action === 'PowerOn' ? 'Power On' : 'Power Off';
     setConfirmDialog({
       open: true,
       action,
-      actionDisplayName,
     });
   }, [hasPermission]);
 
@@ -153,7 +152,7 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
       
       setSnackbar({
         open: true,
-        message: `Successfully executed ${confirmDialog.action} action`,
+        message: t('powerManagement.actionSuccess', { action: confirmDialog.action }),
         severity: 'success',
       });
       
@@ -162,13 +161,16 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
     } catch (caughtError) {
       setSnackbar({
         open: true,
-        message: `Failed to execute ${confirmDialog.action} action: ${caughtError instanceof Error ? caughtError.message : 'Unknown error'}`,
+        message: t('powerManagement.actionFailed', {
+          action: confirmDialog.action,
+          error: caughtError instanceof Error ? caughtError.message : t('common.unknownError'),
+        }),
         severity: 'error',
       });
     } finally {
       setExecuting(false);
     }
-  }, [confirmDialog.action, vmData, isStandalone, vmName, namespaceName, namespaceUrnId, api, instanceName, resourceId]);
+  }, [confirmDialog.action, vmData, isStandalone, vmName, namespaceName, namespaceUrnId, api, instanceName, resourceId, t]);
 
   const handleCancelAction = useCallback(() => {
     setConfirmDialog({ open: false, action: null });
@@ -182,7 +184,7 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
     return (
       <Flex align="center" gap="2">
         <Progress />
-        <Text variant="body-small">Loading power status...</Text>
+        <Text variant="body-small">{t('powerManagement.loading')}</Text>
       </Flex>
     );
   }
@@ -191,7 +193,7 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
     return (
       <Flex align="center" gap="2">
         <Text variant="body-small" style={{ color: 'var(--bui-fg-negative)' }}>
-          Failed to load power status
+          {t('powerManagement.loadFailed')}
         </Text>
       </Flex>
     );
@@ -203,9 +205,33 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
 
   const canExecuteAction = hasPermission && availableAction && !executing;
   const buttonIcon = availableAction === 'PowerOn' ? <RiPlayLine /> : <RiStopLine />;
-  const buttonText = availableAction === 'PowerOn' ? 'Power On' : 'Power Off';
-  const actionTitle = !availableAction ? 'No power action available' : `${buttonText} this virtual machine`;
-  const buttonTitle = !hasPermission ? 'You do not have permission to manage VM power state' : actionTitle;
+  const buttonText =
+    availableAction === 'PowerOn'
+      ? t('powerManagement.powerOn')
+      : t('powerManagement.powerOff');
+  let actionTitle: string;
+  if (!availableAction) {
+    actionTitle = t('powerManagement.noActionAvailable');
+  } else if (availableAction === 'PowerOn') {
+    actionTitle = t('powerManagement.powerOnTooltip');
+  } else {
+    actionTitle = t('powerManagement.powerOffTooltip');
+  }
+  const buttonTitle = !hasPermission
+    ? t('powerManagement.noPermission')
+    : actionTitle;
+  let confirmTitle: string | undefined;
+  let confirmMessage: string | undefined;
+  let confirmButtonText: string | undefined;
+  if (confirmDialog.action === 'PowerOn') {
+    confirmTitle = t('powerManagement.confirmPowerOnTitle');
+    confirmMessage = t('powerManagement.confirmPowerOnMessage');
+    confirmButtonText = t('powerManagement.powerOn');
+  } else if (confirmDialog.action === 'PowerOff') {
+    confirmTitle = t('powerManagement.confirmPowerOffTitle');
+    confirmMessage = t('powerManagement.confirmPowerOffMessage');
+    confirmButtonText = t('powerManagement.powerOff');
+  }
 
   return (
     <>
@@ -234,24 +260,24 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
       {/* Confirmation Dialog */}
       <Dialog isOpen={confirmDialog.open} onOpenChange={open => !open && handleCancelAction()}>
         <DialogHeader>
-          Confirm {confirmDialog.actionDisplayName}
+          {confirmTitle}
         </DialogHeader>
         <DialogBody>
           <Text>
-            Are you sure you want to {confirmDialog.actionDisplayName?.toLowerCase()} this virtual machine?
+            {confirmMessage}
           </Text>
           <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginTop: 'var(--bui-space-2)' }}>
-            VM: {vmName || entity.metadata.name}
+            {t('powerManagement.vmLabel', { name: vmName || entity.metadata.name })}
           </Text>
           {isStandalone && (
             <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block' }}>
-              Namespace: {namespaceName}
+              {t('powerManagement.namespaceLabel', { name: namespaceName ?? '' })}
             </Text>
           )}
         </DialogBody>
         <DialogFooter>
           <Button variant="secondary" onPress={handleCancelAction}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="primary"
@@ -260,7 +286,7 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
             // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
           >
-            {confirmDialog.actionDisplayName}
+            {confirmButtonText}
           </Button>
         </DialogFooter>
       </Dialog>
@@ -274,7 +300,7 @@ export const VCFAutomationVMPowerManagement: React.FC<VCFAutomationVMPowerManage
             description={snackbar.message}
             customActions={
               <Button size="small" variant="tertiary" onPress={handleCloseSnackbar}>
-                Dismiss
+                {t('common.dismiss')}
               </Button>
             }
           />

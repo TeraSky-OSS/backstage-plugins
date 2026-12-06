@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { renderInTestApp } from '@backstage/test-utils';
+import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { DevpodComponent, isDevpodAvailable } from './DevpodComponent';
 import { useDevpod } from '../../hooks/useDevpod';
 

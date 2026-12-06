@@ -1,11 +1,7 @@
 import { useState, useEffect } from 'react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-// `useTheme` is kept narrowly to feed `react-syntax-highlighter` and `react-flow-renderer`,
-// third-party libraries that need real JS color strings, not CSS custom properties.
-import { useTheme, Drawer } from '@material-ui/core';
 import { Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
 import { Progress, Table, TableColumn, CopyTextButton } from '@backstage/core-components';
-import { useApi, configApiRef, identityApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -18,6 +14,9 @@ import ReactFlow, { ReactFlowProvider, MiniMap, Controls, Background } from 'rea
 import dagre from 'dagre';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { showResourceGraphPermission } from '@terasky/backstage-plugin-kubernetes-resources-common';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { SidePanel } from './SidePanel/SidePanel';
+import { kubernetesResourcesTranslationRef } from '../translation';
 
 interface DependencyResource {
   kind: string;
@@ -74,11 +73,12 @@ const getLayoutedElements = (nodes: any[], edges: any[]) => {
 
 const KubernetesResourceGraph = () => {
     const { entity } = useEntity();
-    const theme = useTheme();
+    const isDark = useThemeMode() === 'dark';
+    const { t } = useTranslationRef(kubernetesResourcesTranslationRef);
     const kubernetesApi = useApi(kubernetesApiRef);
-    const identityApi = useApi(identityApiRef);
-    const configApi = useApi(configApiRef); // Move this to the top level
-    const config = useApi(configApiRef);
+    const identityApi = useApi(coreApis.identity);
+    const configApi = useApi(coreApis.config); // Move this to the top level
+    const config = useApi(coreApis.config);
     const enablePermissions = config.getOptionalBoolean('kubernetesResources.enablePermissions') ?? false;
     const annotationPrefix = config.getOptionalString('kubernetesResources.annotationPrefix') ?? 'terasky.backstage.io';
     const [resources, setResources] = useState<Array<KubernetesObject>>([]);
@@ -166,8 +166,8 @@ const KubernetesResourceGraph = () => {
             position: { x: 0, y: 0 },
             style: { 
                 border: '2px solid blue',
-                backgroundColor: theme.palette.background.paper,
-                color: theme.palette.text.primary,
+                backgroundColor: 'var(--bui-bg-neutral-1)',
+                color: 'var(--bui-fg-primary)',
             },
         }));
 
@@ -192,7 +192,7 @@ const KubernetesResourceGraph = () => {
                     target: targetResource.metadata?.uid || `${targetResource.kind}-${targetResource.metadata?.name}`,
                     type: 'default',
                     animated: true,
-                    style: { stroke: theme.palette.primary.main }
+                    style: { stroke: 'var(--bui-accent-bg)' }
                 }] : [];
 
                 // Recursively create edges for the dependant's dependants
@@ -317,15 +317,15 @@ const KubernetesResourceGraph = () => {
         return <Progress />;
     }
     if (!canShowResourceGraph) {
-        return <Text>You don't have permissions to view the resource graph</Text>;
+        return <Text>{t('resourceGraph.noPermission')}</Text>;
     }
 
     const eventColumns: TableColumn<any>[] = [
-        { title: 'Type', field: 'type' },
-        { title: 'Reason', field: 'reason' },
-        { title: 'Message', field: 'message' },
-        { title: 'First Seen', field: 'firstTimestamp' },
-        { title: 'Last Seen', field: 'lastTimestamp' },
+        { title: t('eventsTable.columns.type'), field: 'type' },
+        { title: t('eventsTable.columns.reason'), field: 'reason' },
+        { title: t('eventsTable.columns.message'), field: 'message' },
+        { title: t('eventsTable.columns.firstSeen'), field: 'firstTimestamp' },
+        { title: t('eventsTable.columns.lastSeen'), field: 'lastTimestamp' },
     ];
 
     return (
@@ -338,45 +338,45 @@ const KubernetesResourceGraph = () => {
                     style={{ width: '100%', height: '100%' }}
                 >
                     <MiniMap
-                        nodeColor={theme.palette.type === 'dark' ? '#fff' : '#000'}
-                        nodeStrokeColor={theme.palette.type === 'dark' ? '#fff' : '#000'}
+                        nodeColor={isDark ? '#fff' : '#000'}
+                        nodeStrokeColor={isDark ? '#fff' : '#000'}
                         nodeBorderRadius={2}
-                        style={{ backgroundColor: theme.palette.background.default }}
+                        style={{ backgroundColor: 'var(--bui-bg-app)' }}
                     />
-                    <Controls style={{ backgroundColor: theme.palette.background.default, color: theme.palette.text.primary }} />
-                    <Background color={theme.palette.type === 'dark' ? '#fff' : '#000'} />
+                    <Controls style={{ backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)' }} />
+                    <Background color={isDark ? '#fff' : '#000'} />
                 </ReactFlow>
             </div>
-            <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
-                <Box style={{ width: '50vw', padding: 'var(--bui-space-4)', backgroundColor: theme.palette.background.default, color: theme.palette.text.primary }}>
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label={t('detailsPanel.ariaLabel')}>
+                <Box style={{ width: '50vw', padding: 'var(--bui-space-4)', backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)' }}>
                     {selectedResource && (
                         <>
                             <Flex align="center" justify="between" style={{ marginBottom: 'var(--bui-space-4)' }}>
-                                <Text variant="title-small" weight="bold">Kubernetes Manifest</Text>
-                                <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+                                <Text variant="title-small" weight="bold">{t('detailsPanel.manifestTitle')}</Text>
+                                <ButtonIcon aria-label={t('detailsPanel.closeAriaLabel')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
                             </Flex>
                             <Box style={{ maxHeight: '40em', overflow: 'auto', border: '1px solid var(--bui-border-1)', padding: 'var(--bui-space-2)' }}>
                                 <Box mb="4">
-                                    <Text variant="title-x-small" weight="bold">Actions</Text>
+                                    <Text variant="title-x-small" weight="bold">{t('resourceGraph.actionsTitle')}</Text>
                                     <Flex gap="2" mt="2">
-                                        <CopyTextButton text={YAML.dump(removeManagedFields(selectedResource))} aria-label="Copy manifest to clipboard" />
+                                        <CopyTextButton text={YAML.dump(removeManagedFields(selectedResource))} aria-label={t('detailsPanel.copyManifestAriaLabel')} />
                                         <Button variant="primary" onPress={() => handleDownloadYaml(selectedResource)}>
-                                            Download YAML
+                                            {t('detailsPanel.downloadYamlButton')}
                                         </Button>
                                     </Flex>
                                 </Box>
-                                <SyntaxHighlighter language="yaml" style={theme.palette.type === 'dark' ? dark : docco}>
+                                <SyntaxHighlighter language="yaml" style={isDark ? dark : docco}>
                                     {YAML.dump(removeManagedFields(selectedResource))}
                                 </SyntaxHighlighter>
                             </Box>
-                            <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-4)', display: 'block', marginTop: 'var(--bui-space-4)' }}>Kubernetes Events</Text>
+                            <Text variant="title-small" weight="bold" style={{ marginBottom: 'var(--bui-space-4)', display: 'block', marginTop: 'var(--bui-space-4)' }}>{t('detailsPanel.eventsTitle')}</Text>
                             <Box style={{ maxHeight: '40em', overflow: 'auto', border: '1px solid var(--bui-border-1)', padding: 'var(--bui-space-2)' }}>
                                 <Table options={{ search: false, paging: false }} columns={eventColumns} data={events} />
                             </Box>
                         </>
                     )}
                 </Box>
-            </Drawer>
+            </SidePanel>
         </ReactFlowProvider>
     );
 };

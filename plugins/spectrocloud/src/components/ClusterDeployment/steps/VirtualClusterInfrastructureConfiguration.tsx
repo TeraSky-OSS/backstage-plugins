@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Box, Combobox, Grid, NumberField, Text, TextField } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { ClusterDeploymentState } from '../types';
+import { spectroCloudTranslationRef } from '../../../translation';
 
 interface ClusterGroup {
   metadata: {
@@ -35,10 +36,11 @@ export const VirtualClusterInfrastructureConfiguration = ({
   state,
   onChange,
 }: VirtualClusterInfrastructureConfigurationProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [clusterGroups, setClusterGroups] = useState<ClusterGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message?: string }>();
 
   useEffect(() => {
     const fetchClusterGroups = async () => {
@@ -50,7 +52,7 @@ export const VirtualClusterInfrastructureConfiguration = ({
         setClusterGroups(groups);
         setError(undefined);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load cluster groups');
+        setError({ message: err instanceof Error ? err.message : undefined });
       } finally {
         setLoading(false);
       }
@@ -72,7 +74,10 @@ export const VirtualClusterInfrastructureConfiguration = ({
   if (error) {
     return (
       <Box p="4">
-        <Alert status="danger" description={error} />
+        <Alert
+          status="danger"
+          description={error.message ?? t('virtualClusterInfrastructure.loadError')}
+        />
       </Box>
     );
   }
@@ -92,22 +97,22 @@ export const VirtualClusterInfrastructureConfiguration = ({
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Virtual Cluster Configuration
+        {t('virtualClusterInfrastructure.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Configure your virtual cluster settings
+          {t('virtualClusterInfrastructure.description')}
         </Text>
       </Box>
 
       {/* Virtual Cluster Name */}
       <Box mb="4">
         <TextField
-          label="Virtual cluster name *"
+          label={t('virtualClusterInfrastructure.clusterNameLabel')}
           value={clusterName}
           onChange={value => onChange({ clusterName: value })}
           isRequired
-          description="Enter a unique name for your virtual cluster (lowercase alphanumeric and hyphens only)"
+          description={t('virtualClusterInfrastructure.clusterNameDescription')}
           isInvalid={clusterName !== '' && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(clusterName)}
         />
       </Box>
@@ -121,15 +126,15 @@ export const VirtualClusterInfrastructureConfiguration = ({
             description:
               g.metadata.annotations?.['scope.name'] ||
               g.metadata.annotations?.projectName ||
-              'PROJECT',
+              t('virtualClusterInfrastructure.projectScope'),
           }))}
-          label="Select cluster group *"
+          label={t('virtualClusterInfrastructure.clusterGroupLabel')}
           isRequired
-          description={`${clusterGroups.length} cluster group${
-            clusterGroups.length !== 1 ? 's' : ''
-          } available`}
-          selectedKey={state.cloudConfig.clusterGroupUid ?? null}
-          onSelectionChange={(key: Key | null) => {
+          description={t('virtualClusterInfrastructure.clusterGroupsAvailable', {
+            count: clusterGroups.length,
+          })}
+          value={state.cloudConfig.clusterGroupUid ?? null}
+          onChange={(key: Key | null) => {
             if (key !== null) {
               const newValue = clusterGroups.find(g => g.metadata.uid === key);
               if (newValue) {
@@ -152,13 +157,13 @@ export const VirtualClusterInfrastructureConfiguration = ({
       <Box mt="8">
         <Box mb="2">
           <Text variant="title-small" weight="bold" as="div">
-            Resource Quotas
+            {t('virtualClusterInfrastructure.resourceQuotas')}
           </Text>
         </Box>
         <Grid.Root columns="12" gap="6">
           <Grid.Item colSpan={{ initial: '12', sm: '4' }}>
             <NumberField
-              label="CPU (cores) *"
+              label={t('virtualClusterInfrastructure.cpuLabel')}
               value={cpuCores}
               onChange={value =>
                 onChange({
@@ -171,13 +176,13 @@ export const VirtualClusterInfrastructureConfiguration = ({
               isRequired
               minValue={1}
               step={1}
-              description="Number of CPU cores"
+              description={t('virtualClusterInfrastructure.cpuDescription')}
               isInvalid={cpuCores !== undefined && cpuCores <= 0}
             />
           </Grid.Item>
           <Grid.Item colSpan={{ initial: '12', sm: '4' }}>
             <NumberField
-              label="Memory (GiB) *"
+              label={t('virtualClusterInfrastructure.memoryLabel')}
               value={memoryGiB}
               onChange={value =>
                 onChange({
@@ -190,13 +195,13 @@ export const VirtualClusterInfrastructureConfiguration = ({
               isRequired
               minValue={1}
               step={1}
-              description="Memory in GiB"
+              description={t('virtualClusterInfrastructure.memoryDescription')}
               isInvalid={memoryGiB !== undefined && memoryGiB <= 0}
             />
           </Grid.Item>
           <Grid.Item colSpan={{ initial: '12', sm: '4' }}>
             <NumberField
-              label="Storage (GiB) *"
+              label={t('virtualClusterInfrastructure.storageLabel')}
               value={storageGiB}
               onChange={value =>
                 onChange({
@@ -209,7 +214,7 @@ export const VirtualClusterInfrastructureConfiguration = ({
               isRequired
               minValue={1}
               step={1}
-              description="Storage in GiB"
+              description={t('virtualClusterInfrastructure.storageDescription')}
               isInvalid={storageGiB !== undefined && storageGiB <= 0}
             />
           </Grid.Item>
@@ -219,19 +224,22 @@ export const VirtualClusterInfrastructureConfiguration = ({
           <Box mt="4">
             <Alert
               status="info"
-              description={
-                <>
-                  Cluster Group Limits: CPU:{' '}
-                  {selectedGroup.status.limitConfig.cpuMilliCore
+              description={t('virtualClusterInfrastructure.clusterGroupLimits', {
+                cpu: String(
+                  selectedGroup.status.limitConfig.cpuMilliCore
                     ? Math.floor(selectedGroup.status.limitConfig.cpuMilliCore / 1000)
-                    : 'N/A'}{' '}
-                  cores, Memory:{' '}
-                  {selectedGroup.status.limitConfig.memoryMiB
+                    : t('virtualClusterInfrastructure.notAvailable'),
+                ),
+                memory: String(
+                  selectedGroup.status.limitConfig.memoryMiB
                     ? Math.floor(selectedGroup.status.limitConfig.memoryMiB / 1024)
-                    : 'N/A'}{' '}
-                  GiB, Storage: {selectedGroup.status.limitConfig.storageGiB || 'N/A'} GiB
-                </>
-              }
+                    : t('virtualClusterInfrastructure.notAvailable'),
+                ),
+                storage: String(
+                  selectedGroup.status.limitConfig.storageGiB ||
+                    t('virtualClusterInfrastructure.notAvailable'),
+                ),
+              })}
             />
           </Box>
         )}

@@ -1,4 +1,11 @@
 import { Component, ReactNode } from 'react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
+
+function MonacoErrorFallback() {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
+  return <div>{t('yamlEditor.editorError')}</div>;
+}
 
 interface Props {
   children: ReactNode;
@@ -47,7 +54,7 @@ export class MonacoErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      return <div>Editor encountered an error. Please refresh the page.</div>;
+      return <MonacoErrorFallback />;
     }
 
     return this.props.children;

@@ -2,9 +2,9 @@
 
 This guide covers the configuration options available for the VCF Automation frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## Frontend System
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected as described below.
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported). Once added to your app's `features`, it is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected as described below.
 
 ## Configuration
 
@@ -203,4 +203,95 @@ The YAML editor supports any Kubernetes resource type available in CCI Superviso
 
 **Save fails**: Verify YAML syntax is valid and user has write permissions in VCF Automation
 
+## Translations
+
+Every user-visible string in the plugin (card and tab titles, labels, table columns, buttons,
+dialogs and notifications) comes from the translation ref `vcfAutomationTranslationRef`, whose id is
+`vcf-automation`. The plugin ships English only. To add another language, or to change the English
+wording, add a `TranslationBlueprint` extension to your app:
+
+```ts
+// packages/app/src/translations/vcfAutomation.ts
+import {
+  createFrontendModule,
+  createTranslationResource,
+} from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { vcfAutomationTranslationRef } from '@terasky/backstage-plugin-vcf-automation';
+
+const vcfAutomationTranslations = TranslationBlueprint.make({
+  name: 'vcf-automation-translations',
+  params: {
+    resource: createTranslationResource({
+      ref: vcfAutomationTranslationRef,
+      translations: {
+        de: () => import('./vcf-automation-de'),
+      },
+    }),
+  },
+});
+
+// Pass this to createApp({ features: [...] })
+export const vcfAutomationTranslationsModule = createFrontendModule({
+  pluginId: 'app',
+  extensions: [vcfAutomationTranslations],
+});
+```
+
+```ts
+// packages/app/src/translations/vcf-automation-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '@terasky/backstage-plugin-vcf-automation';
+
+export default createTranslationMessages({
+  ref: vcfAutomationTranslationRef,
+  full: false, // only override the keys listed here
+  messages: {
+    'entityContent.deploymentDetails': 'VCF-Bereitstellungsdetails',
+    'deploymentOverview.title': 'VCF Automation Bereitstellung',
+    'common.noResourceDetails': 'Keine Ressourcendetails verfügbar.',
+    'powerManagement.powerOn': 'Einschalten',
+  },
+});
+```
+
+Message keys are the dotted paths of the nested messages, and values can use the same
+`{{placeholders}}` as the English text. The full list of keys and their English defaults is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/vcf-automation/src/translation.ts).
+
 For installation instructions, refer to the [Installation Guide](./install.md).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { vcfAutomationTranslationRef } from '@terasky/backstage-plugin-vcf-automation';
+
+export const vcfAutomationWording = TranslationBlueprint.make({
+  name: 'vcf-automation-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: vcfAutomationTranslationRef,
+      messages: {
+        'entityContent.deploymentDetails': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```

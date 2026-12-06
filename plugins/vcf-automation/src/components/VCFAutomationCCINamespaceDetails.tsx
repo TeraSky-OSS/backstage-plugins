@@ -1,4 +1,6 @@
 import { useEntity } from '@backstage/plugin-catalog-react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import {
   InfoCard,
   StructuredMetadataTable,
@@ -37,6 +39,7 @@ interface Condition {
 
 export const VCFAutomationCCINamespaceDetails = () => {
   const { entity } = useEntity();
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
 
   const resourceProperties = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-resource-properties'];
   const supervisorNamespaceData = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-supervisor-namespace-data'];
@@ -67,8 +70,8 @@ export const VCFAutomationCCINamespaceDetails = () => {
 
   if (!namespaceData) {
     return (
-      <InfoCard title={`CCI Supervisor Namespace Details${isStandalone ? ' (Standalone)' : ''}`}>
-        <Text>No namespace data available.</Text>
+      <InfoCard title={isStandalone ? t('cciNamespace.detailsTitleStandalone') : t('cciNamespace.detailsTitle')}>
+        <Text>{t('cciNamespace.noData')}</Text>
       </InfoCard>
     );
   }
@@ -87,42 +90,42 @@ export const VCFAutomationCCINamespaceDetails = () => {
   };
 
   const basicInfo = {
-    'Namespace Name': namespaceData.name || 'Unknown',
-    'Resource ID': namespaceData.id || 'Unknown',
-    'Resource Link': namespaceData.resourceLink || 'Not available',
-    'Phase': namespacePhase || status?.phase || 'Unknown',
-    'State': resourceState || 'Unknown',
-    'Sync Status': syncStatus || 'Unknown',
-    'Created At': createdAt ? new Date(createdAt).toLocaleString() : 'Unknown',
-    'Existing Resource': namespaceData.existing ? 'Yes' : 'No',
+    [t('cciNamespace.namespaceName')]: namespaceData.name || t('common.unknown'),
+    [t('cciNamespace.resourceId')]: namespaceData.id || t('common.unknown'),
+    [t('cciNamespace.resourceLink')]: namespaceData.resourceLink || t('common.notAvailable'),
+    [t('common.phase')]: namespacePhase || status?.phase || t('common.unknown'),
+    [t('common.state')]: resourceState || t('common.unknown'),
+    [t('common.syncStatus')]: syncStatus || t('common.unknown'),
+    [t('common.createdAt')]: createdAt ? new Date(createdAt).toLocaleString() : t('common.unknown'),
+    [t('cciNamespace.existingResource')]: namespaceData.existing ? t('common.yes') : t('common.no'),
   };
 
   const infrastructureInfo = {
-    'Infrastructure ID': metadata?.['infrastructure.cci.vmware.com/id'] || 'Not available',
-    'Project ID': metadata?.['infrastructure.cci.vmware.com/project-id'] || 'Not available',
-    'Endpoint URL': namespaceEndpoint || status?.namespaceEndpointURL || 'Not available',
+    [t('cciNamespace.infrastructureId')]: metadata?.['infrastructure.cci.vmware.com/id'] || t('common.notAvailable'),
+    [t('common.projectId')]: metadata?.['infrastructure.cci.vmware.com/project-id'] || t('common.notAvailable'),
+    [t('cciNamespace.endpointUrl')]: namespaceEndpoint || status?.namespaceEndpointURL || t('common.notAvailable'),
   };
 
   const vmClassColumns: TableColumn<VMClass>[] = [
-    { title: 'VM Class Name', field: 'name' },
+    { title: t('cciNamespace.vmClassNameColumn'), field: 'name' },
   ];
 
   const storageClassColumns: TableColumn<StorageClass>[] = [
-    { title: 'Storage Class Name', field: 'name' },
-    { title: 'Limit', field: 'limit' },
+    { title: t('cciNamespace.storageClassNameColumn'), field: 'name' },
+    { title: t('cciNamespace.limitColumn'), field: 'limit' },
   ];
 
   const zoneColumns: TableColumn<Zone>[] = [
-    { title: 'Zone Name', field: 'name' },
-    { title: 'CPU Limit', field: 'cpuLimit' },
-    { title: 'CPU Reservation', field: 'cpuReservation' },
-    { title: 'Memory Limit', field: 'memoryLimit' },
-    { title: 'Memory Reservation', field: 'memoryReservation' },
+    { title: t('cciNamespace.zoneNameColumn'), field: 'name' },
+    { title: t('cciNamespace.cpuLimit'), field: 'cpuLimit' },
+    { title: t('cciNamespace.cpuReservation'), field: 'cpuReservation' },
+    { title: t('cciNamespace.memoryLimit'), field: 'memoryLimit' },
+    { title: t('cciNamespace.memoryReservation'), field: 'memoryReservation' },
   ];
 
   const conditionColumns: TableColumn<Condition>[] = [
     {
-      title: 'Status',
+      title: t('common.status'),
       field: 'status',
       render: (rowData) => (
         <Flex align="center" gap="2">
@@ -131,29 +134,29 @@ export const VCFAutomationCCINamespaceDetails = () => {
         </Flex>
       ),
     },
-    { title: 'Type', field: 'type' },
-    { title: 'Last Transition', field: 'lastTransitionTime' },
-    { title: 'Reason', field: 'reason' },
-    { title: 'Message', field: 'message' },
+    { title: t('common.type'), field: 'type' },
+    { title: t('cciNamespace.lastTransitionColumn'), field: 'lastTransitionTime' },
+    { title: t('cciNamespace.reasonColumn'), field: 'reason' },
+    { title: t('cciNamespace.messageColumn'), field: 'message' },
   ];
 
   return (
     <Grid.Root columns="12" gap="5">
       <Grid.Item colSpan="12">
-        <InfoCard title="Basic Information">
+        <InfoCard title={t('common.basicInformation')}>
           <StructuredMetadataTable metadata={basicInfo} />
         </InfoCard>
       </Grid.Item>
 
       <Grid.Item colSpan="12">
-        <InfoCard title="Infrastructure Details">
+        <InfoCard title={t('cciNamespace.infrastructureDetails')}>
           <StructuredMetadataTable metadata={infrastructureInfo} />
         </InfoCard>
       </Grid.Item>
 
       {status?.conditions && status.conditions.length > 0 && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Namespace Conditions">
+          <InfoCard title={t('cciNamespace.namespaceConditions')}>
             <Table
               columns={conditionColumns}
               data={status.conditions}
@@ -169,7 +172,7 @@ export const VCFAutomationCCINamespaceDetails = () => {
 
       {status?.vmClasses && status.vmClasses.length > 0 && (
         <Grid.Item colSpan={{ xs: '12', md: '6' }}>
-          <InfoCard title="Available VM Classes">
+          <InfoCard title={t('cciNamespace.availableVmClasses')}>
             <Table
               columns={vmClassColumns}
               data={status.vmClasses}
@@ -186,7 +189,7 @@ export const VCFAutomationCCINamespaceDetails = () => {
 
       {status?.storageClasses && status.storageClasses.length > 0 && (
         <Grid.Item colSpan={{ xs: '12', md: '6' }}>
-          <InfoCard title="Storage Classes">
+          <InfoCard title={t('cciNamespace.storageClasses')}>
             <Table
               columns={storageClassColumns}
               data={status.storageClasses}
@@ -202,7 +205,7 @@ export const VCFAutomationCCINamespaceDetails = () => {
 
       {status?.zones && status.zones.length > 0 && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Resource Zones">
+          <InfoCard title={t('cciNamespace.resourceZones')}>
             <Table
               columns={zoneColumns}
               data={status.zones}
@@ -218,16 +221,16 @@ export const VCFAutomationCCINamespaceDetails = () => {
 
       {status && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Namespace Status Summary">
+          <InfoCard title={t('cciNamespace.statusSummary')}>
             <Grid.Root columns="12" gap="4">
               <Grid.Item colSpan={{ xs: '12', sm: '6', md: '3' }}>
                 <Card>
                   <CardBody>
                     <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                      Phase
+                      {t('common.phase')}
                     </Text>
                     <Text variant="title-large" weight="bold" style={{ display: 'block' }}>
-                      {status.phase || 'Unknown'}
+                      {status.phase || t('common.unknown')}
                     </Text>
                   </CardBody>
                 </Card>
@@ -236,7 +239,7 @@ export const VCFAutomationCCINamespaceDetails = () => {
                 <Card>
                   <CardBody>
                     <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                      VM Classes
+                      {t('cciNamespace.vmClasses')}
                     </Text>
                     <Text variant="title-large" weight="bold" style={{ display: 'block' }}>
                       {status.vmClasses?.length || 0}
@@ -248,7 +251,7 @@ export const VCFAutomationCCINamespaceDetails = () => {
                 <Card>
                   <CardBody>
                     <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                      Storage Classes
+                      {t('cciNamespace.storageClasses')}
                     </Text>
                     <Text variant="title-large" weight="bold" style={{ display: 'block' }}>
                       {status.storageClasses?.length || 0}
@@ -260,7 +263,7 @@ export const VCFAutomationCCINamespaceDetails = () => {
                 <Card>
                   <CardBody>
                     <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                      Zones
+                      {t('cciNamespace.zones')}
                     </Text>
                     <Text variant="title-large" weight="bold" style={{ display: 'block' }}>
                       {status.zones?.length || 0}

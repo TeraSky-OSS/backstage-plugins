@@ -1,13 +1,13 @@
 import { useState, useMemo, useCallback } from 'react';
 import {
   useApi,
-  appTreeApiRef,
+  coreApis,
   AppTree,
-  ExtensionAttachTo,
+  Extension,
+  TranslationFunction,
+  useTranslationRef,
 } from '@backstage/frontend-plugin-api';
 import {
-  Content,
-  Page,
   Table as BackstageTable,
   TableColumn,
 } from '@backstage/core-components';
@@ -17,6 +17,7 @@ import {
   ButtonIcon,
   Card,
   CardBody,
+  Container,
   Flex,
   Select,
   Text,
@@ -43,8 +44,12 @@ import {
   RiTableLine,
 } from '@remixicon/react';
 import styles from './FrontendExtensionsExplorerPage.module.css';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
+import { SidePanel } from '../SidePanel/SidePanel';
+import { frontendExtensionsExplorerTranslationRef } from '../../translation';
+
+type ExplorerT = TranslationFunction<
+  typeof frontendExtensionsExplorerTranslationRef.T
+>;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -53,6 +58,7 @@ import { Drawer } from '@material-ui/core';
 interface ExtensionInfo {
   id: string;
   pluginId: string;
+  /** Extension kind, the prefix of the extension ID (e.g. `page`). */
   extensionType: string;
   isDisabled: boolean;
   isInstantiated: boolean;
@@ -68,29 +74,32 @@ type ViewMode = 'cards' | 'table';
 // Helpers
 // ---------------------------------------------------------------------------
 
-const EXTENSION_TYPE_LABELS: Record<string, string> = {
-  page: 'Page',
-  'nav-item': 'Nav Item',
-  'entity-content': 'Entity Content',
-  'entity-card': 'Entity Card',
-  'entity-header-card': 'Entity Header Card',
-  'entity-switch': 'Entity Switch',
-  api: 'API',
-  nav: 'Nav',
-  app: 'App',
-  'sign-in-page': 'Sign-In Page',
-  'plugin-header-action': 'Plugin Header Action',
-  'search-result-list-item': 'Search Result Item',
-  'search-filter': 'Search Filter',
-  'scaffold-field': 'Scaffold Field',
-  'scaffolder-action': 'Scaffolder Action',
-  'scaffolder-step': 'Scaffolder Step',
-  theme: 'Theme',
-  'translation-resource': 'Translation',
-  'feature-flag': 'Feature Flag',
-};
+const EXTENSION_TYPE_MESSAGE_KEYS = {
+  page: 'extensionTypes.page',
+  'nav-item': 'extensionTypes.navItem',
+  'entity-content': 'extensionTypes.entityContent',
+  'entity-card': 'extensionTypes.entityCard',
+  'entity-header-card': 'extensionTypes.entityHeaderCard',
+  'entity-switch': 'extensionTypes.entitySwitch',
+  api: 'extensionTypes.api',
+  nav: 'extensionTypes.nav',
+  app: 'extensionTypes.app',
+  'sign-in-page': 'extensionTypes.signInPage',
+  'plugin-header-action': 'extensionTypes.pluginHeaderAction',
+  'search-result-list-item': 'extensionTypes.searchResultListItem',
+  'search-filter': 'extensionTypes.searchFilter',
+  'scaffold-field': 'extensionTypes.scaffoldField',
+  'scaffolder-action': 'extensionTypes.scaffolderAction',
+  'scaffolder-step': 'extensionTypes.scaffolderStep',
+  theme: 'extensionTypes.theme',
+  'translation-resource': 'extensionTypes.translationResource',
+  'feature-flag': 'extensionTypes.featureFlag',
+} as const satisfies Record<string, string>;
 
-function normalizeAttachTo(attachTo: ExtensionAttachTo): { id: string; input: string } {
+/** Placeholder plugin ID for extensions that don't belong to a plugin. */
+const CORE_PLUGIN_ID = '(core)';
+
+function normalizeAttachTo(attachTo: Extension<unknown>['attachTo']): { id: string; input: string } {
   if (Array.isArray(attachTo)) {
     return attachTo[0] ?? { id: '', input: '' };
   }
@@ -98,8 +107,17 @@ function normalizeAttachTo(attachTo: ExtensionAttachTo): { id: string; input: st
 }
 
 function getExtensionType(id: string): string {
-  const prefix = id.split(':')[0];
-  if (EXTENSION_TYPE_LABELS[prefix]) return EXTENSION_TYPE_LABELS[prefix];
+  return id.split(':')[0];
+}
+
+function extensionTypeLabel(prefix: string, t: ExplorerT): string {
+  if (Object.hasOwn(EXTENSION_TYPE_MESSAGE_KEYS, prefix)) {
+    return t(
+      EXTENSION_TYPE_MESSAGE_KEYS[
+        prefix as keyof typeof EXTENSION_TYPE_MESSAGE_KEYS
+      ],
+    );
+  }
   // Capitalise each hyphenated word as fallback
   return prefix
     .split('-')
@@ -114,7 +132,7 @@ function buildExtensions(tree: AppTree): ExtensionInfo[] {
     const attach = spec.attachTo ? normalizeAttachTo(spec.attachTo) : { id: '', input: '' };
     result.push({
       id: spec.id,
-      pluginId: spec.plugin?.pluginId ?? '(core)',
+      pluginId: spec.plugin?.pluginId ?? CORE_PLUGIN_ID,
       extensionType: getExtensionType(spec.id),
       isDisabled: spec.disabled,
       isInstantiated: !!node.instance,
@@ -127,6 +145,10 @@ function buildExtensions(tree: AppTree): ExtensionInfo[] {
     });
   }
   return result;
+}
+
+function pluginLabel(pluginId: string, t: ExplorerT): string {
+  return pluginId === CORE_PLUGIN_ID ? t('corePluginId') : pluginId;
 }
 
 function formatJson(value: unknown): string {
@@ -150,16 +172,16 @@ function getStatus(ext: ExtensionInfo): ExtensionStatus {
   return 'enabled';
 }
 
-function statusDescription(ext: ExtensionInfo): string {
-  if (ext.isDisabled) return 'Marked disabled in configuration';
-  if (ext.isInstantiated) return 'Active and instantiated';
-  return 'Enabled but not instantiated (may depend on context)';
+function statusDescription(ext: ExtensionInfo, t: ExplorerT): string {
+  if (ext.isDisabled) return t('status.disabledDescription');
+  if (ext.isInstantiated) return t('status.enabledDescription');
+  return t('status.notRunningDescription');
 }
 
-function statusLabel(status: ExtensionStatus): string {
-  if (status === 'enabled') return 'Enabled';
-  if (status === 'disabled') return 'Disabled';
-  return 'Not Running';
+function statusLabel(status: ExtensionStatus, t: ExplorerT): string {
+  if (status === 'enabled') return t('status.enabled');
+  if (status === 'disabled') return t('status.disabled');
+  return t('status.notRunning');
 }
 
 function statusClassName(status: ExtensionStatus): string {
@@ -169,21 +191,23 @@ function statusClassName(status: ExtensionStatus): string {
 }
 
 function StatusChip({ ext, className }: { ext: ExtensionInfo; className?: string }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const status = getStatus(ext);
   return (
     <Badge className={`${statusClassName(status)} ${className ?? ''}`}>
-      {statusLabel(status)}
+      {statusLabel(status, t)}
     </Badge>
   );
 }
 
 function StatusIcon({ ext }: { ext: ExtensionInfo }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const status = getStatus(ext);
   if (status === 'enabled') {
     return (
       <TooltipTrigger>
         <RiCheckboxCircleLine size={18} className={styles.statusEnabled} />
-        <Tooltip>Enabled</Tooltip>
+        <Tooltip>{t('status.enabled')}</Tooltip>
       </TooltipTrigger>
     );
   }
@@ -191,31 +215,32 @@ function StatusIcon({ ext }: { ext: ExtensionInfo }) {
     return (
       <TooltipTrigger>
         <RiCloseCircleLine size={18} className={styles.statusDisabled} />
-        <Tooltip>Disabled</Tooltip>
+        <Tooltip>{t('status.disabled')}</Tooltip>
       </TooltipTrigger>
     );
   }
   return (
     <TooltipTrigger>
       <RiShutDownLine size={18} className={styles.statusNotRunning} />
-      <Tooltip>Not Running (enabled but not instantiated)</Tooltip>
+      <Tooltip>{t('status.notRunningTooltip')}</Tooltip>
     </TooltipTrigger>
   );
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  Page: '#1565c0',
-  'Nav Item': '#6a1b9a',
-  'Entity Content': '#00838f',
-  'Entity Card': '#2e7d32',
-  API: '#e65100',
-  Nav: '#37474f',
-  App: '#4a148c',
-  'Sign-In Page': '#880e4f',
-  Theme: '#f57f17',
+  page: '#1565c0',
+  'nav-item': '#6a1b9a',
+  'entity-content': '#00838f',
+  'entity-card': '#2e7d32',
+  api: '#e65100',
+  nav: '#37474f',
+  app: '#4a148c',
+  'sign-in-page': '#880e4f',
+  theme: '#f57f17',
 };
 
 function TypeChip({ type, className }: { type: string; className?: string }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const bgColor = TYPE_COLORS[type] ?? '#546e7a';
   return (
     <Badge
@@ -225,7 +250,7 @@ function TypeChip({ type, className }: { type: string; className?: string }) {
         color: '#fff',
       }}
     >
-      {type}
+      {extensionTypeLabel(type, t)}
     </Badge>
   );
 }
@@ -241,21 +266,21 @@ function ExtensionDetailDrawer({
   ext: ExtensionInfo | null;
   onClose: () => void;
 }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   return (
-    <Drawer
-      anchor="right"
+    <SidePanel
       open={!!ext}
       onClose={onClose}
-      PaperProps={{ className: styles.drawerPaper }}
+      aria-label={t('drawer.ariaLabel')}
     >
       {ext && (
-        <>
+        <div className={styles.drawerPaper}>
           <div className={styles.drawerHeader}>
             <Text as="h6" className={styles.drawerTitle}>
               {ext.id}
             </Text>
             <ButtonIcon
-              aria-label="Close"
+              aria-label={t('drawer.close')}
               size="small"
               variant="tertiary"
               icon={<RiCloseLine />}
@@ -266,21 +291,25 @@ function ExtensionDetailDrawer({
           <hr className={styles.divider} />
 
           <div className={styles.drawerSection}>
-            <Text className={styles.drawerLabel}>Plugin</Text>
-            <Text style={{ fontFamily: 'monospace' }}>{ext.pluginId}</Text>
+            <Text className={styles.drawerLabel}>{t('drawer.plugin')}</Text>
+            <Text style={{ fontFamily: 'monospace' }}>
+              {pluginLabel(ext.pluginId, t)}
+            </Text>
           </div>
 
           <div className={styles.drawerSection}>
-            <Text className={styles.drawerLabel}>Extension Type</Text>
+            <Text className={styles.drawerLabel}>
+              {t('drawer.extensionType')}
+            </Text>
             <TypeChip type={ext.extensionType} />
           </div>
 
           <div className={styles.drawerSection}>
-            <Text className={styles.drawerLabel}>Status</Text>
+            <Text className={styles.drawerLabel}>{t('drawer.status')}</Text>
             <Flex align="center" gap="2">
               <StatusChip ext={ext} />
               <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                {statusDescription(ext)}
+                {statusDescription(ext, t)}
               </Text>
             </Flex>
           </div>
@@ -288,26 +317,34 @@ function ExtensionDetailDrawer({
           <hr className={styles.divider} />
 
           <div className={styles.drawerSection}>
-            <Text className={styles.drawerLabel}>Attaches To</Text>
+            <Text className={styles.drawerLabel}>
+              {t('drawer.attachesTo')}
+            </Text>
             {ext.attachToId ? (
               <Text style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}>
                 <strong>{ext.attachToId}</strong>
                 {ext.attachToInput && (
                   <span style={{ color: 'var(--bui-fg-secondary)' }}>
                     {' '}
-                    → input: <em>{ext.attachToInput}</em>
+                    {t('drawer.attachInput', {
+                      input: <em>{ext.attachToInput}</em>,
+                    })}
                   </span>
                 )}
               </Text>
             ) : (
-              <Text style={{ color: 'var(--bui-fg-secondary)' }}>None (root node)</Text>
+              <Text style={{ color: 'var(--bui-fg-secondary)' }}>
+                {t('drawer.rootNode')}
+              </Text>
             )}
           </div>
 
           {ext.dataRefs.length > 0 && (
             <div className={styles.drawerSection}>
               <Text className={styles.drawerLabel}>
-                Output Data Refs ({ext.dataRefs.length})
+                {t('drawer.outputDataRefs', {
+                  total: String(ext.dataRefs.length),
+                })}
               </Text>
               <Flex gap="1" style={{ flexWrap: 'wrap' }}>
                 {ext.dataRefs.map(ref => (
@@ -320,18 +357,20 @@ function ExtensionDetailDrawer({
           )}
 
           <div className={styles.drawerSection}>
-            <Text className={styles.drawerLabel}>Current Config</Text>
+            <Text className={styles.drawerLabel}>
+              {t('drawer.currentConfig')}
+            </Text>
             {ext.config !== undefined && ext.config !== null ? (
               <pre className={styles.codeBlock}>{formatJson(ext.config)}</pre>
             ) : (
               <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                No config applied (using extension defaults)
+                {t('drawer.noConfig')}
               </Text>
             )}
           </div>
-        </>
+        </div>
       )}
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -346,22 +385,33 @@ function StatsBar({
   extensions: ExtensionInfo[];
   plugins: string[];
 }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const enabled = extensions.filter(e => !e.isDisabled && e.isInstantiated).length;
   const disabled = extensions.filter(e => e.isDisabled).length;
   const notRunning = extensions.filter(e => !e.isDisabled && !e.isInstantiated).length;
 
   const stats = [
-    { label: 'Plugins', value: plugins.length, color: '#1565c0' },
-    { label: 'Extensions', value: extensions.length, color: '#78909c' },
-    { label: 'Enabled', value: enabled, color: '#2e7d32' },
-    { label: 'Disabled', value: disabled, color: '#c62828' },
-    { label: 'Not Running', value: notRunning, color: '#e65100' },
+    { key: 'plugins', label: t('stats.plugins'), value: plugins.length, color: '#1565c0' },
+    {
+      key: 'extensions',
+      label: t('stats.extensions'),
+      value: extensions.length,
+      color: '#78909c',
+    },
+    { key: 'enabled', label: t('stats.enabled'), value: enabled, color: '#2e7d32' },
+    { key: 'disabled', label: t('stats.disabled'), value: disabled, color: '#c62828' },
+    {
+      key: 'notRunning',
+      label: t('stats.notRunning'),
+      value: notRunning,
+      color: '#e65100',
+    },
   ];
 
   return (
     <div className={styles.statsContainer}>
       {stats.map(s => (
-        <Card key={s.label} className={styles.statCard}>
+        <Card key={s.key} className={styles.statCard}>
           <CardBody>
             <Text className={styles.statNumber} style={{ color: s.color }}>
               {s.value}
@@ -385,6 +435,7 @@ function ExtensionRow({
   ext: ExtensionInfo;
   onClick: () => void;
 }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const isDisabled = getStatus(ext) !== 'enabled';
   const [copied, setCopied] = useState(false);
 
@@ -417,13 +468,17 @@ function ExtensionRow({
       </TooltipTrigger>
       <TooltipTrigger>
         <ButtonIcon
-          aria-label={copied ? 'Copied' : 'Copy extension ID'}
+          aria-label={
+            copied ? t('extensionRow.copiedAriaLabel') : t('extensionRow.copyId')
+          }
           size="small"
           variant="tertiary"
           icon={copied ? <RiCheckLine /> : <RiFileCopyLine />}
           onPress={handleCopy}
         />
-        <Tooltip>{copied ? 'Copied!' : 'Copy extension ID'}</Tooltip>
+        <Tooltip>
+          {copied ? t('extensionRow.copiedTooltip') : t('extensionRow.copyId')}
+        </Tooltip>
       </TooltipTrigger>
       <TypeChip type={ext.extensionType} className={styles.typeChip} />
     </div>
@@ -447,6 +502,7 @@ function PluginCard({
   isCollapsed: boolean;
   onToggleCollapse: () => void;
 }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const enabledCount = extensions.filter(e => getStatus(e) === 'enabled').length;
   const disabledCount = extensions.filter(e => getStatus(e) === 'disabled').length;
 
@@ -462,13 +518,18 @@ function PluginCard({
         }}
       >
         <RiPuzzleLine size={18} className={styles.pluginIcon} />
-        <Text className={styles.pluginTitle}>{pluginId}</Text>
+        <Text className={styles.pluginTitle}>{pluginLabel(pluginId, t)}</Text>
         <Text className={styles.pluginCount}>
-          {extensions.length} extensions &nbsp;·&nbsp; {enabledCount} enabled &nbsp;·&nbsp;{' '}
-          {disabledCount} disabled
+          {t('pluginCard.counts', {
+            extensions: String(extensions.length),
+            enabled: String(enabledCount),
+            disabled: String(disabledCount),
+          })}
         </Text>
         <ButtonIcon
-          aria-label={isCollapsed ? 'Expand' : 'Collapse'}
+          aria-label={
+            isCollapsed ? t('pluginCard.expand') : t('pluginCard.collapse')
+          }
           size="small"
           variant="tertiary"
           icon={isCollapsed ? <RiArrowDownSLine /> : <RiArrowUpSLine />}
@@ -501,26 +562,29 @@ function ExtensionTable({
   extensions: ExtensionInfo[];
   onRowClick: (ext: ExtensionInfo) => void;
 }) {
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
   const columns: TableColumn<ExtensionInfo>[] = [
     {
-      title: 'Extension ID',
+      title: t('table.extensionId'),
       field: 'id',
       render: ext => <span className={styles.tableIdCell}>{ext.id}</span>,
     },
     {
-      title: 'Plugin',
+      title: t('table.plugin'),
       field: 'pluginId',
       render: ext => (
-        <span style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{ext.pluginId}</span>
+        <span style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
+          {pluginLabel(ext.pluginId, t)}
+        </span>
       ),
     },
     {
-      title: 'Type',
+      title: t('table.type'),
       field: 'extensionType',
       render: ext => <TypeChip type={ext.extensionType} />,
     },
     {
-      title: 'Status',
+      title: t('table.status'),
       render: ext => (
         <Flex align="center" gap="1">
           <StatusIcon ext={ext} />
@@ -529,7 +593,7 @@ function ExtensionTable({
       ),
     },
     {
-      title: 'Attach To',
+      title: t('table.attachTo'),
       render: ext => (
         <span style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
           {ext.attachToId || '—'}
@@ -538,11 +602,13 @@ function ExtensionTable({
       ),
     },
     {
-      title: 'Config',
+      title: t('table.config'),
       render: ext =>
         ext.config !== undefined && ext.config !== null ? (
           <TooltipTrigger>
-            <Badge style={{ cursor: 'pointer' }}>View</Badge>
+            <Badge style={{ cursor: 'pointer' }}>
+              {t('table.viewConfig')}
+            </Badge>
             <Tooltip>
               <pre style={{ fontSize: '0.75rem', whiteSpace: 'pre-wrap', margin: 0 }}>
                 {formatJson(ext.config)}
@@ -572,7 +638,8 @@ function ExtensionTable({
 // ---------------------------------------------------------------------------
 
 export function FrontendExtensionsExplorerPage() {
-  const appTreeApi = useApi(appTreeApiRef);
+  const { t } = useTranslationRef(frontendExtensionsExplorerTranslationRef);
+  const appTreeApi = useApi(coreApis.appTree);
   const { tree } = appTreeApi.getTree();
 
   const allExtensions = useMemo(() => buildExtensions(tree), [tree]);
@@ -583,8 +650,15 @@ export function FrontendExtensionsExplorerPage() {
   );
 
   const allTypes = useMemo(
-    () => Array.from(new Set(allExtensions.map(e => e.extensionType))).sort(),
-    [allExtensions],
+    () =>
+      Array.from(new Set(allExtensions.map(e => e.extensionType)))
+        .map(type => ({ id: type, label: extensionTypeLabel(type, t) }))
+        .sort((a, b) => {
+          if (a.label < b.label) return -1;
+          if (a.label > b.label) return 1;
+          return 0;
+        }),
+    [allExtensions, t],
   );
 
   const [search, setSearch] = useState('');
@@ -640,10 +714,9 @@ export function FrontendExtensionsExplorerPage() {
   };
 
   return (
-    <Page themeId="tool">
-      <Content>
+    <Container>
         <Text style={{ color: 'var(--bui-fg-secondary)', marginBottom: 'var(--bui-space-4)' }}>
-          Inspect all New Frontend System extensions loaded in this app
+          {t('page.subtitle')}
         </Text>
 
         <StatsBar extensions={allExtensions} plugins={allPlugins} />
@@ -654,7 +727,7 @@ export function FrontendExtensionsExplorerPage() {
             className={styles.searchField}
             size="small"
             icon={<RiSearchLine size={16} />}
-            placeholder="Search by extension ID or plugin…"
+            placeholder={t('filters.searchPlaceholder')}
             value={search}
             onChange={setSearch}
           />
@@ -662,38 +735,38 @@ export function FrontendExtensionsExplorerPage() {
           <Select
             className={styles.filterSelect}
             size="small"
-            label="Type"
-            selectedKey={filterType}
-            onSelectionChange={key => setFilterType(String(key))}
+            label={t('filters.typeLabel')}
+            value={filterType}
+            onChange={key => setFilterType(String(key))}
             options={[
-              { id: 'all', label: 'All Types' },
-              ...allTypes.map(t => ({ id: t, label: t })),
+              { id: 'all', label: t('filters.allTypes') },
+              ...allTypes,
             ]}
           />
 
           <Select
             className={styles.filterSelect}
             size="small"
-            label="Plugin"
-            selectedKey={filterPlugin}
-            onSelectionChange={key => setFilterPlugin(String(key))}
+            label={t('filters.pluginLabel')}
+            value={filterPlugin}
+            onChange={key => setFilterPlugin(String(key))}
             options={[
-              { id: 'all', label: 'All Plugins' },
-              ...allPlugins.map(p => ({ id: p, label: p })),
+              { id: 'all', label: t('filters.allPlugins') },
+              ...allPlugins.map(p => ({ id: p, label: pluginLabel(p, t) })),
             ]}
           />
 
           <Select
             className={styles.filterSelect}
             size="small"
-            label="Status"
-            selectedKey={filterStatus}
-            onSelectionChange={key => setFilterStatus(String(key))}
+            label={t('filters.statusLabel')}
+            value={filterStatus}
+            onChange={key => setFilterStatus(String(key))}
             options={[
-              { id: 'all', label: 'All Statuses' },
-              { id: 'enabled', label: 'Enabled' },
-              { id: 'disabled', label: 'Disabled' },
-              { id: 'not-running', label: 'Not Running' },
+              { id: 'all', label: t('filters.allStatuses') },
+              { id: 'enabled', label: t('status.enabled') },
+              { id: 'disabled', label: t('status.disabled') },
+              { id: 'not-running', label: t('status.notRunning') },
             ]}
           />
 
@@ -708,16 +781,16 @@ export function FrontendExtensionsExplorerPage() {
             }}
           >
             <TooltipTrigger>
-              <ToggleButton id="cards" aria-label="card view">
+              <ToggleButton id="cards" aria-label={t('viewMode.cardViewAriaLabel')}>
                 <RiDashboardLine size={16} />
               </ToggleButton>
-              <Tooltip>Plugin Card View</Tooltip>
+              <Tooltip>{t('viewMode.cardViewTooltip')}</Tooltip>
             </TooltipTrigger>
             <TooltipTrigger>
-              <ToggleButton id="table" aria-label="table view">
+              <ToggleButton id="table" aria-label={t('viewMode.tableViewAriaLabel')}>
                 <RiTableLine size={16} />
               </ToggleButton>
-              <Tooltip>Flat Table View</Tooltip>
+              <Tooltip>{t('viewMode.tableViewTooltip')}</Tooltip>
             </TooltipTrigger>
           </ToggleButtonGroup>
         </div>
@@ -726,7 +799,7 @@ export function FrontendExtensionsExplorerPage() {
           <Card className={styles.emptyState}>
             <CardBody>
               <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                No extensions match the current filters.
+                {t('emptyState.noMatches')}
               </Text>
             </CardBody>
           </Card>
@@ -740,7 +813,7 @@ export function FrontendExtensionsExplorerPage() {
                 iconStart={<RiContractUpDownLine size={16} />}
                 onPress={collapseAll}
               >
-                Collapse All
+                {t('actions.collapseAll')}
               </Button>
               <Button
                 size="small"
@@ -748,7 +821,7 @@ export function FrontendExtensionsExplorerPage() {
                 iconStart={<RiExpandUpDownLine size={16} />}
                 onPress={expandAll}
               >
-                Expand All
+                {t('actions.expandAll')}
               </Button>
             </Flex>
             <Flex direction="column" gap="0">
@@ -773,7 +846,6 @@ export function FrontendExtensionsExplorerPage() {
           ext={selectedExt}
           onClose={() => setSelectedExt(null)}
         />
-      </Content>
-    </Page>
+    </Container>
   );
 }

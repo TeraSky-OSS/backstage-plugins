@@ -1,13 +1,9 @@
 import { useState, useEffect } from 'react';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { Alert, Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
-import { configApiRef, useApi } from '@backstage/core-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { RiCloseLine } from '@remixicon/react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-// `useTheme` is kept narrowly to feed `react-syntax-highlighter`, a third-party library that
-// needs a real JS style object, not a CSS custom property.
-import { useTheme, Drawer } from '@material-ui/core';
 import {
   StatusAborted,
   StatusError,
@@ -33,6 +29,9 @@ import {
 import { usePermission } from '@backstage/plugin-permission-react';
 import { kyvernoApiRef } from '../api/KyvernoApi';
 import styles from './KyvernoPolicyReportsTable.module.css';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { SidePanel } from './SidePanel/SidePanel';
+import { kyvernoPolicyReportsTranslationRef } from '../translation';
 
 const SOURCE_LABEL_MAP: Record<string, string> = {
   kyverno: 'ClusterPolicy / Policy',
@@ -77,17 +76,18 @@ const removeManagedFields = (resource: KubernetesObject) => {
 };
 
 const StatusComponent = ({ status }: { status: string | undefined }) => {
+  const { t } = useTranslationRef(kyvernoPolicyReportsTranslationRef);
   switch (status) {
     case 'pass':
-      return <StatusOK>PASS</StatusOK>;
+      return <StatusOK>{t('resultStatus.pass')}</StatusOK>;
     case 'error':
-      return <StatusError>ERROR</StatusError>;
+      return <StatusError>{t('resultStatus.error')}</StatusError>;
     case 'fail':
-      return <StatusError>FAIL</StatusError>;
+      return <StatusError>{t('resultStatus.fail')}</StatusError>;
     case 'skip':
-      return <StatusAborted>SKIP</StatusAborted>;
+      return <StatusAborted>{t('resultStatus.skip')}</StatusAborted>;
     case 'warn':
-      return <StatusWarning>WARN</StatusWarning>;
+      return <StatusWarning>{t('resultStatus.warn')}</StatusWarning>;
     default:
       return null;
   }
@@ -100,6 +100,7 @@ const SeverityComponent = ({ severity }: { severity?: string }) => {
 
 const KyvernoCrossplanePolicyReportsTable = () => {
   const { entity } = useEntity();
+  const { t } = useTranslationRef(kyvernoPolicyReportsTranslationRef);
   const kyvernoApi = useApi(kyvernoApiRef);
   const [policyReports, setPolicyReports] = useState<PolicyReport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,8 +108,8 @@ const KyvernoCrossplanePolicyReportsTable = () => {
   const [selectedPolicy, setSelectedPolicy] = useState<string | null>(null);
   const [policyYaml, setPolicyYaml] = useState<string | null>(null);
   const [isPolicyDeprecated, setIsPolicyDeprecated] = useState(false);
-  const theme = useTheme();
-  const config = useApi(configApiRef);
+  const isDark = useThemeMode() === 'dark';
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
   const canSeeReportsTemp = usePermission({ permission: showKyvernoReportsPermission }).allowed;
   const canViewYamlTemp = usePermission({ permission: viewPolicyYAMLPermission }).allowed;
@@ -183,18 +184,18 @@ const KyvernoCrossplanePolicyReportsTable = () => {
   const renderDetailPanel = (report: PolicyReport) => (
     <Box className={styles.detailPanel}>
       <Text weight="bold" variant="title-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-        Policy Report Details
+        {t('reportsTable.detailsTitle')}
       </Text>
       <table className={styles.detailTable}>
         <thead>
           <tr>
-            <th>Category</th>
-            <th>Result</th>
-            <th>Policy</th>
-            <th>Policy Type</th>
-            <th>Severity</th>
-            <th className={styles.messageCol}>Message</th>
-            <th>Timestamp</th>
+            <th>{t('resultsTable.category')}</th>
+            <th>{t('resultsTable.result')}</th>
+            <th>{t('resultsTable.policy')}</th>
+            <th>{t('resultsTable.policyType')}</th>
+            <th>{t('resultsTable.severity')}</th>
+            <th className={styles.messageCol}>{t('resultsTable.message')}</th>
+            <th>{t('resultsTable.timestamp')}</th>
           </tr>
         </thead>
         <tbody>
@@ -216,7 +217,7 @@ const KyvernoCrossplanePolicyReportsTable = () => {
                     result.policy
                   )}
                   {isDeprecatedPolicySource(result.source) && (
-                    <Badge style={{ color: 'var(--bui-fg-warning)' }}>deprecated</Badge>
+                    <Badge style={{ color: 'var(--bui-fg-warning)' }}>{t('reportsTable.deprecatedBadge')}</Badge>
                   )}
                 </div>
               </td>
@@ -227,7 +228,7 @@ const KyvernoCrossplanePolicyReportsTable = () => {
             </tr>
           )) || (
             <tr>
-              <td colSpan={7}>No results found</td>
+              <td colSpan={7}>{t('reportsTable.noResults')}</td>
             </tr>
           )}
         </tbody>
@@ -239,7 +240,7 @@ const KyvernoCrossplanePolicyReportsTable = () => {
     return (
       <Box p="4">
         <Text variant="title-medium" style={{ display: 'block' }}>
-          You don't have permissions to view the Kyverno Policy Reports
+          {t('reportsTable.noPermission')}
         </Text>
       </Box>
     );
@@ -247,21 +248,21 @@ const KyvernoCrossplanePolicyReportsTable = () => {
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-        Policy Report Results
+        {t('reportsTable.title')}
       </Text>
       {loading ? (
         <Progress />
       ) : (
         Object.keys(groupedReports).map(clusterName => {
           const columns: TableColumn<PolicyReport>[] = [
-            { title: 'Type', field: 'scope.kind' },
-            { title: 'Name', field: 'scope.name' },
-            { title: 'Namespace', render: r => r.metadata.namespace || 'Cluster Scoped' },
-            { title: 'Error Count', field: 'summary.error' },
-            { title: 'Fail Count', field: 'summary.fail' },
-            { title: 'Pass Count', field: 'summary.pass' },
-            { title: 'Skip Count', field: 'summary.skip' },
-            { title: 'Warn Count', field: 'summary.warn' },
+            { title: t('reportsTable.columns.type'), field: 'scope.kind' },
+            { title: t('reportsTable.columns.name'), field: 'scope.name' },
+            { title: t('reportsTable.columns.namespace'), render: r => r.metadata.namespace || t('reportsTable.clusterScoped') },
+            { title: t('reportsTable.columns.errorCount'), field: 'summary.error' },
+            { title: t('reportsTable.columns.failCount'), field: 'summary.fail' },
+            { title: t('reportsTable.columns.passCount'), field: 'summary.pass' },
+            { title: t('reportsTable.columns.skipCount'), field: 'summary.skip' },
+            { title: t('reportsTable.columns.warnCount'), field: 'summary.warn' },
           ];
           const data = groupedReports[clusterName]
             .filter(report => report.metadata && report.scope?.kind && report.scope?.name && report.summary);
@@ -269,7 +270,7 @@ const KyvernoCrossplanePolicyReportsTable = () => {
           return (
             <Box key={clusterName} mb="6">
               <Text variant="title-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-                Cluster: {clusterName}
+                {t('reportsTable.clusterTitle', { clusterName })}
               </Text>
               <Table
                 options={{ search: false, paging: false }}
@@ -281,31 +282,31 @@ const KyvernoCrossplanePolicyReportsTable = () => {
           );
         })
       )}
-      <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
+      <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label={t('policyPanel.ariaLabel')}>
         <div style={{ width: '50vw', padding: 'var(--bui-space-4)' }}>
-          <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+          <ButtonIcon aria-label={t('policyPanel.closeAriaLabel')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
           {policyYaml && selectedPolicy && (
             <>
               {isPolicyDeprecated && (
                 <Alert
                   status="warning"
-                  description="This policy uses the deprecated Kyverno Policy/ClusterPolicy API (kyverno.io/v1). Consider migrating to the new policy types (policies.kyverno.io/v1)."
+                  description={t('policyPanel.deprecatedWarning')}
                   style={{ marginBottom: 'var(--bui-space-4)' }}
                 />
               )}
               <Flex justify="between" align="center" mb="4">
-                <CopyTextButton text={policyYaml} aria-label="Copy policy YAML to clipboard" />
+                <CopyTextButton text={policyYaml} aria-label={t('policyPanel.copyAriaLabel')} />
                 <Button variant="primary" onPress={handleDownloadYaml}>
-                  Download YAML
+                  {t('policyPanel.downloadButton')}
                 </Button>
               </Flex>
-              <SyntaxHighlighter language="yaml" style={theme.palette.type === 'dark' ? dark : docco}>
+              <SyntaxHighlighter language="yaml" style={isDark ? dark : docco}>
                 {policyYaml}
               </SyntaxHighlighter>
             </>
           )}
         </div>
-      </Drawer>
+      </SidePanel>
     </Box>
   );
 };

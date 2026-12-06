@@ -32,6 +32,8 @@ import { RiFileCopyLine, RiLinkM } from '@remixicon/react';
 import { CodeSnippet } from '@backstage/core-components';
 import yaml from 'js-yaml';
 import ReactMarkdown from 'react-markdown';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { apiDocsModuleCrdTranslationRef } from '../../translation';
 import styles from './CrdDefinitionWidget.module.css';
 
 interface CRDSchema {
@@ -68,8 +70,8 @@ interface ParsedCRDData {
   versions?: CRDVersion[];
 }
 
-function getDescription(schema: CRDSchema): string {
-  return schema.Description?.trim() || schema.description?.trim() || '_No Description Provided._';
+function getDescription(schema: CRDSchema, fallback: string): string {
+  return schema.Description?.trim() || schema.description?.trim() || fallback;
 }
 
 /**
@@ -297,6 +299,7 @@ const SchemaPart: React.FC<SchemaPartProps> = ({
   expandAll,
   collapseAll,
 }) => {
+  const { t } = useTranslationRef(apiDocsModuleCrdTranslationRef);
   const [props, propKeys, required, type, schema, defaultValue, enumValues] =
     useMemo(() => {
       const normalized = normalizeSchema(property);
@@ -387,21 +390,23 @@ const SchemaPart: React.FC<SchemaPartProps> = ({
           <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-8)' }}>
             <Text weight="bold">{propertyKey}</Text>
             <Badge className={styles.typeChip}>{type}</Badge>
-            {required && <Badge className={styles.requiredChip}>required</Badge>}
+            {required && <Badge className={styles.requiredChip}>{t('schema.required')}</Badge>}
             {defaultValue !== undefined && (
-              <Badge className={styles.defaultChip}>{`default: ${defaultValue}`}</Badge>
+              <Badge className={styles.defaultChip}>{t('schema.default', { value: defaultValue })}</Badge>
             )}
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
           <Flex direction="column" gap="3">
             <Box id={slug} className={styles.description}>
-              <ReactMarkdown>{getDescription(property)}</ReactMarkdown>
+              <ReactMarkdown>
+                {getDescription(property, t('schema.noDescription'))}
+              </ReactMarkdown>
             </Box>
             {enumValues && enumValues.length > 0 && (
               <Flex align="center" gap="1" style={{ flexWrap: 'wrap' }}>
                 <Text variant="body-small" color="secondary">
-                  Allowed values:
+                  {t('schema.allowedValues')}
                 </Text>
                 {enumValues.map(value => (
                   <Badge key={value} className={styles.enumChip}>{value}</Badge>
@@ -427,7 +432,7 @@ const SchemaPart: React.FC<SchemaPartProps> = ({
         </AccordionPanel>
       </Accordion>
       <ButtonIcon
-        aria-label="Copy link to this property"
+        aria-label={t('schema.copyLink')}
         icon={<RiLinkM />}
         size="small"
         variant="tertiary"
@@ -466,9 +471,11 @@ export interface CrdDefinitionWidgetProps {
 export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
   definition,
 }) => {
+  const { t } = useTranslationRef(apiDocsModuleCrdTranslationRef);
   const [expandAll, setExpandAll] = useState(false);
   const [collapseAll, setCollapseAll] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const crdData = useMemo(() => {
     try {
@@ -503,7 +510,7 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
     return (
       <Card style={{ padding: 'var(--bui-space-4)' }}>
         <Text style={{ color: 'var(--bui-fg-negative)' }}>
-          Failed to parse CRD definition
+          {t('widget.parseFailed')}
         </Text>
       </Card>
     );
@@ -531,22 +538,10 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
       await navigator.clipboard.writeText(exampleYAML);
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
-    } catch (err) {
-      // Fallback for older browsers
-      const textArea = document.createElement('textarea');
-      textArea.value = exampleYAML;
-      textArea.style.position = 'fixed';
-      textArea.style.left = '-999999px';
-      document.body.appendChild(textArea);
-      textArea.select();
-      try {
-        document.execCommand('copy');
-        setCopySuccess(true);
-        setTimeout(() => setCopySuccess(false), 2000);
-      } catch (fallbackErr) {
-        // Silently fail - clipboard operations may not be supported
-      }
-      document.body.removeChild(textArea);
+    } catch {
+      // The Clipboard API may be unavailable (e.g. an insecure context) or denied.
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 3000);
     }
   };
   
@@ -575,15 +570,15 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
           direction="row"
           style={{ flexWrap: 'wrap' }}
         >
-          <PartLabel type="Kind" value={Kind} />
-          <PartLabel type="Group" value={Group} />
+          <PartLabel type={t('partLabel.kind')} value={Kind} />
+          <PartLabel type={t('partLabel.group')} value={Group} />
           <Box>
-            <PartLabel type="Version" value={Version} />
+            <PartLabel type={t('partLabel.version')} value={Version} />
             {currentVersionData.storage && (
-              <Badge style={{ marginLeft: 'var(--bui-space-2)' }}>storage</Badge>
+              <Badge style={{ marginLeft: 'var(--bui-space-2)' }}>{t('widget.storageBadge')}</Badge>
             )}
             {currentVersionData.served && (
-              <Badge style={{ marginLeft: 'var(--bui-space-2)' }}>served</Badge>
+              <Badge style={{ marginLeft: 'var(--bui-space-2)' }}>{t('widget.servedBadge')}</Badge>
             )}
           </Box>
         </Flex>
@@ -591,17 +586,17 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
         {versions && versions.length > 1 && (
           <Box mb="4" style={{ maxWidth: 300 }}>
             <Select
-              label="Select Version"
-              selectedKey={selectedVersion || crdData.Version}
-              onSelectionChange={key => setSelectedVersion(key as string)}
+              label={t('widget.selectVersion')}
+              value={selectedVersion || crdData.Version}
+              onChange={key => setSelectedVersion(key as string)}
               options={versions.map(v => {
-                let suffix = '';
+                let label = v.name;
                 if (v.storage) {
-                  suffix = ' (storage)';
+                  label = t('widget.versionOptionStorage', { name: v.name });
                 } else if (v.served) {
-                  suffix = ' (served)';
+                  label = t('widget.versionOptionServed', { name: v.name });
                 }
-                return { id: v.name, label: `${v.name}${suffix}` };
+                return { id: v.name, label };
               })}
             />
           </Box>
@@ -618,7 +613,9 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
 
         {Schema && (
           <Box my="4" className={styles.description}>
-            <ReactMarkdown>{getDescription(Schema)}</ReactMarkdown>
+            <ReactMarkdown>
+              {getDescription(Schema, t('schema.noDescription'))}
+            </ReactMarkdown>
           </Box>
         )}
       </Box>
@@ -638,14 +635,16 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
               iconStart={<RiFileCopyLine />}
               onPress={handleCopyExampleYAML}
             >
-              {copySuccess ? 'Copied!' : 'Copy Example YAML'}
+              {copySuccess && t('widget.copied')}
+              {copyFailed && t('widget.copyFailed')}
+              {!copySuccess && !copyFailed && t('widget.copyExampleYaml')}
             </Button>
             <Flex gap="2">
               <Button onPress={handleCollapseAll} variant="secondary" size="small">
-                - collapse all
+                {t('widget.collapseAll')}
               </Button>
               <Button onPress={handleExpandAll} variant="secondary" size="small">
-                + expand all
+                {t('widget.expandAll')}
               </Button>
             </Flex>
           </Flex>
@@ -664,7 +663,7 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
       ) : (
         <Card style={{ padding: 'var(--bui-space-6)', textAlign: 'center' }}>
           <Text variant="title-small" color="secondary">
-            This CRD has an empty or unspecified schema.
+            {t('widget.emptySchema')}
           </Text>
         </Card>
       )}

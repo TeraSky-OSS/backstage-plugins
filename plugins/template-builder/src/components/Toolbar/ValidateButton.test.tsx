@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { render } from '../../__testUtils__/render';
 import '@testing-library/jest-dom';
 import { ValidateButton } from './ValidateButton';
 import type { ValidationError } from '../../api/types';

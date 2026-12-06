@@ -14,91 +14,104 @@ import {
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
 import { RiArrowDownSLine, RiArrowRightSLine } from '@remixicon/react';
-import { useApi } from '@backstage/core-plugin-api';
+import {
+  TranslationFunction,
+  useApi,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { vcfOperationsApiRef, MetricData, Resource, VcfOperationsApiError, VcfOperationsInstance } from '../api/VcfOperationsClient';
 import { MetricChart } from './MetricChart';
 import { NotImplementedMessage } from './NotImplementedMessage';
 import styles from './VCFOperationsExplorer.module.css';
+import {
+  MetricCategoryKey,
+  MetricLabelKey,
+  vcfOperationsTranslationRef,
+} from '../translation';
+
+type VcfOperationsT = TranslationFunction<typeof vcfOperationsTranslationRef.T>;
 
 interface MetricSelection {
   key: string;
-  label: string;
+  /** Message key of the metric's display name. */
+  label: MetricLabelKey;
 }
 
 interface MetricCategory {
-  name: string;
+  /** Message key of the category's display name. */
+  name: MetricCategoryKey;
   metrics: MetricSelection[];
 }
 
 // Virtual Machine Metrics (kind:virtualmachine)
 const VM_METRIC_CATEGORIES: MetricCategory[] = [
   {
-    name: 'CPU Metrics',
+    name: 'cpuMetrics',
     metrics: [
-      { key: 'cpu|usage_average', label: 'Usage (%)' },
-      { key: 'cpu|usagemhz_average', label: 'Usage (MHz)' },
-      { key: 'cpu|readyPct', label: 'Ready (%)' },
-      { key: 'cpu|costopPct', label: 'Co-Stop (%)' },
-      { key: 'cpu|capacity_contentionPct', label: 'Contention (%)' },
+      { key: 'cpu|usage_average', label: 'usagePercent' },
+      { key: 'cpu|usagemhz_average', label: 'usageMhz' },
+      { key: 'cpu|readyPct', label: 'readyPercent' },
+      { key: 'cpu|costopPct', label: 'coStopPercent' },
+      { key: 'cpu|capacity_contentionPct', label: 'contentionPercent' },
     ],
   },
   {
-    name: 'Memory Metrics',
+    name: 'memoryMetrics',
     metrics: [
-      { key: 'mem|consumed_average', label: 'Consumed (KB)' },
-      { key: 'mem|balloonPct', label: 'Balloon (%)' },
-      { key: 'mem|host_contentionPct', label: 'Contention (%)' },
-      { key: 'mem|guest_usage', label: 'Guest Usage (%)' },
-      { key: 'mem|guest_demand', label: 'Guest Demand (%)' },
-      { key: 'mem|swapped_average', label: 'Swapped (KB)' },
-      { key: 'mem|usage_average', label: 'Usage (%)' },
-      { key: 'mem|vmMemoryDemand', label: 'Utilization (KB)' },
+      { key: 'mem|consumed_average', label: 'consumedKb' },
+      { key: 'mem|balloonPct', label: 'balloonPercent' },
+      { key: 'mem|host_contentionPct', label: 'contentionPercent' },
+      { key: 'mem|guest_usage', label: 'guestUsagePercent' },
+      { key: 'mem|guest_demand', label: 'guestDemandPercent' },
+      { key: 'mem|swapped_average', label: 'swappedKb' },
+      { key: 'mem|usage_average', label: 'usagePercent' },
+      { key: 'mem|vmMemoryDemand', label: 'utilizationKb' },
     ],
   },
   {
-    name: 'Storage Metrics',
+    name: 'storageMetrics',
     metrics: [
-      { key: 'diskspace|snapshot', label: 'Snapshot Space (GB)' },
-      { key: 'diskspace|usageWithoutOverhead', label: 'Usage (GB)' },
-      { key: 'storage|totalReadLatency_average', label: 'Read Latency (ms)' },
-      { key: 'storage|totalWriteLatency_average', label: 'Write Latency (ms)' },
-      { key: 'virtualDisk|read_average', label: 'Read Throughput (KBps)' },
+      { key: 'diskspace|snapshot', label: 'snapshotSpaceGb' },
+      { key: 'diskspace|usageWithoutOverhead', label: 'usageGb' },
+      { key: 'storage|totalReadLatency_average', label: 'readLatencyMs' },
+      { key: 'storage|totalWriteLatency_average', label: 'writeLatencyMs' },
+      { key: 'virtualDisk|read_average', label: 'readThroughputKbps' },
     ],
   },
   {
-    name: 'Network Metrics',
+    name: 'networkMetrics',
     metrics: [
-      { key: 'net|droppedTx_summation', label: 'Dropped Tx (Packets)' },
-      { key: 'net|received_average', label: 'Data Receive Rate (KBps)' },
-      { key: 'net|transmitted_average', label: 'Data Transmit Rate (KBps)' },
-      { key: 'net|usage_average', label: 'Usage Rate (KBps)' },
+      { key: 'net|droppedTx_summation', label: 'droppedTxPackets' },
+      { key: 'net|received_average', label: 'dataReceiveRateKbps' },
+      { key: 'net|transmitted_average', label: 'dataTransmitRateKbps' },
+      { key: 'net|usage_average', label: 'usageRateKbps' },
     ],
   },
   {
-    name: 'System Health',
+    name: 'systemHealth',
     metrics: [
-      { key: 'System Attributes|health', label: 'Health Score' },
-      { key: 'badge|health', label: 'Health Badge' },
-      { key: 'badge|efficiency', label: 'Efficiency Badge' },
-      { key: 'badge|risk', label: 'Risk Badge' },
-      { key: 'badge|compliance', label: 'Compliance Badge' },
-      { key: 'System Attributes|availability', label: 'Availability' },
+      { key: 'System Attributes|health', label: 'healthScore' },
+      { key: 'badge|health', label: 'healthBadge' },
+      { key: 'badge|efficiency', label: 'efficiencyBadge' },
+      { key: 'badge|risk', label: 'riskBadge' },
+      { key: 'badge|compliance', label: 'complianceBadge' },
+      { key: 'System Attributes|availability', label: 'availability' },
     ],
   },
   {
-    name: 'Alerts & Monitoring',
+    name: 'alertsAndMonitoring',
     metrics: [
-      { key: 'System Attributes|total_alert_count', label: 'Total Alerts' },
-      { key: 'System Attributes|alert_count_critical', label: 'Critical Alerts' },
-      { key: 'System Attributes|alert_count_warning', label: 'Warning Alerts' },
-      { key: 'System Attributes|alert_count_info', label: 'Info Alerts' },
+      { key: 'System Attributes|total_alert_count', label: 'totalAlerts' },
+      { key: 'System Attributes|alert_count_critical', label: 'criticalAlerts' },
+      { key: 'System Attributes|alert_count_warning', label: 'warningAlerts' },
+      { key: 'System Attributes|alert_count_info', label: 'infoAlerts' },
     ],
   },
   {
-    name: 'Power & Environment',
+    name: 'powerAndEnvironment',
     metrics: [
-      { key: 'power|energy_summation_sum', label: 'Energy Consumed (Wh)' },
+      { key: 'power|energy_summation_sum', label: 'energyConsumedWh' },
     ],
   },
 ];
@@ -106,62 +119,62 @@ const VM_METRIC_CATEGORIES: MetricCategory[] = [
 // Supervisor Namespace Metrics (kind:supervisornamespace)
 const SUPERVISOR_NAMESPACE_METRIC_CATEGORIES: MetricCategory[] = [
   {
-    name: 'System Health & Compliance',
+    name: 'systemHealthAndCompliance',
     metrics: [
-      { key: 'badge|compliance', label: 'Compliance Badge' },
-      { key: 'badge|efficiency', label: 'Efficiency Badge' },
-      { key: 'badge|health', label: 'Health Badge' },
-      { key: 'badge|risk', label: 'Risk Badge' },
-      { key: 'System Attributes|health', label: 'Health Score' },
-      { key: 'System Attributes|availability', label: 'Availability' },
+      { key: 'badge|compliance', label: 'complianceBadge' },
+      { key: 'badge|efficiency', label: 'efficiencyBadge' },
+      { key: 'badge|health', label: 'healthBadge' },
+      { key: 'badge|risk', label: 'riskBadge' },
+      { key: 'System Attributes|health', label: 'healthScore' },
+      { key: 'System Attributes|availability', label: 'availability' },
     ],
   },
   {
-    name: 'Hardware Configuration',
+    name: 'hardwareConfiguration',
     metrics: [
-      { key: 'config|hardware|num_Cpu', label: 'Number of CPUs' },
+      { key: 'config|hardware|num_Cpu', label: 'numberOfCpus' },
     ],
   },
   {
-    name: 'CPU Metrics',
+    name: 'cpuMetrics',
     metrics: [
-      { key: 'cpu|effective_usagemhz_average', label: 'Effective Usage (MHz)' },
-      { key: 'cpu|usagemhz_average', label: 'Usage (MHz)' },
+      { key: 'cpu|effective_usagemhz_average', label: 'effectiveUsageMhz' },
+      { key: 'cpu|usagemhz_average', label: 'usageMhz' },
     ],
   },
   {
-    name: 'Memory Metrics',
+    name: 'memoryMetrics',
     metrics: [
-      { key: 'mem|consumed_average', label: 'Consumed (KB)' },
-      { key: 'mem|effective_consumed_average', label: 'Effective Consumed (KB)' },
+      { key: 'mem|consumed_average', label: 'consumedKb' },
+      { key: 'mem|effective_consumed_average', label: 'effectiveConsumedKb' },
     ],
   },
   {
-    name: 'Configuration & Status',
+    name: 'configurationAndStatus',
     metrics: [
-      { key: 'summary|configStatus', label: 'Configuration Status' },
+      { key: 'summary|configStatus', label: 'configurationStatus' },
     ],
   },
   {
-    name: 'Pods & Virtual Machines',
+    name: 'podsAndVirtualMachines',
     metrics: [
-      { key: 'summary|total_number_pods', label: 'Total Number of Pods' },
-      { key: 'summary|number_running_vms', label: 'Number of Running VMs' },
-      { key: 'summary|total_number_vms', label: 'Total Number of VMs' },
+      { key: 'summary|total_number_pods', label: 'totalNumberOfPods' },
+      { key: 'summary|number_running_vms', label: 'numberOfRunningVms' },
+      { key: 'summary|total_number_vms', label: 'totalNumberOfVms' },
     ],
   },
   {
-    name: 'System Attributes & Alerts',
+    name: 'systemAttributesAndAlerts',
     metrics: [
-      { key: 'System Attributes|alert_count_critical', label: 'Critical Alerts' },
-      { key: 'System Attributes|alert_count_immediate', label: 'Immediate Alerts' },
-      { key: 'System Attributes|alert_count_info', label: 'Info Alerts' },
-      { key: 'System Attributes|alert_count_warning', label: 'Warning Alerts' },
-      { key: 'System Attributes|self_alert_count', label: 'Self Alert Count' },
-      { key: 'System Attributes|child_all_metrics', label: 'Child All Metrics' },
-      { key: 'System Attributes|all_metrics', label: 'All Metrics' },
-      { key: 'System Attributes|total_alert_count', label: 'Total Alert Count' },
-      { key: 'System Attributes|total_alarms', label: 'Total Alarms' },
+      { key: 'System Attributes|alert_count_critical', label: 'criticalAlerts' },
+      { key: 'System Attributes|alert_count_immediate', label: 'immediateAlerts' },
+      { key: 'System Attributes|alert_count_info', label: 'infoAlerts' },
+      { key: 'System Attributes|alert_count_warning', label: 'warningAlerts' },
+      { key: 'System Attributes|self_alert_count', label: 'selfAlertCount' },
+      { key: 'System Attributes|child_all_metrics', label: 'childAllMetrics' },
+      { key: 'System Attributes|all_metrics', label: 'allMetrics' },
+      { key: 'System Attributes|total_alert_count', label: 'totalAlertCount' },
+      { key: 'System Attributes|total_alarms', label: 'totalAlarms' },
     ],
   },
 ];
@@ -169,66 +182,66 @@ const SUPERVISOR_NAMESPACE_METRIC_CATEGORIES: MetricCategory[] = [
 // VCF Automation Project Metrics (entityType === 'vcf-automation-project')
 const PROJECT_METRIC_CATEGORIES: MetricCategory[] = [
   {
-    name: 'System Health & Compliance',
+    name: 'systemHealthAndCompliance',
     metrics: [
-      { key: 'badge|compliance', label: 'Compliance Badge' },
-      { key: 'badge|efficiency', label: 'Efficiency Badge' },
-      { key: 'badge|health', label: 'Health Badge' },
-      { key: 'badge|risk', label: 'Risk Badge' },
-      { key: 'System Attributes|health', label: 'Health Score' },
-      { key: 'System Attributes|availability', label: 'Availability' },
+      { key: 'badge|compliance', label: 'complianceBadge' },
+      { key: 'badge|efficiency', label: 'efficiencyBadge' },
+      { key: 'badge|health', label: 'healthBadge' },
+      { key: 'badge|risk', label: 'riskBadge' },
+      { key: 'System Attributes|health', label: 'healthScore' },
+      { key: 'System Attributes|availability', label: 'availability' },
     ],
   },
   {
-    name: 'Cost Metrics',
+    name: 'costMetrics',
     metrics: [
-      { key: 'cost|aggregatedMtdAdditionalCost', label: 'MTD Additional Cost' },
-      { key: 'cost|aggregatedMtdCpuCost', label: 'MTD CPU Cost' },
-      { key: 'cost|aggregatedMtdMemoryCost', label: 'MTD Memory Cost' },
-      { key: 'cost|aggregatedMtdStorageCost', label: 'MTD Storage Cost' },
-      { key: 'cost|aggregatedMtdTotalCost', label: 'MTD Total Cost' },
-      { key: 'cost|totalAdditionalCost', label: 'Total Additional Cost' },
-      { key: 'cost|totalCpuCost', label: 'Total CPU Cost' },
-      { key: 'cost|totalMemoryCost', label: 'Total Memory Cost' },
-      { key: 'cost|storageCost', label: 'Storage Cost' },
+      { key: 'cost|aggregatedMtdAdditionalCost', label: 'mtdAdditionalCost' },
+      { key: 'cost|aggregatedMtdCpuCost', label: 'mtdCpuCost' },
+      { key: 'cost|aggregatedMtdMemoryCost', label: 'mtdMemoryCost' },
+      { key: 'cost|aggregatedMtdStorageCost', label: 'mtdStorageCost' },
+      { key: 'cost|aggregatedMtdTotalCost', label: 'mtdTotalCost' },
+      { key: 'cost|totalAdditionalCost', label: 'totalAdditionalCost' },
+      { key: 'cost|totalCpuCost', label: 'totalCpuCost' },
+      { key: 'cost|totalMemoryCost', label: 'totalMemoryCost' },
+      { key: 'cost|storageCost', label: 'storageCost' },
     ],
   },
   {
-    name: 'Resource Usage',
+    name: 'resourceUsage',
     metrics: [
-      { key: 'cpu|reservation', label: 'CPU Reservation' },
-      { key: 'cpu|usagemhz_average', label: 'CPU Usage (MHz)' },
-      { key: 'mem|reservation', label: 'Memory Reservation' },
-      { key: 'mem|usage_average', label: 'Memory Usage (%)' },
-      { key: 'diskspace|total_usage', label: 'Total Disk Usage' },
+      { key: 'cpu|reservation', label: 'cpuReservation' },
+      { key: 'cpu|usagemhz_average', label: 'cpuUsageMhz' },
+      { key: 'mem|reservation', label: 'memoryReservation' },
+      { key: 'mem|usage_average', label: 'memoryUsagePercent' },
+      { key: 'diskspace|total_usage', label: 'totalDiskUsage' },
     ],
   },
   {
-    name: 'System Attributes & Alerts',
+    name: 'systemAttributesAndAlerts',
     metrics: [
-      { key: 'System Attributes|alert_count_immediate', label: 'Immediate Alerts' },
-      { key: 'System Attributes|alert_count_info', label: 'Info Alerts' },
-      { key: 'System Attributes|alert_count_warning', label: 'Warning Alerts' },
-      { key: 'System Attributes|child_all_metrics', label: 'Child All Metrics' },
-      { key: 'System Attributes|self_alert_count', label: 'Self Alert Count' },
-      { key: 'System Attributes|all_metrics', label: 'All Metrics' },
-      { key: 'System Attributes|total_alert_count', label: 'Total Alert Count' },
-      { key: 'System Attributes|total_alarms', label: 'Total Alarms' },
+      { key: 'System Attributes|alert_count_immediate', label: 'immediateAlerts' },
+      { key: 'System Attributes|alert_count_info', label: 'infoAlerts' },
+      { key: 'System Attributes|alert_count_warning', label: 'warningAlerts' },
+      { key: 'System Attributes|child_all_metrics', label: 'childAllMetrics' },
+      { key: 'System Attributes|self_alert_count', label: 'selfAlertCount' },
+      { key: 'System Attributes|all_metrics', label: 'allMetrics' },
+      { key: 'System Attributes|total_alert_count', label: 'totalAlertCount' },
+      { key: 'System Attributes|total_alarms', label: 'totalAlarms' },
     ],
   },
   {
-    name: 'Metering & Billing',
+    name: 'meteringAndBilling',
     metrics: [
-      { key: 'summary|metering|additional', label: 'Additional Price' },
-      { key: 'summary|metering|cpu', label: 'CPU Price' },
-      { key: 'summary|metering|memory', label: 'Memory Price' },
-      { key: 'summary|metering|additionalMtd', label: 'MTD Additional Price' },
-      { key: 'summary|metering|cpuMtd', label: 'MTD CPU Price' },
-      { key: 'summary|metering|memoryMtd', label: 'MTD Memory Price' },
-      { key: 'summary|metering|storageMtd', label: 'MTD Storage Price' },
-      { key: 'summary|metering|valueMtd', label: 'MTD Total Price' },
-      { key: 'summary|metering|storage', label: 'Storage Price' },
-      { key: 'summary|metering|value', label: 'Total Price' },
+      { key: 'summary|metering|additional', label: 'additionalPrice' },
+      { key: 'summary|metering|cpu', label: 'cpuPrice' },
+      { key: 'summary|metering|memory', label: 'memoryPrice' },
+      { key: 'summary|metering|additionalMtd', label: 'mtdAdditionalPrice' },
+      { key: 'summary|metering|cpuMtd', label: 'mtdCpuPrice' },
+      { key: 'summary|metering|memoryMtd', label: 'mtdMemoryPrice' },
+      { key: 'summary|metering|storageMtd', label: 'mtdStoragePrice' },
+      { key: 'summary|metering|valueMtd', label: 'mtdTotalPrice' },
+      { key: 'summary|metering|storage', label: 'storagePrice' },
+      { key: 'summary|metering|value', label: 'totalPrice' },
     ],
   },
 ];
@@ -236,68 +249,68 @@ const PROJECT_METRIC_CATEGORIES: MetricCategory[] = [
 // Cluster Metrics (kind:cluster)
 const CLUSTER_METRIC_CATEGORIES: MetricCategory[] = [
   {
-    name: 'System Health & Compliance',
+    name: 'systemHealthAndCompliance',
     metrics: [
-      { key: 'badge|compliance', label: 'Compliance Badge' },
-      { key: 'badge|efficiency', label: 'Efficiency Badge' },
-      { key: 'badge|health', label: 'Health Badge' },
-      { key: 'badge|risk', label: 'Risk Badge' },
-      { key: 'badge|workload', label: 'Workload Badge' },
+      { key: 'badge|compliance', label: 'complianceBadge' },
+      { key: 'badge|efficiency', label: 'efficiencyBadge' },
+      { key: 'badge|health', label: 'healthBadge' },
+      { key: 'badge|risk', label: 'riskBadge' },
+      { key: 'badge|workload', label: 'workloadBadge' },
     ],
   },
   {
-    name: 'Capacity Analytics',
+    name: 'capacityAnalytics',
     metrics: [
-      { key: 'OnlineCapacityAnalytics|capacityRemainingPercentage', label: 'Capacity Remaining (%)' },
-      { key: 'OnlineCapacityAnalytics|cpu|capacityRemaining', label: 'CPU Capacity Remaining' },
-      { key: 'OnlineCapacityAnalytics|cpu|recommendedSize', label: 'CPU Recommended Size' },
-      { key: 'OnlineCapacityAnalytics|cpu|timeRemaining', label: 'CPU Time Remaining' },
-      { key: 'OnlineCapacityAnalytics|mem|capacityRemaining', label: 'Memory Capacity Remaining' },
-      { key: 'OnlineCapacityAnalytics|mem|recommendedSize', label: 'Memory Recommended Size' },
-      { key: 'OnlineCapacityAnalytics|mem|timeRemaining', label: 'Memory Time Remaining' },
-      { key: 'OnlineCapacityAnalytics|timeRemaining', label: 'Overall Time Remaining' },
+      { key: 'OnlineCapacityAnalytics|capacityRemainingPercentage', label: 'capacityRemainingPercent' },
+      { key: 'OnlineCapacityAnalytics|cpu|capacityRemaining', label: 'cpuCapacityRemaining' },
+      { key: 'OnlineCapacityAnalytics|cpu|recommendedSize', label: 'cpuRecommendedSize' },
+      { key: 'OnlineCapacityAnalytics|cpu|timeRemaining', label: 'cpuTimeRemaining' },
+      { key: 'OnlineCapacityAnalytics|mem|capacityRemaining', label: 'memoryCapacityRemaining' },
+      { key: 'OnlineCapacityAnalytics|mem|recommendedSize', label: 'memoryRecommendedSize' },
+      { key: 'OnlineCapacityAnalytics|mem|timeRemaining', label: 'memoryTimeRemaining' },
+      { key: 'OnlineCapacityAnalytics|timeRemaining', label: 'overallTimeRemaining' },
     ],
   },
   {
-    name: 'CPU Metrics',
+    name: 'cpuMetrics',
     metrics: [
-      { key: 'cpu|capacity_contentionPct', label: 'Capacity Contention (%)' },
-      { key: 'cpu|demandmhz', label: 'Demand (MHz)' },
-      { key: 'cpu|dynamic_entitlement', label: 'Dynamic Entitlement' },
-      { key: 'cpu|effective_limit', label: 'Effective Limit' },
-      { key: 'cpu|estimated_entitlement', label: 'Estimated Entitlement' },
-      { key: 'cpu|reservation_used', label: 'Reservation Used' },
-      { key: 'cpu|usagemhz_average', label: 'Usage (MHz)' },
-      { key: 'cpu|workload', label: 'CPU Workload' },
+      { key: 'cpu|capacity_contentionPct', label: 'capacityContentionPercent' },
+      { key: 'cpu|demandmhz', label: 'demandMhz' },
+      { key: 'cpu|dynamic_entitlement', label: 'dynamicEntitlement' },
+      { key: 'cpu|effective_limit', label: 'effectiveLimit' },
+      { key: 'cpu|estimated_entitlement', label: 'estimatedEntitlement' },
+      { key: 'cpu|reservation_used', label: 'reservationUsed' },
+      { key: 'cpu|usagemhz_average', label: 'usageMhz' },
+      { key: 'cpu|workload', label: 'cpuWorkload' },
     ],
   },
   {
-    name: 'Memory Metrics',
+    name: 'memoryMetrics',
     metrics: [
-      { key: 'mem|consumed_average', label: 'Consumed (KB)' },
-      { key: 'mem|host_contentionPct', label: 'Host Contention (%)' },
-      { key: 'mem|dynamic_entitlement', label: 'Dynamic Entitlement' },
-      { key: 'mem|effective_limit', label: 'Effective Limit' },
-      { key: 'mem|granted_average', label: 'Granted (KB)' },
-      { key: 'mem|active_average', label: 'Active (KB)' },
-      { key: 'mem|guest_demand', label: 'Guest Demand (KB)' },
-      { key: 'mem|guest_usage', label: 'Guest Usage (%)' },
-      { key: 'mem|reservation_used', label: 'Reservation Used' },
-      { key: 'mem|shared_average', label: 'Shared (KB)' },
-      { key: 'mem|swapinRate_average', label: 'Swap In Rate (KBps)' },
-      { key: 'mem|swapoutRate_average', label: 'Swap Out Rate (KBps)' },
-      { key: 'mem|guest_provisioned', label: 'Guest Provisioned (KB)' },
-      { key: 'mem|usage_average', label: 'Usage (%)' },
-      { key: 'mem|overhead_average', label: 'Overhead (KB)' },
-      { key: 'mem|workload', label: 'Memory Workload' },
+      { key: 'mem|consumed_average', label: 'consumedKb' },
+      { key: 'mem|host_contentionPct', label: 'hostContentionPercent' },
+      { key: 'mem|dynamic_entitlement', label: 'dynamicEntitlement' },
+      { key: 'mem|effective_limit', label: 'effectiveLimit' },
+      { key: 'mem|granted_average', label: 'grantedKb' },
+      { key: 'mem|active_average', label: 'activeKb' },
+      { key: 'mem|guest_demand', label: 'guestDemandKb' },
+      { key: 'mem|guest_usage', label: 'guestUsagePercent' },
+      { key: 'mem|reservation_used', label: 'reservationUsed' },
+      { key: 'mem|shared_average', label: 'sharedKb' },
+      { key: 'mem|swapinRate_average', label: 'swapInRateKbps' },
+      { key: 'mem|swapoutRate_average', label: 'swapOutRateKbps' },
+      { key: 'mem|guest_provisioned', label: 'guestProvisionedKb' },
+      { key: 'mem|usage_average', label: 'usagePercent' },
+      { key: 'mem|overhead_average', label: 'overheadKb' },
+      { key: 'mem|workload', label: 'memoryWorkload' },
     ],
   },
   {
-    name: 'Virtual Machine Summary',
+    name: 'virtualMachineSummary',
     metrics: [
-      { key: 'summary|number_running_vms', label: 'Number of Running VMs' },
-      { key: 'summary|number_vm_templates', label: 'Number of VM Templates' },
-      { key: 'summary|total_number_vms', label: 'Total Number of VMs' },
+      { key: 'summary|number_running_vms', label: 'numberOfRunningVms' },
+      { key: 'summary|number_vm_templates', label: 'numberOfVmTemplates' },
+      { key: 'summary|total_number_vms', label: 'totalNumberOfVms' },
     ],
   },
 ];
@@ -327,23 +340,25 @@ const getAllMetricsFromCategories = (categories: MetricCategory[]): MetricSelect
 };
 
 const TIME_RANGES = [
-  { label: 'Last Hour', hours: 1 },
-  { label: 'Last 6 Hours', hours: 6 },
-  { label: 'Last 24 Hours', hours: 24 },
-  { label: 'Last 7 Days', hours: 168 },
-  { label: 'Last 30 Days', hours: 720 },
-  { label: 'Custom', hours: -1 },
-];
+  { label: 'lastHour', hours: 1 },
+  { label: 'last6Hours', hours: 6 },
+  { label: 'last24Hours', hours: 24 },
+  { label: 'last7Days', hours: 168 },
+  { label: 'last30Days', hours: 720 },
+  { label: 'custom', hours: -1 },
+] as const;
 
 interface ResourceDetectionResult {
   found: boolean;
   resource?: Resource;
-  error?: string;
+  /** Builds the error message, translated at render time. */
+  error?: (t: VcfOperationsT) => string;
   permissionError?: boolean;
   notImplemented?: {
     entityType: string;
     entityKind?: string;
-    reason: string;
+    /** Builds the reason, translated at render time. */
+    reason: (t: VcfOperationsT) => string;
   };
 }
 
@@ -366,6 +381,7 @@ const getErrorMessage = (error: unknown): string => {
 export const VCFOperationsExplorer = () => {
   const vcfOperationsApi = useApi(vcfOperationsApiRef);
   const { entity } = useEntity();
+  const { t } = useTranslationRef(vcfOperationsTranslationRef);
 
   // Get entity type and tags to determine resource kind
   const entityType = entity.spec?.type as string;
@@ -379,38 +395,38 @@ export const VCFOperationsExplorer = () => {
   const getDefaultMetrics = (resourceType?: string, tags?: string[]): MetricSelection[] => {
     if (resourceType === 'CCI.Supervisor.Namespace') {
       return [
-        { key: 'badge|health', label: 'Health Badge' },
-        { key: 'badge|compliance', label: 'Compliance Badge' },
-        { key: 'cpu|effective_usagemhz_average', label: 'Effective CPU Usage (MHz)' },
-        { key: 'mem|consumed_average', label: 'Memory Consumed (KB)' },
+        { key: 'badge|health', label: 'healthBadge' },
+        { key: 'badge|compliance', label: 'complianceBadge' },
+        { key: 'cpu|effective_usagemhz_average', label: 'effectiveCpuUsageMhz' },
+        { key: 'mem|consumed_average', label: 'memoryConsumedKb' },
       ];
     }
     if (resourceType === 'vcf-automation-project') {
       return [
-        { key: 'badge|health', label: 'Health Badge' },
-        { key: 'badge|compliance', label: 'Compliance Badge' },
-        { key: 'cost|aggregatedMtdTotalCost', label: 'MTD Total Cost' },
-        { key: 'cpu|usagemhz_average', label: 'CPU Usage (MHz)' },
-        { key: 'mem|usage_average', label: 'Memory Usage (%)' },
+        { key: 'badge|health', label: 'healthBadge' },
+        { key: 'badge|compliance', label: 'complianceBadge' },
+        { key: 'cost|aggregatedMtdTotalCost', label: 'mtdTotalCost' },
+        { key: 'cpu|usagemhz_average', label: 'cpuUsageMhz' },
+        { key: 'mem|usage_average', label: 'memoryUsagePercent' },
       ];
     }
     if (tags?.includes('kind:cluster')) {
       return [
-        { key: 'mem|usage_average', label: 'Memory Usage (%)' },
-        { key: 'cpu|usagemhz_average', label: 'CPU Usage (MHz)' },
-        { key: 'OnlineCapacityAnalytics|timeRemaining', label: 'Overall Time Remaining' },
-        { key: 'badge|compliance', label: 'Compliance Badge' },
-        { key: 'badge|efficiency', label: 'Efficiency Badge' },
-        { key: 'badge|health', label: 'Health Badge' },
-        { key: 'badge|risk', label: 'Risk Badge' },
-        { key: 'badge|workload', label: 'Workload Badge' },
+        { key: 'mem|usage_average', label: 'memoryUsagePercent' },
+        { key: 'cpu|usagemhz_average', label: 'cpuUsageMhz' },
+        { key: 'OnlineCapacityAnalytics|timeRemaining', label: 'overallTimeRemaining' },
+        { key: 'badge|compliance', label: 'complianceBadge' },
+        { key: 'badge|efficiency', label: 'efficiencyBadge' },
+        { key: 'badge|health', label: 'healthBadge' },
+        { key: 'badge|risk', label: 'riskBadge' },
+        { key: 'badge|workload', label: 'workloadBadge' },
       ];
     }
     // Default for Cloud.vSphere.Machine, kind:virtualmachine, and other resources
     return [
-      { key: 'cpu|usage_average', label: 'CPU Usage (%)' },
-      { key: 'mem|usage_average', label: 'Memory Usage (%)' },
-      { key: 'net|usage_average', label: 'Network Usage (KBps)' },
+      { key: 'cpu|usage_average', label: 'cpuUsagePercent' },
+      { key: 'mem|usage_average', label: 'memoryUsagePercent' },
+      { key: 'net|usage_average', label: 'networkUsageKbps' },
     ];
   };
 
@@ -459,7 +475,7 @@ export const VCFOperationsExplorer = () => {
           setResourceDetection({
             found: false,
             permissionError: true,
-            error: getErrorMessage(err),
+            error: () => getErrorMessage(err),
           });
           setDetectingResource(false);
         }
@@ -506,13 +522,13 @@ export const VCFOperationsExplorer = () => {
               }
               setResourceDetection({
                 found: false,
-                error: `No VCF Operations resource found for namespace URN: ${urn}. Make sure the namespace exists in VCF Operations and the URN matches exactly.`,
+                error: tr => tr('detection.noNamespaceResource', { urn }),
               });
               return;
             } catch (err) {
               setResourceDetection({
                 found: false,
-                error: `Error searching for namespace in VCF Operations: ${getErrorMessage(err)}`,
+                error: tr => tr('detection.namespaceSearchError', { error: getErrorMessage(err) }),
                 permissionError: isPermissionError(err),
               });
               return;
@@ -542,14 +558,14 @@ export const VCFOperationsExplorer = () => {
               } else {
                 setResourceDetection({
                   found: false,
-                  error: `Could not extract VM name from "Open Remote Console" link: ${remoteConsoleLink.url}`,
+                  error: tr => tr('detection.vmNameExtractionFailed', { url: remoteConsoleLink.url }),
                 });
                 return;
               }
             } else {
               setResourceDetection({
                 found: false,
-                error: `No "Open Remote Console" link found in entity metadata. Non-standalone VMs require this link to extract the VM name.`,
+                error: tr => tr('detection.remoteConsoleLinkMissing'),
               });
               return;
             }
@@ -568,13 +584,13 @@ export const VCFOperationsExplorer = () => {
             }
             setResourceDetection({
               found: false,
-              error: `No VCF Operations resource found with name: ${resourceName}. Make sure the VM exists in VCF Operations and the name matches exactly.`,
+              error: tr => tr('detection.noVmResource', { name: resourceName }),
             });
             return;
           } catch (err) {
             setResourceDetection({
               found: false,
-              error: `Error searching for VM in VCF Operations: ${getErrorMessage(err)}`,
+              error: tr => tr('detection.vmSearchError', { error: getErrorMessage(err) }),
               permissionError: isPermissionError(err),
             });
             return;
@@ -597,13 +613,13 @@ export const VCFOperationsExplorer = () => {
             }
             setResourceDetection({
               found: false,
-              error: `No VCF Operations resource found for supervisor namespace: ${entityTitle}. Make sure the namespace exists in VCF Operations and the name matches exactly.`,
+              error: tr => tr('detection.noSupervisorNamespaceResource', { name: entityTitle }),
             });
             return;
           } catch (err) {
             setResourceDetection({
               found: false,
-              error: `Error searching for supervisor namespace in VCF Operations: ${getErrorMessage(err)}`,
+              error: tr => tr('detection.supervisorNamespaceSearchError', { error: getErrorMessage(err) }),
               permissionError: isPermissionError(err),
             });
             return;
@@ -617,7 +633,7 @@ export const VCFOperationsExplorer = () => {
           if (!morefAnnotation) {
             setResourceDetection({
               found: false,
-              error: 'No moref ID annotation found. Cloud.vSphere.Machine components require the "terasky.backstage.io/vcf-automation-vm-moref-id" annotation.',
+              error: tr => tr('detection.morefAnnotationMissing'),
             });
             return;
           }
@@ -641,13 +657,13 @@ export const VCFOperationsExplorer = () => {
             }
             setResourceDetection({
               found: false,
-              error: `No VCF Operations resource found with MOID: ${moid}. Make sure the VM exists in VCF Operations and the MOID matches exactly.`,
+              error: tr => tr('detection.noMoidResource', { moid }),
             });
             return;
           } catch (err) {
             setResourceDetection({
               found: false,
-              error: `Error searching for VM by MOID in VCF Operations: ${getErrorMessage(err)}`,
+              error: tr => tr('detection.moidSearchError', { error: getErrorMessage(err) }),
               permissionError: isPermissionError(err),
             });
             return;
@@ -676,13 +692,13 @@ export const VCFOperationsExplorer = () => {
             }
             setResourceDetection({
               found: false,
-              error: `No VCF Operations resource found for cluster: ${clusterName}. Make sure the cluster exists in VCF Operations and the name matches exactly.`,
+              error: tr => tr('detection.noClusterResource', { name: clusterName }),
             });
             return;
           } catch (err) {
             setResourceDetection({
               found: false,
-              error: `Error searching for cluster in VCF Operations: ${getErrorMessage(err)}`,
+              error: tr => tr('detection.clusterSearchError', { error: getErrorMessage(err) }),
               permissionError: isPermissionError(err),
             });
             return;
@@ -704,13 +720,13 @@ export const VCFOperationsExplorer = () => {
             }
             setResourceDetection({
               found: false,
-              error: `No VCF Operations resource found for project: ${entityTitle}. Make sure the project exists in VCF Operations and the name matches exactly.`,
+              error: tr => tr('detection.noProjectResource', { name: entityTitle }),
             });
             return;
           } catch (err) {
             setResourceDetection({
               found: false,
-              error: `Error searching for project in VCF Operations: ${getErrorMessage(err)}`,
+              error: tr => tr('detection.projectSearchError', { error: getErrorMessage(err) }),
               permissionError: isPermissionError(err),
             });
             return;
@@ -723,7 +739,7 @@ export const VCFOperationsExplorer = () => {
             found: false,
             notImplemented: {
               entityType: 'Deployment',
-              reason: 'Deployment metrics support is currently being developed and will be available in an upcoming release.',
+              reason: tr => tr('notImplemented.deploymentReason'),
             },
           });
           return;
@@ -736,7 +752,7 @@ export const VCFOperationsExplorer = () => {
             found: false,
             notImplemented: {
               entityType: otherKinds[0].replace('kind:', ''),
-              reason: `Support for ${otherKinds[0].replace('kind:', '')} resources is currently being developed and will be available in an upcoming release.`,
+              reason: tr => tr('notImplemented.kindReason', { kind: otherKinds[0].replace('kind:', '') }),
             },
           });
           return;
@@ -745,13 +761,13 @@ export const VCFOperationsExplorer = () => {
         // Default: No specific mapping found
         setResourceDetection({
           found: false,
-          error: `No direct VCF Operations resource mapping found for this entity type (${entityKind}:${detectedEntityType}).`,
+          error: tr => tr('detection.noMapping', { kind: entityKind, type: detectedEntityType }),
         });
 
       } catch (err) {
         setResourceDetection({
           found: false,
-          error: `Unexpected error during resource detection: ${getErrorMessage(err)}`,
+          error: tr => tr('detection.unexpectedError', { error: getErrorMessage(err) }),
           permissionError: isPermissionError(err),
         });
       } finally {
@@ -927,21 +943,20 @@ export const VCFOperationsExplorer = () => {
           <CardBody>
             <Alert
               status="info"
-              title="Select a VCF Operations Instance"
+              title={t('instanceSelection.title')}
               description={
                 <Flex direction="column" gap="2">
-                  <Text>Multiple VCF Operations instances are available. Please select one to view metrics:</Text>
+                  <Text>{t('instanceSelection.description')}</Text>
                   {vcfaInstanceName && (
                     <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                      Note: Could not automatically match VCF Automation instance "{vcfaInstanceName}" to a VCF Operations instance.
-                      Check that the instance is listed in the relatedVCFAInstances configuration.
+                      {t('instanceSelection.noMatchNote', { instance: vcfaInstanceName })}
                     </Text>
                   )}
                   <Box style={{ marginTop: 'var(--bui-space-4)', maxWidth: 300 }}>
                     <Select
-                      label="Instance"
-                      selectedKey={selectedInstance || undefined}
-                      onSelectionChange={key => setSelectedInstance(String(key))}
+                      label={t('controls.instanceLabel')}
+                      value={selectedInstance || undefined}
+                      onChange={key => setSelectedInstance(String(key))}
                       options={instances.map(instance => ({
                         id: instance.name,
                         label: instance.relatedVCFAInstances && instance.relatedVCFAInstances.length > 0
@@ -968,7 +983,7 @@ export const VCFOperationsExplorer = () => {
             <div className={styles.loadingContainer}>
               <Progress />
               <Text style={{ marginTop: 'var(--bui-space-4)' }}>
-                Detecting VCF Operations resource...
+                {t('explorer.detectingResource')}
               </Text>
             </div>
           </CardBody>
@@ -985,11 +1000,11 @@ export const VCFOperationsExplorer = () => {
           <CardBody>
             <Alert
               status="danger"
-              title="Access Denied"
+              title={t('accessDenied.title')}
               description={
                 <Flex direction="column" gap="2">
-                  <Text>{resourceDetection.error}</Text>
-                  <Text>Please contact your administrator to request access to VCF Operations metrics.</Text>
+                  <Text>{resourceDetection.error?.(t)}</Text>
+                  <Text>{t('accessDenied.contactAdministrator')}</Text>
                 </Flex>
               }
             />
@@ -1005,7 +1020,7 @@ export const VCFOperationsExplorer = () => {
       <NotImplementedMessage
         entityType={resourceDetection.notImplemented.entityType}
         entityKind={resourceDetection.notImplemented.entityKind}
-        reason={resourceDetection.notImplemented.reason}
+        reason={resourceDetection.notImplemented.reason(t)}
       />
     );
   }
@@ -1016,7 +1031,7 @@ export const VCFOperationsExplorer = () => {
       <Box className={styles.root}>
         <Alert
           status="danger"
-          description={resourceDetection.error || 'Failed to detect VCF Operations resource'}
+          description={resourceDetection.error?.(t) || t('explorer.detectionFailed')}
         />
       </Box>
     );
@@ -1030,20 +1045,24 @@ export const VCFOperationsExplorer = () => {
       <Card className={styles.topControls}>
         <CardBody>
           <Text variant="title-small" weight="bold" style={{ display: 'block' }}>
-            VCF Operations Metrics: {resource.resourceKey.name}
+            {t('explorer.title', { name: resource.resourceKey.name })}
           </Text>
           <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-            {resource.resourceKey.adapterKindKey} | {resource.resourceKey.resourceKindKey} | ID: {resource.identifier}
+            {t('explorer.resourceSummary', {
+              adapterKind: resource.resourceKey.adapterKindKey,
+              resourceKind: resource.resourceKey.resourceKindKey,
+              id: resource.identifier,
+            })}
           </Text>
 
           <div className={styles.topControlsRow}>
             {instances.length > 1 && (
               <div className={styles.controlGroup}>
                 <Select
-                  label="Instance"
+                  label={t('controls.instanceLabel')}
                   size="small"
-                  selectedKey={selectedInstance || undefined}
-                  onSelectionChange={key => setSelectedInstance(String(key))}
+                  value={selectedInstance || undefined}
+                  onChange={key => setSelectedInstance(String(key))}
                   options={instances.map(instance => ({ id: instance.name, label: instance.name }))}
                 />
               </div>
@@ -1051,26 +1070,26 @@ export const VCFOperationsExplorer = () => {
 
             <div className={styles.controlGroup}>
               <Select
-                label="Time Range"
+                label={t('controls.timeRangeLabel')}
                 size="small"
-                selectedKey={String(timeRange)}
-                onSelectionChange={key => setTimeRange(Number(key))}
-                options={TIME_RANGES.map(range => ({ id: String(range.hours), label: range.label }))}
+                value={String(timeRange)}
+                onChange={key => setTimeRange(Number(key))}
+                options={TIME_RANGES.map(range => ({ id: String(range.hours), label: t(`timeRanges.${range.label}`) }))}
               />
             </div>
 
             <div className={styles.controlGroup}>
               <Select
-                label="Aggregation"
+                label={t('controls.aggregationLabel')}
                 size="small"
-                selectedKey={rollUpType}
-                onSelectionChange={key => setRollUpType(String(key))}
+                value={rollUpType}
+                onChange={key => setRollUpType(String(key))}
                 options={[
-                  { id: 'AVERAGE', label: 'Average' },
-                  { id: 'MIN', label: 'Minimum' },
-                  { id: 'MAX', label: 'Maximum' },
-                  { id: 'SUM', label: 'Sum' },
-                  { id: 'LATEST', label: 'Latest' },
+                  { id: 'AVERAGE', label: t('aggregations.average') },
+                  { id: 'MIN', label: t('aggregations.minimum') },
+                  { id: 'MAX', label: t('aggregations.maximum') },
+                  { id: 'SUM', label: t('aggregations.sum') },
+                  { id: 'LATEST', label: t('aggregations.latest') },
                 ]}
               />
             </div>
@@ -1080,7 +1099,7 @@ export const VCFOperationsExplorer = () => {
                 isSelected={autoRefresh}
                 onChange={setAutoRefresh}
               >
-                Auto-refresh (30s)
+                {t('controls.autoRefresh')}
               </Checkbox>
               <Button
                 variant="secondary"
@@ -1089,7 +1108,7 @@ export const VCFOperationsExplorer = () => {
                 isDisabled={loading || isNoneSelected}
                 isPending={loading}
               >
-                Refresh Now
+                {t('controls.refreshNow')}
               </Button>
             </div>
           </div>
@@ -1098,7 +1117,7 @@ export const VCFOperationsExplorer = () => {
           {timeRange === -1 && (
             <Flex gap="4" style={{ marginTop: 'var(--bui-space-4)', flexWrap: 'wrap' }}>
               <label>
-                <Text variant="body-small" style={{ display: 'block', marginBottom: 'var(--bui-space-1)' }}>Start Time</Text>
+                <Text variant="body-small" style={{ display: 'block', marginBottom: 'var(--bui-space-1)' }}>{t('controls.startTime')}</Text>
                 <input
                   type="datetime-local"
                   value={customStartTime}
@@ -1114,7 +1133,7 @@ export const VCFOperationsExplorer = () => {
                 />
               </label>
               <label>
-                <Text variant="body-small" style={{ display: 'block', marginBottom: 'var(--bui-space-1)' }}>End Time</Text>
+                <Text variant="body-small" style={{ display: 'block', marginBottom: 'var(--bui-space-1)' }}>{t('controls.endTime')}</Text>
                 <input
                   type="datetime-local"
                   value={customEndTime}
@@ -1140,9 +1159,12 @@ export const VCFOperationsExplorer = () => {
         <div className={styles.leftPanel}>
           <Card className={styles.metricsCard}>
             <CardHeader>
-              <Text weight="bold" style={{ display: 'block' }}>Available Metrics</Text>
+              <Text weight="bold" style={{ display: 'block' }}>{t('metricsPanel.title')}</Text>
               <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                {selectedMetrics.length} of {allMetrics.length} selected
+                {t('metricsPanel.selectedCount', {
+                  selected: String(selectedMetrics.length),
+                  total: String(allMetrics.length),
+                })}
               </Text>
             </CardHeader>
 
@@ -1155,7 +1177,7 @@ export const VCFOperationsExplorer = () => {
                   onPress={handleSelectAll}
                   isDisabled={isAllSelected}
                 >
-                  Select All
+                  {t('metricsPanel.selectAll')}
                 </Button>
                 <Button
                   size="small"
@@ -1163,7 +1185,7 @@ export const VCFOperationsExplorer = () => {
                   onPress={handleDeselectAll}
                   isDisabled={isNoneSelected}
                 >
-                  Clear All
+                  {t('metricsPanel.clearAll')}
                 </Button>
               </Flex>
             </div>
@@ -1181,7 +1203,7 @@ export const VCFOperationsExplorer = () => {
                       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') toggleCategoryExpansion(category.name); }}
                     >
                       <ButtonIcon
-                        aria-label={isExpanded ? 'Collapse category' : 'Expand category'}
+                        aria-label={isExpanded ? t('metricsPanel.collapseCategory') : t('metricsPanel.expandCategory')}
                         size="small"
                         variant="tertiary"
                         icon={isExpanded ? <RiArrowDownSLine /> : <RiArrowRightSLine />}
@@ -1193,7 +1215,11 @@ export const VCFOperationsExplorer = () => {
                         onChange={() => handleCategoryToggle(category)}
                       />
                       <Text weight="bold" variant="body-small" className={styles.categoryTitle}>
-                        {category.name} ({category.metrics.filter(m => selectedMetrics.some(sm => sm.key === m.key)).length}/{category.metrics.length})
+                        {t('metricsPanel.categoryTitle', {
+                          category: t(`metricCategories.${category.name}`),
+                          selected: String(category.metrics.filter(m => selectedMetrics.some(sm => sm.key === m.key)).length),
+                          total: String(category.metrics.length),
+                        })}
                       </Text>
                     </div>
                     {isExpanded && category.metrics.map((metric) => {
@@ -1208,7 +1234,7 @@ export const VCFOperationsExplorer = () => {
                           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') handleMetricToggle(metric); }}
                         >
                           <Checkbox isSelected={isSelected} onChange={() => handleMetricToggle(metric)}>
-                            {metric.label}
+                            {t(`metricLabels.${metric.label}`)}
                           </Checkbox>
                         </div>
                       );
@@ -1230,7 +1256,7 @@ export const VCFOperationsExplorer = () => {
             <div className={styles.loadingContainer}>
               <Progress />
               <Text style={{ marginTop: 'var(--bui-space-4)' }}>
-                Loading metrics data...
+                {t('explorer.loadingMetrics')}
               </Text>
             </div>
           )}
@@ -1244,8 +1270,8 @@ export const VCFOperationsExplorer = () => {
               return (
                 <Card key={metric.key} className={styles.chartCard}>
                   <CardHeader>
-                    <Text weight="bold" style={{ display: 'block' }}>{metric.label}</Text>
-                    <Text style={{ color: 'var(--bui-fg-secondary)' }}>Resource: {resource.resourceKey.name}</Text>
+                    <Text weight="bold" style={{ display: 'block' }}>{t(`metricLabels.${metric.label}`)}</Text>
+                    <Text style={{ color: 'var(--bui-fg-secondary)' }}>{t('explorer.chartResource', { name: resource.resourceKey.name })}</Text>
                   </CardHeader>
                   <CardBody style={{ height: 'calc(100% - 72px)' }}>
                     {metricData ? (
@@ -1256,7 +1282,7 @@ export const VCFOperationsExplorer = () => {
                     ) : (
                       <div className={styles.loadingContainer}>
                         <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-                          No data available for this metric
+                          {t('explorer.noDataForMetric')}
                         </Text>
                       </div>
                     )}
@@ -1266,11 +1292,11 @@ export const VCFOperationsExplorer = () => {
             })}
 
             {metricsData.length === 0 && selectedMetrics.length > 0 && !loading && !error && (
-              <Alert status="info" description="Metrics will load automatically when you select them." />
+              <Alert status="info" description={t('explorer.metricsLoadAutomatically')} />
             )}
 
             {selectedMetrics.length === 0 && (
-              <Alert status="info" description="Select metrics from the left panel to view their data." />
+              <Alert status="info" description={t('explorer.selectMetricsHint')} />
             )}
           </div>
         </div>

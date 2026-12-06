@@ -1,5 +1,9 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { useApi, fetchApiRef, configApiRef, discoveryApiRef } from '@backstage/core-plugin-api';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import {
   Progress,
   ResponseErrorPanel,
@@ -19,6 +23,7 @@ import {
 } from '@backstage/ui';
 import type { JsonObject } from '@backstage/types';
 import type { FieldExtensionComponentProps } from '@backstage/plugin-scaffolder-react';
+import { springInitializerTranslationRef } from '../../translation';
 
 type SpringInitializerMetadata = {
   type: {
@@ -93,9 +98,12 @@ export const SpringInitializerForm = ({
   const [packaging, setPackaging] = useState('');
   const [javaVersion, setJavaVersion] = useState('');
 
-  const fetchApi = useApi(fetchApiRef);
-  const config = useApi(configApiRef);
-  const discoveryApi = useApi(discoveryApiRef);
+  const fetchApi = useApi(coreApis.fetch);
+  const config = useApi(coreApis.config);
+  const discoveryApi = useApi(coreApis.discovery);
+  const { t } = useTranslationRef(springInitializerTranslationRef);
+  const withReadOnly = (label: string, readOnly: boolean) =>
+    readOnly ? t('form.readOnlyLabel', { label }) : label;
   
   // Read admin configuration (memoized to prevent recreation on every render)
   // Using completely flat structure
@@ -369,104 +377,104 @@ export const SpringInitializerForm = ({
   }
 
   if (!metadata) {
-    return <Text>No metadata available</Text>;
+    return <Text>{t('form.noMetadata')}</Text>;
   }
 
   return (
     <Flex direction="column" gap="4">
       <Text variant="title-medium" weight="bold">
-        Spring Boot Project Configuration
+        {t('form.title')}
       </Text>
 
       {/* Project Type */}
       <Select
-        label={`Project Type${configDefaults.type.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={projectType || null}
-        onSelectionChange={key => setProjectType(key as string)}
+        label={withReadOnly(t('fields.projectType'), configDefaults.type.readOnly)}
+        value={projectType || null}
+        onChange={key => setProjectType(key as string)}
         isDisabled={configDefaults.type.readOnly}
         options={(metadata.type?.values || []).map(type => ({ id: type.id, label: type.name }))}
       />
 
       {/* Language */}
       <Select
-        label={`Language${configDefaults.language.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={language || null}
-        onSelectionChange={key => setLanguage(key as string)}
+        label={withReadOnly(t('fields.language'), configDefaults.language.readOnly)}
+        value={language || null}
+        onChange={key => setLanguage(key as string)}
         isDisabled={configDefaults.language.readOnly}
         options={(metadata.language?.values || []).map(lang => ({ id: lang.id, label: lang.name }))}
       />
 
       {/* Spring Boot Version */}
       <Select
-        label={`Spring Boot Version${configDefaults.bootVersion.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={bootVersion || null}
-        onSelectionChange={key => setBootVersion(key as string)}
+        label={withReadOnly(t('fields.bootVersion'), configDefaults.bootVersion.readOnly)}
+        value={bootVersion || null}
+        onChange={key => setBootVersion(key as string)}
         isDisabled={configDefaults.bootVersion.readOnly}
         options={(metadata.bootVersion?.values || []).map(ver => ({ id: ver.id, label: ver.name }))}
       />
 
       {/* Project Metadata Section */}
       <Text variant="title-small" weight="bold" style={{ marginTop: 'var(--bui-space-4)' }}>
-        Project Metadata
+        {t('form.projectMetadataTitle')}
       </Text>
 
       <TextField
-        label={`Group${configDefaults.groupId.readOnly ? ' (Read-only)' : ''}`}
-        description="e.g., com.example"
+        label={withReadOnly(t('fields.group'), configDefaults.groupId.readOnly)}
+        description={t('fields.groupDescription')}
         value={groupId}
         onChange={setGroupId}
         isDisabled={configDefaults.groupId.readOnly}
       />
 
       <TextField
-        label="Artifact"
-        description="e.g., demo"
+        label={t('fields.artifact')}
+        description={t('fields.artifactDescription')}
         value={artifactId}
         onChange={setArtifactId}
       />
 
       <TextField
-        label="Name"
-        description="Project name"
+        label={t('fields.name')}
+        description={t('fields.nameDescription')}
         value={name}
         onChange={setName}
       />
 
       <TextField
-        label="Description"
-        description="Project description"
+        label={t('fields.description')}
+        description={t('fields.descriptionDescription')}
         value={description}
         onChange={setDescription}
       />
 
       <TextField
-        label="Package Name"
-        description="e.g., com.example.demo"
+        label={t('fields.packageName')}
+        description={t('fields.packageNameDescription')}
         value={packageName}
         onChange={setPackageName}
       />
 
       <TextField
-        label="Version"
-        description="Project version"
+        label={t('fields.version')}
+        description={t('fields.versionDescription')}
         value={version}
         onChange={setVersion}
       />
 
       {/* Packaging */}
       <Select
-        label={`Packaging${configDefaults.packaging.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={packaging || null}
-        onSelectionChange={key => setPackaging(key as string)}
+        label={withReadOnly(t('fields.packaging'), configDefaults.packaging.readOnly)}
+        value={packaging || null}
+        onChange={key => setPackaging(key as string)}
         isDisabled={configDefaults.packaging.readOnly}
         options={(metadata.packaging?.values || []).map(pack => ({ id: pack.id, label: pack.name }))}
       />
 
       {/* Java Version */}
       <Select
-        label={`Java Version${configDefaults.javaVersion.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={javaVersion || null}
-        onSelectionChange={key => setJavaVersion(key as string)}
+        label={withReadOnly(t('fields.javaVersion'), configDefaults.javaVersion.readOnly)}
+        value={javaVersion || null}
+        onChange={key => setJavaVersion(key as string)}
         isDisabled={configDefaults.javaVersion.readOnly}
         options={(metadata.javaVersion?.values || []).map(jv => ({ id: jv.id, label: jv.name }))}
       />
@@ -475,7 +483,9 @@ export const SpringInitializerForm = ({
       {selectedDependencies.size > 0 && (
         <Box my="4">
           <Text variant="title-small" weight="bold">
-            Selected Dependencies ({selectedDependencies.size})
+            {t('dependencies.selectedTitle', {
+              count: selectedDependencies.size,
+            })}
           </Text>
           <Box mt="2">
             <TagGroup
@@ -501,7 +511,9 @@ export const SpringInitializerForm = ({
                   textValue={item.depName}
                   isDisabled={item.isRequired}
                 >
-                  {item.depName}{item.isRequired ? ' (Required)' : ''}
+                  {item.isRequired
+                    ? t('dependencies.requiredTag', { name: item.depName })
+                    : item.depName}
                 </Tag>
               )}
             </TagGroup>
@@ -511,7 +523,7 @@ export const SpringInitializerForm = ({
 
       {/* Dependencies */}
       <Text variant="title-small" weight="bold" style={{ marginTop: 'var(--bui-space-4)' }}>
-        Dependencies
+        {t('dependencies.title')}
       </Text>
 
       {metadata.dependencies?.values.map((category) => {
@@ -520,10 +532,17 @@ export const SpringInitializerForm = ({
           <Accordion key={category.name}>
             <AccordionTrigger>
               <Text>
-                {category.name} ({category.values.filter(dep =>
-                  isDependencyCompatible(dep.versionRange) &&
-                  !disallowedDependencies.includes(dep.id)
-                ).length}/{category.values.length} available)
+                {t('dependencies.categorySummary', {
+                  category: category.name,
+                  available: String(
+                    category.values.filter(
+                      dep =>
+                        isDependencyCompatible(dep.versionRange) &&
+                        !disallowedDependencies.includes(dep.id),
+                    ).length,
+                  ),
+                  total: String(category.values.length),
+                })}
               </Text>
             </AccordionTrigger>
             <AccordionPanel>
@@ -544,7 +563,7 @@ export const SpringInitializerForm = ({
                         weight="bold"
                         style={{ marginLeft: 'var(--bui-space-2)', color: 'var(--bui-accent-fg)' }}
                       >
-                        (Required)
+                        {t('dependencies.required')}
                       </Text>
                     );
                   } else if (isDisallowed) {
@@ -555,7 +574,7 @@ export const SpringInitializerForm = ({
                         weight="bold"
                         style={{ marginLeft: 'var(--bui-space-2)', color: 'var(--bui-fg-negative)' }}
                       >
-                        (Disallowed by policy)
+                        {t('dependencies.disallowed')}
                       </Text>
                     );
                   } else if (!isCompatible && dep.versionRange) {
@@ -566,7 +585,9 @@ export const SpringInitializerForm = ({
                         weight="bold"
                         style={{ marginLeft: 'var(--bui-space-2)', color: 'var(--bui-fg-warning)' }}
                       >
-                        (Incompatible: requires {dep.versionRange})
+                        {t('dependencies.incompatible', {
+                          versionRange: dep.versionRange,
+                        })}
                       </Text>
                     );
                   }

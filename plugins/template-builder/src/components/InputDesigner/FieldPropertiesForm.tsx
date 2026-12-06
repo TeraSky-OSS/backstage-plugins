@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Accordion,
   AccordionPanel,
@@ -20,46 +20,39 @@ import { RiAddLine, RiDeleteBinLine, RiEditLine } from '@remixicon/react';
 import type { FieldDefinition } from '../../types';
 import { FieldTypeSelector } from './FieldTypeSelector';
 import styles from './FieldPropertiesForm.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
+// Widget ids map to `widgets.<id>` messages
 const COMMON_WIDGETS = [
-  { value: 'text', label: 'Text Input' },
-  { value: 'textarea', label: 'Textarea' },
-  { value: 'password', label: 'Password' },
-  { value: 'email', label: 'Email' },
-  { value: 'url', label: 'URL' },
-  { value: 'color', label: 'Color Picker' },
-  { value: 'date', label: 'Date' },
-  { value: 'datetime', label: 'Date & Time' },
-  { value: 'time', label: 'Time' },
-  { value: 'radio', label: 'Radio Buttons' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'checkboxes', label: 'Checkboxes' },
-  { value: 'range', label: 'Range Slider' },
-  { value: 'updown', label: 'Up/Down Spinner' },
-  { value: 'hidden', label: 'Hidden' },
-];
+  'text',
+  'textarea',
+  'password',
+  'email',
+  'url',
+  'color',
+  'date',
+  'datetime',
+  'time',
+  'radio',
+  'select',
+  'checkboxes',
+  'range',
+  'updown',
+  'hidden',
+] as const;
 
-const WIDGET_OPTIONS = [
-  { id: '', label: 'Default' },
-  ...COMMON_WIDGETS.map(widget => ({ id: widget.value, label: widget.label })),
-];
+// Type ids map to `fieldTypes.<id>` messages
+const NESTED_TYPES = [
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'array',
+  'object',
+] as const;
 
-const NESTED_TYPE_OPTIONS = [
-  { id: 'string', label: 'String' },
-  { id: 'number', label: 'Number' },
-  { id: 'integer', label: 'Integer' },
-  { id: 'boolean', label: 'Boolean' },
-  { id: 'array', label: 'Array' },
-  { id: 'object', label: 'Object' },
-];
-
-const ITEM_TYPE_OPTIONS = [
-  { id: 'string', label: 'String' },
-  { id: 'number', label: 'Number' },
-  { id: 'integer', label: 'Integer' },
-  { id: 'boolean', label: 'Boolean' },
-  { id: 'object', label: 'Object' },
-];
+const ITEM_TYPES = ['string', 'number', 'integer', 'boolean', 'object'] as const;
 
 export interface FieldPropertiesFormProps {
   field: FieldDefinition;
@@ -70,6 +63,26 @@ export interface FieldPropertiesFormProps {
 
 export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
   const { field, fieldName, fieldExtensions, onUpdate } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
+
+  const widgetOptions = useMemo(
+    () => [
+      { id: '', label: t('widgets.default') },
+      ...COMMON_WIDGETS.map(widget => ({
+        id: widget,
+        label: t(`widgets.${widget}`),
+      })),
+    ],
+    [t],
+  );
+  const nestedTypeOptions = useMemo(
+    () => NESTED_TYPES.map(type => ({ id: type, label: t(`fieldTypes.${type}`) })),
+    [t],
+  );
+  const itemTypeOptions = useMemo(
+    () => ITEM_TYPES.map(type => ({ id: type, label: t(`fieldTypes.${type}`) })),
+    [t],
+  );
   const [enumInput, setEnumInput] = useState('');
   const [editingNestedField, setEditingNestedField] = useState<string | null>(null);
   const [nestedFieldDialog, setNestedFieldDialog] = useState(false);
@@ -150,22 +163,22 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
   return (
     <Box style={{ paddingTop: 'var(--bui-space-2)' }}>
       <Text as="div" variant="body-small" color="secondary">
-        Field Key: {fieldName}
+        {t('fieldPropertiesForm.fieldKey', { fieldName })}
       </Text>
 
       <Box mt="2" mb="2">
         <Text as="div" variant="title-x-small" weight="bold" style={{ marginBottom: 'var(--bui-space-1)' }}>
-          Basic Information
+          {t('fieldPropertiesForm.basicInformation')}
         </Text>
         <TextField
-          label="Field Title"
+          label={t('fieldPropertiesForm.fieldTitle')}
           value={field.title}
           onChange={value => onUpdate({ title: value })}
           size="small"
         />
         <Box mt="1">
           <TextAreaField
-            label="Description"
+            label={t('common.description')}
             value={field.description || ''}
             onChange={value => onUpdate({ description: value })}
             rows={2}
@@ -188,20 +201,20 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
         <>
           <Box mt="2" mb="2">
             <Text as="div" variant="title-x-small" weight="bold" style={{ marginBottom: 'var(--bui-space-1)' }}>
-              Enum Options
+              {t('fieldPropertiesForm.enumOptions')}
             </Text>
             <Text as="div" variant="body-small" color="secondary">
-              Define allowed values for select/radio widgets
+              {t('fieldPropertiesForm.enumOptionsDescription')}
             </Text>
 
             <Flex mt="1" gap="2">
               <Box style={{ flex: 1 }}>
                 <TextField
-                  label="Add Option"
+                  label={t('fieldPropertiesForm.addOption')}
                   value={enumInput}
                   onChange={setEnumInput}
                   size="small"
-                  placeholder="Enter value and press Enter"
+                  placeholder={t('fieldPropertiesForm.addOptionPlaceholder')}
                   onKeyDown={e => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -238,26 +251,26 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
       <Box mt="2" mb="2">
         <Text as="div" variant="title-x-small" weight="bold" style={{ marginBottom: 'var(--bui-space-1)' }}>
-          Validation
+          {t('fieldPropertiesForm.validation')}
         </Text>
 
         {(field.type === 'string' && !field.uiField) && (
           <Flex direction="column" gap="1">
             <TextField
-              label="Pattern (regex)"
+              label={t('fieldPropertiesForm.pattern')}
               value={field.pattern || ''}
               onChange={value => onUpdate({ pattern: value })}
               size="small"
               placeholder="^[a-z]+$"
             />
             <NumberField
-              label="Min Length"
+              label={t('fieldPropertiesForm.minLength')}
               value={field.minLength}
               onChange={value => onUpdate({ minLength: Number.isNaN(value) ? undefined : value })}
               size="small"
             />
             <NumberField
-              label="Max Length"
+              label={t('fieldPropertiesForm.maxLength')}
               value={field.maxLength}
               onChange={value => onUpdate({ maxLength: Number.isNaN(value) ? undefined : value })}
               size="small"
@@ -268,13 +281,13 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
         {(field.type === 'number' || field.type === 'integer') && (
           <Flex direction="column" gap="1">
             <NumberField
-              label="Minimum"
+              label={t('fieldPropertiesForm.minimum')}
               value={field.minimum}
               onChange={value => onUpdate({ minimum: Number.isNaN(value) ? undefined : value })}
               size="small"
             />
             <NumberField
-              label="Maximum"
+              label={t('fieldPropertiesForm.maximum')}
               value={field.maximum}
               onChange={value => onUpdate({ maximum: Number.isNaN(value) ? undefined : value })}
               size="small"
@@ -287,18 +300,18 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
       <Box mt="2" mb="2">
         <Text as="div" variant="title-x-small" weight="bold" style={{ marginBottom: 'var(--bui-space-1)' }}>
-          Default Value
+          {t('fieldPropertiesForm.defaultValue')}
         </Text>
         {field.type === 'boolean' ? (
           <Checkbox
             isSelected={field.default === true}
             onChange={isSelected => onUpdate({ default: isSelected })}
           >
-            Default value
+            {t('fieldPropertiesForm.defaultValueCheckbox')}
           </Checkbox>
         ) : (
           <TextField
-            label="Default Value"
+            label={t('fieldPropertiesForm.defaultValue')}
             value={field.default ?? ''}
             onChange={value => onUpdate({ default: value })}
             size="small"
@@ -311,20 +324,20 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
       <Box mt="2">
         <Accordion>
           <AccordionTrigger>
-            <Text variant="title-x-small" weight="bold">UI Options</Text>
+            <Text variant="title-x-small" weight="bold">{t('fieldPropertiesForm.uiOptions')}</Text>
           </AccordionTrigger>
           <AccordionPanel>
             <Box width="100%">
               <Select
-                label="Widget"
-                selectedKey={field.uiWidget || ''}
-                onSelectionChange={key => onUpdate({ uiWidget: key as string })}
-                options={WIDGET_OPTIONS}
+                label={t('fieldPropertiesForm.widget')}
+                value={field.uiWidget || ''}
+                onChange={key => onUpdate({ uiWidget: key as string })}
+                options={widgetOptions}
               />
 
               <Box mt="1">
                 <TextField
-                  label="Placeholder"
+                  label={t('fieldPropertiesForm.placeholder')}
                   value={field.uiPlaceholder || ''}
                   onChange={value => onUpdate({ uiPlaceholder: value })}
                   size="small"
@@ -333,7 +346,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
               <Box mt="1">
                 <TextAreaField
-                  label="Help Text"
+                  label={t('fieldPropertiesForm.helpText')}
                   value={field.uiHelp || ''}
                   onChange={value => onUpdate({ uiHelp: value })}
                   rows={2}
@@ -342,7 +355,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
               <Box mt="1">
                 <NumberField
-                  label="Rows (for textarea)"
+                  label={t('fieldPropertiesForm.rows')}
                   value={(field.uiOptions as any)?.rows ?? undefined}
                   onChange={value =>
                     handleUiOptionsChange('rows', Number.isNaN(value) ? undefined : value)
@@ -353,11 +366,11 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
               <Box mt="1">
                 <TextField
-                  label="Empty Value"
+                  label={t('fieldPropertiesForm.emptyValue')}
                   value={(field.uiOptions as any)?.emptyValue || ''}
                   onChange={value => handleUiOptionsChange('emptyValue', value)}
                   size="small"
-                  description="Value to use when field is empty"
+                  description={t('fieldPropertiesForm.emptyValueHelp')}
                 />
               </Box>
 
@@ -366,7 +379,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                   isSelected={field.uiAutofocus || false}
                   onChange={isSelected => onUpdate({ uiAutofocus: isSelected })}
                 >
-                  Auto-focus
+                  {t('fieldPropertiesForm.autofocus')}
                 </Checkbox>
               </Box>
 
@@ -374,14 +387,14 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                 isSelected={field.uiDisabled || false}
                 onChange={isSelected => onUpdate({ uiDisabled: isSelected })}
               >
-                Disabled
+                {t('fieldPropertiesForm.disabled')}
               </Checkbox>
 
               <Checkbox
                 isSelected={field.uiReadonly || false}
                 onChange={isSelected => onUpdate({ uiReadonly: isSelected })}
               >
-                Read-only
+                {t('fieldPropertiesForm.readonly')}
               </Checkbox>
             </Box>
           </AccordionPanel>
@@ -394,23 +407,30 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
           <Accordion>
             <AccordionTrigger>
               <Text variant="title-x-small" weight="bold">
-                {field.uiField} Options (JSON)
+                {t('fieldPropertiesForm.customOptionsTitle', {
+                  fieldExtension: field.uiField,
+                })}
               </Text>
             </AccordionTrigger>
             <AccordionPanel>
               <Box width="100%">
                 <Text as="div" variant="body-small" color="secondary">
-                  Configure options specific to the {field.uiField} field extension.
-                  Common options:
+                  {t('fieldPropertiesForm.customOptionsDescription', {
+                    fieldExtension: field.uiField,
+                  })}
                 </Text>
                 <Text as="div" variant="body-small" color="secondary">
-                  • <strong>allowedHosts:</strong> Array of allowed hosts (for RepoUrlPicker)
+                  • <strong>allowedHosts:</strong>{' '}
+                  {t('fieldPropertiesForm.optionAllowedHosts')}
                   <br />
-                  • <strong>allowedOwners:</strong> Array of allowed owners
+                  • <strong>allowedOwners:</strong>{' '}
+                  {t('fieldPropertiesForm.optionAllowedOwners')}
                   <br />
-                  • <strong>catalogFilter:</strong> Filter for catalog entities
+                  • <strong>catalogFilter:</strong>{' '}
+                  {t('fieldPropertiesForm.optionCatalogFilter')}
                   <br />
-                  • <strong>requestUserCredentials:</strong> Request user credentials
+                  • <strong>requestUserCredentials:</strong>{' '}
+                  {t('fieldPropertiesForm.optionRequestUserCredentials')}
                 </Text>
 
                 <Box mt="1">
@@ -429,7 +449,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
   "allowedHosts": ["github.com"],
   "requestUserCredentials": true
 }`}
-                    description="Enter valid JSON for custom field options"
+                    description={t('fieldPropertiesForm.customOptionsHelp')}
                   />
                 </Box>
               </Box>
@@ -443,12 +463,12 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
         <Box mt="2">
           <Accordion defaultExpanded>
             <AccordionTrigger>
-              <Text variant="title-x-small" weight="bold">Object Properties</Text>
+              <Text variant="title-x-small" weight="bold">{t('fieldPropertiesForm.objectProperties')}</Text>
             </AccordionTrigger>
             <AccordionPanel>
               <Box width="100%">
                 <Text as="div" variant="body-small" color="secondary">
-                  Define nested properties for this object
+                  {t('fieldPropertiesForm.objectPropertiesDescription')}
                 </Text>
 
                 <Box mt="1" mb="1">
@@ -459,7 +479,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                     variant="secondary"
                     style={{ width: '100%' }}
                   >
-                    Add Property
+                    {t('fieldPropertiesForm.addProperty')}
                   </Button>
                 </Box>
 
@@ -470,12 +490,17 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                         <Box style={{ flex: 1, minWidth: 0 }}>
                           <Text as="div" variant="body-small">{`${key}: ${prop.title || key}`}</Text>
                           <Text as="div" variant="body-small" color="secondary">
-                            {`Type: ${prop.type}${prop.description ? ` - ${prop.description}` : ''}`}
+                            {prop.description
+                              ? t('fieldPropertiesForm.propertyTypeWithDescription', {
+                                  type: prop.type,
+                                  description: prop.description,
+                                })
+                              : t('fieldPropertiesForm.propertyType', { type: prop.type })}
                           </Text>
                         </Box>
                         <Flex gap="1">
                           <ButtonIcon
-                            aria-label={`Edit property ${key}`}
+                            aria-label={t('fieldPropertiesForm.editProperty', { key })}
                             icon={<RiEditLine />}
                             size="small"
                             variant="tertiary"
@@ -485,7 +510,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                             }}
                           />
                           <ButtonIcon
-                            aria-label={`Delete property ${key}`}
+                            aria-label={t('fieldPropertiesForm.deleteProperty', { key })}
                             icon={<RiDeleteBinLine />}
                             size="small"
                             variant="tertiary"
@@ -497,7 +522,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                   </Box>
                 ) : (
                   <Text as="div" variant="body-small" color="secondary" style={{ marginTop: 'var(--bui-space-1)' }}>
-                    No properties defined. Click "Add Property" to add nested fields.
+                    {t('fieldPropertiesForm.noProperties')}
                   </Text>
                 )}
 
@@ -505,20 +530,22 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                 {editingNestedField && field.properties?.[editingNestedField] && nestedFieldDialog && (
                   <Box className={styles.nestedFieldEditor}>
                     <Text as="div" variant="title-x-small" weight="bold" style={{ marginBottom: 'var(--bui-space-1)' }}>
-                      Edit Property: {editingNestedField}
+                      {t('fieldPropertiesForm.editPropertyTitle', {
+                        key: editingNestedField,
+                      })}
                     </Text>
 
                     <TextField
-                      label="Property Key"
+                      label={t('fieldPropertiesForm.propertyKey')}
                       value={editingNestedField}
                       size="small"
                       isDisabled
-                      description="Property key cannot be changed after creation"
+                      description={t('fieldPropertiesForm.propertyKeyHelp')}
                     />
 
                     <Box mt="1">
                       <TextField
-                        label="Title"
+                        label={t('fieldPropertiesForm.title')}
                         value={field.properties[editingNestedField].title}
                         onChange={value => handleUpdateNestedProperty(editingNestedField, { title: value })}
                         size="small"
@@ -527,7 +554,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
                     <Box mt="1">
                       <TextAreaField
-                        label="Description"
+                        label={t('common.description')}
                         value={field.properties[editingNestedField].description || ''}
                         onChange={value => handleUpdateNestedProperty(editingNestedField, { description: value })}
                         rows={2}
@@ -536,10 +563,10 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
                     <Box mt="1">
                       <Select
-                        label="Type"
-                        selectedKey={field.properties[editingNestedField].type}
-                        onSelectionChange={key => handleUpdateNestedProperty(editingNestedField, { type: key as string })}
-                        options={NESTED_TYPE_OPTIONS}
+                        label={t('fieldPropertiesForm.type')}
+                        value={field.properties[editingNestedField].type}
+                        onChange={key => handleUpdateNestedProperty(editingNestedField, { type: key as string })}
+                        options={nestedTypeOptions}
                       />
                     </Box>
 
@@ -547,7 +574,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                       <>
                         <Box mt="1">
                           <TextField
-                            label="Default Value"
+                            label={t('fieldPropertiesForm.defaultValue')}
                             value={field.properties[editingNestedField].default || ''}
                             onChange={value => handleUpdateNestedProperty(editingNestedField, { default: value })}
                             size="small"
@@ -555,14 +582,14 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                         </Box>
                         <Box mt="1">
                           <TextField
-                            label="Enum Values (comma-separated)"
+                            label={t('fieldPropertiesForm.enumValues')}
                             value={field.properties[editingNestedField].enum?.join(', ') || ''}
                             onChange={value => {
                               const values = value.split(',').map(v => v.trim()).filter(Boolean);
                               handleUpdateNestedProperty(editingNestedField, { enum: values.length > 0 ? values : undefined });
                             }}
                             size="small"
-                            description="For dropdowns/select fields"
+                            description={t('fieldPropertiesForm.enumValuesHelp')}
                           />
                         </Box>
                       </>
@@ -577,7 +604,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                           setNestedFieldDialog(false);
                         }}
                       >
-                        Done
+                        {t('fieldPropertiesForm.done')}
                       </Button>
                     </Box>
                   </Box>
@@ -593,41 +620,41 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
         <Box mt="2">
           <Accordion defaultExpanded>
             <AccordionTrigger>
-              <Text variant="title-x-small" weight="bold">Array Item Configuration</Text>
+              <Text variant="title-x-small" weight="bold">{t('fieldPropertiesForm.arrayItems')}</Text>
             </AccordionTrigger>
             <AccordionPanel>
               <Box width="100%">
                 <Text as="div" variant="body-small" color="secondary">
-                  Configure the schema for items in this array
+                  {t('fieldPropertiesForm.arrayItemsDescription')}
                 </Text>
 
                 <Box mt="1">
                   <Select
-                    label="Item Type"
-                    selectedKey={field.items?.type || 'string'}
-                    onSelectionChange={key => handleUpdateArrayItems({ type: key as string })}
-                    options={ITEM_TYPE_OPTIONS}
+                    label={t('fieldPropertiesForm.itemType')}
+                    value={field.items?.type || 'string'}
+                    onChange={key => handleUpdateArrayItems({ type: key as string })}
+                    options={itemTypeOptions}
                   />
                 </Box>
 
                 {field.items?.type === 'string' && (
                   <Box mt="1">
                     <TextField
-                      label="Allowed Values (comma-separated)"
+                      label={t('fieldPropertiesForm.allowedValues')}
                       value={field.items.enum?.join(', ') || ''}
                       onChange={value => {
                         const values = value.split(',').map(v => v.trim()).filter(Boolean);
                         handleUpdateArrayItems({ enum: values.length > 0 ? values : undefined });
                       }}
                       size="small"
-                      description="Define allowed values for array items"
+                      description={t('fieldPropertiesForm.allowedValuesHelp')}
                     />
                   </Box>
                 )}
 
                 <Box mt="1">
                   <NumberField
-                    label="Minimum Items"
+                    label={t('fieldPropertiesForm.minItems')}
                     value={field.minLength}
                     onChange={value => onUpdate({ minLength: Number.isNaN(value) ? undefined : value })}
                     size="small"
@@ -636,7 +663,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
 
                 <Box mt="1">
                   <NumberField
-                    label="Maximum Items"
+                    label={t('fieldPropertiesForm.maxItems')}
                     value={field.maxLength}
                     onChange={value => onUpdate({ maxLength: Number.isNaN(value) ? undefined : value })}
                     size="small"
@@ -648,7 +675,7 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                     isSelected={(field.uiOptions as any)?.uniqueItems || false}
                     onChange={isSelected => handleUiOptionsChange('uniqueItems', isSelected)}
                   >
-                    Unique Items
+                    {t('fieldPropertiesForm.uniqueItems')}
                   </Checkbox>
                 </Box>
               </Box>

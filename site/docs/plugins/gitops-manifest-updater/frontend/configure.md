@@ -2,9 +2,9 @@
 
 This guide covers the configuration options available for the GitOps Manifest Updater frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## New Frontend System Configuration
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The plugin will be automatically integrated into the appropriate locations without requiring manual route configuration.
+The plugin supports the new frontend system only (the legacy frontend system is no longer supported). It is configured automatically with sensible defaults: its `GitOpsManifestUpdater` form field is registered with the scaffolder through a `FormFieldBlueprint` extension, without requiring manual route configuration.
 
 ## API Entity Type Support
 
@@ -398,27 +398,88 @@ The api-docs-module-crd plugin is required for:
 
 The GitOps Manifest Updater plugin itself works with both API types without additional configuration.
 
-### Integration Examples
+### Integration
 
-#### Basic Integration
-```react
-<ScaffolderFieldExtensions>
-  <GitOpsManifestUpdaterExtension />
-</ScaffolderFieldExtensions>
+Add the plugin to the `features` of `createApp` (see the installation guide). The `GitOpsManifestUpdater` field then becomes available to every scaffolder template through `ui:field: GitOpsManifestUpdater`.
+
+## Translations
+
+Every string the `GitOpsManifestUpdater` field shows (labels, buttons, the metadata editor, error messages and the field's validation message) comes from the `gitopsManifestUpdaterTranslationRef` translation ref, whose id is `gitops-manifest-updater`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/gitopsManifestUpdater.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { gitopsManifestUpdaterTranslationRef } from '@terasky/backstage-plugin-gitops-manifest-updater';
+
+export const gitopsManifestUpdaterTranslations = TranslationBlueprint.make({
+  name: 'gitops-manifest-updater-de',
+  params: {
+    resource: createTranslationResource({
+      ref: gitopsManifestUpdaterTranslationRef,
+      translations: {
+        de: () => import('./gitopsManifestUpdater-de'),
+      },
+    }),
+  },
+});
 ```
 
-#### Advanced Integration
-```react
-<ScaffolderFieldExtensions>
-  <GitOpsManifestUpdaterExtension
-    defaultBranch="develop"
-    defaultPath="k8s/"
-    schemaValidator={customValidator}
-    pullRequestCreator={customPRCreator}
-  />
-</ScaffolderFieldExtensions>
+```ts
+// packages/app/src/translations/gitopsManifestUpdater-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { gitopsManifestUpdaterTranslationRef } from '@terasky/backstage-plugin-gitops-manifest-updater';
+
+export default createTranslationMessages({
+  ref: gitopsManifestUpdaterTranslationRef,
+  messages: {
+    'form.sourceFileUrlLabel': 'URL der Quelldatei',
+    'metadata.editToggle': 'Metadaten bearbeiten (Labels und Annotationen)',
+    'arrayEditor.addItem': 'Eintrag hinzufügen',
+  },
+});
 ```
 
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [gitopsManifestUpdaterTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. Field titles and descriptions that come from the CRD or OpenAPI schema of the manifest are shown as they are and are not part of the translation ref. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/gitops-manifest-updater/src/translation.ts).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { gitopsManifestUpdaterTranslationRef } from '@terasky/backstage-plugin-gitops-manifest-updater';
+
+export const gitopsManifestUpdaterWording = TranslationBlueprint.make({
+  name: 'gitops-manifest-updater-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: gitopsManifestUpdaterTranslationRef,
+      messages: {
+        'form.sourceFileUrlLabel': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```
 
 ## Best Practices
 

@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
-import { useApi, configApiRef, identityApiRef } from '@backstage/core-plugin-api';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+  type TranslationFunction,
+} from '@backstage/frontend-plugin-api';
 import { Table, TableColumn } from '@backstage/core-components';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { Box, Card, CardBody, Flex, Grid, Text } from '@backstage/ui';
+import { scaleopsTranslationRef } from '../translation';
 // import './ScaleOpsDashboard.css';
 
 interface Workload {
@@ -59,139 +65,168 @@ interface NetworkUsage {
   crossAZTraffic: { total: number; egress: number; ingress: number };
 }
 
-const formatBytes = (bytes: number | undefined | null): string => {
-  if (bytes === undefined || bytes === null) return 'N/A';
+type Translate = TranslationFunction<typeof scaleopsTranslationRef.T>;
+
+const formatBytes = (t: Translate, bytes: number | undefined | null): string => {
+  if (bytes === undefined || bytes === null) return t('common.notAvailable');
   if (bytes >= 1024 * 1024 * 1024) {
-    return `${(bytes / 1024 / 1024 / 1024).toFixed(3)} GiB`;
+    return t('common.gib', { value: (bytes / 1024 / 1024 / 1024).toFixed(3) });
   } 
-    return `${(bytes / 1024 / 1024).toFixed(3)} MiB`;
+    return t('common.mib', { value: (bytes / 1024 / 1024).toFixed(3) });
   
 };
 
-const formatCost = (cost: number | undefined | null): string => {
-  if (cost === undefined || cost === null) return 'N/A';
-  return `$${cost.toFixed(3)}`;
+const formatCost = (t: Translate, cost: number | undefined | null): string => {
+  if (cost === undefined || cost === null) return t('common.notAvailable');
+  return t('common.cost', { value: cost.toFixed(3) });
 };
 
-const formatCpu = (millicores: number | undefined | null): string => {
-  if (millicores === undefined || millicores === null) return 'N/A';
+const formatCpu = (t: Translate, millicores: number | undefined | null): string => {
+  if (millicores === undefined || millicores === null) return t('common.notAvailable');
   return (millicores / 1000).toFixed(3);
 };
 
-const networkColumns: TableColumn<NetworkUsage>[] = [
-  { title: 'Name', field: 'Name' },
-  { title: 'Namespace', field: 'Namespace' },
-  { title: 'Workload Type', field: 'WorkloadType' },
-  { title: 'Total Cost', field: 'totalCost.total', render: rowData => formatCost(rowData.totalCost.total) },
-  { title: 'Egress Cost', field: 'totalCost.egress', render: rowData => formatCost(rowData.totalCost.egress) },
-  { title: 'Ingress Cost', field: 'totalCost.ingress', render: rowData => formatCost(rowData.totalCost.ingress) },
-  { title: 'Total Traffic', field: 'totalTraffic.total', render: rowData => formatBytes(rowData.totalTraffic.total) },
-  { title: 'Egress Traffic', field: 'totalTraffic.egress', render: rowData => formatBytes(rowData.totalTraffic.egress) },
-  { title: 'Ingress Traffic', field: 'totalTraffic.ingress', render: rowData => formatBytes(rowData.totalTraffic.ingress) },
-];
+const yesNo = (t: Translate, value: boolean) =>
+  value ? t('common.yes') : t('common.no');
 
-const AutomationConfigCard = ({ workload }: { workload: Workload }) => (
-  <Card className="fixed-height-card">
-    <CardBody>
-      <Flex direction="column" gap="2">
-        <Text variant="title-small" weight="bold">Automation Configuration</Text>
-        <Text><strong>Automated:</strong> {workload.auto ? 'Yes' : 'No'}</Text>
-        <Text><strong>Policy Name:</strong> {workload.policyName}</Text>
-        <Text><strong>Overridden:</strong> {workload.overridden ? 'Yes' : 'No'}</Text>
-        <Text><strong>Should Bin Pack:</strong> {workload.shouldBinPack ? 'Yes' : 'No'}</Text>
-        <Text><strong>Rollout Policy Value:</strong> {workload.rolloutPolicyValue}</Text>
-      </Flex>
-    </CardBody>
-  </Card>
-);
+const AutomationConfigCard = ({ workload }: { workload: Workload }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  return (
+    <Card className="fixed-height-card">
+      <CardBody>
+        <Flex direction="column" gap="2">
+          <Text variant="title-small" weight="bold">{t('automationCard.title')}</Text>
+          <Text><strong>{t('automationCard.automated')}</strong> {yesNo(t, workload.auto)}</Text>
+          <Text><strong>{t('automationCard.policyName')}</strong> {workload.policyName}</Text>
+          <Text><strong>{t('automationCard.overridden')}</strong> {yesNo(t, workload.overridden)}</Text>
+          <Text><strong>{t('automationCard.shouldBinPack')}</strong> {yesNo(t, workload.shouldBinPack)}</Text>
+          <Text><strong>{t('automationCard.rolloutPolicyValue')}</strong> {workload.rolloutPolicyValue}</Text>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
 
-const PotentialSavingsCard = ({ workload }: { workload: Workload }) => (
-  <Card className="fixed-height-card">
-    <CardBody>
-      <Flex direction="column" gap="2">
-        <Text variant="title-small" weight="bold">Potential Savings</Text>
-        <Text><strong>Savings Available:</strong> {formatCost(workload.savingsAvailable)}</Text>
-        <Text><strong>Active Savings:</strong> {formatCost(workload.activeSavings)}</Text>
-        <Text><strong>Overall Available Savings:</strong> {formatCost(workload.overallAvailableSavings)}</Text>
-      </Flex>
-    </CardBody>
-  </Card>
-);
+const PotentialSavingsCard = ({ workload }: { workload: Workload }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  return (
+    <Card className="fixed-height-card">
+      <CardBody>
+        <Flex direction="column" gap="2">
+          <Text variant="title-small" weight="bold">{t('savingsCard.title')}</Text>
+          <Text><strong>{t('savingsCard.savingsAvailable')}</strong> {formatCost(t, workload.savingsAvailable)}</Text>
+          <Text><strong>{t('savingsCard.activeSavings')}</strong> {formatCost(t, workload.activeSavings)}</Text>
+          <Text><strong>{t('savingsCard.overallAvailableSavings')}</strong> {formatCost(t, workload.overallAvailableSavings)}</Text>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
 
-const ResourceConfigCard = ({ workload }: { workload: Workload }) => (
-  <Card className="fixed-height-card">
-    <CardBody>
-      <Flex direction="column" gap="2">
-        <Text variant="title-small" weight="bold">Resource Configuration</Text>
-        <Text><strong>CPU Requests:</strong> {formatCpu(workload.cpuRequests)}</Text>
-        <Text><strong>Memory Requests:</strong> {formatBytes(workload.memRequests)}</Text>
-        <Text><strong>Priority Class Name:</strong> {workload.priorityClassName}</Text>
-        <Text><strong>Replicas:</strong> {workload.replicas}</Text>
-        <Text><strong>Has GPU:</strong> {workload.hasGPU ? 'Yes' : 'No'}</Text>
-        <Text><strong>Has HPA:</strong> {workload.hasHpa ? 'Yes' : 'No'}</Text>
-      </Flex>
-    </CardBody>
-  </Card>
-);
+const ResourceConfigCard = ({ workload }: { workload: Workload }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  return (
+    <Card className="fixed-height-card">
+      <CardBody>
+        <Flex direction="column" gap="2">
+          <Text variant="title-small" weight="bold">{t('resourceConfigCard.title')}</Text>
+          <Text><strong>{t('resourceConfigCard.cpuRequests')}</strong> {formatCpu(t, workload.cpuRequests)}</Text>
+          <Text><strong>{t('resourceConfigCard.memoryRequests')}</strong> {formatBytes(t, workload.memRequests)}</Text>
+          <Text><strong>{t('resourceConfigCard.priorityClassName')}</strong> {workload.priorityClassName}</Text>
+          <Text><strong>{t('resourceConfigCard.replicas')}</strong> {workload.replicas}</Text>
+          <Text><strong>{t('resourceConfigCard.hasGpu')}</strong> {yesNo(t, workload.hasGPU)}</Text>
+          <Text><strong>{t('resourceConfigCard.hasHpa')}</strong> {yesNo(t, workload.hasHpa)}</Text>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
 
-const ResourceRecommendationsCard = ({ workload }: { workload: Workload }) => (
-  <Card className="fixed-height-card">
-    <CardBody>
-      <Flex direction="column" gap="2">
-        <Text variant="title-small" weight="bold">Resource Recommendations</Text>
-        <Text><strong>CPU Recommended:</strong> {formatCpu(workload.cpuRecommended)}</Text>
-        <Text><strong>Memory Recommended:</strong> {formatBytes(workload.memRecommended)}</Text>
-        <Text><strong>Under Provisioned:</strong> {workload.isUnderProvisioned ? 'Yes' : 'No'}</Text>
-        <Text><strong>Over Provisioned:</strong> {workload.isOverProvisioned ? 'Yes' : 'No'}</Text>
-      </Flex>
-    </CardBody>
-  </Card>
-);
+const ResourceRecommendationsCard = ({ workload }: { workload: Workload }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  return (
+    <Card className="fixed-height-card">
+      <CardBody>
+        <Flex direction="column" gap="2">
+          <Text variant="title-small" weight="bold">{t('recommendationsCard.title')}</Text>
+          <Text><strong>{t('recommendationsCard.cpuRecommended')}</strong> {formatCpu(t, workload.cpuRecommended)}</Text>
+          <Text><strong>{t('recommendationsCard.memoryRecommended')}</strong> {formatBytes(t, workload.memRecommended)}</Text>
+          <Text><strong>{t('recommendationsCard.underProvisioned')}</strong> {yesNo(t, workload.isUnderProvisioned)}</Text>
+          <Text><strong>{t('recommendationsCard.overProvisioned')}</strong> {yesNo(t, workload.isOverProvisioned)}</Text>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
 
-const CostAnalysisCard = ({ aggregatedWorkload }: { aggregatedWorkload: AggregatedWorkload }) => (
-  <Card className="fixed-height-card">
-    <CardBody>
-      <Flex direction="column" gap="2">
-        <Text variant="title-small" weight="bold">7 Day Cost Analysis</Text>
-        <Text><strong>Total Cost:</strong> {formatCost(aggregatedWorkload.totalCost)}</Text>
-        <Text><strong>Hourly Cost:</strong> {formatCost(aggregatedWorkload.hourlyCost)}</Text>
-        <Text><strong>Spot Hours:</strong> {aggregatedWorkload.spotHours}</Text>
-        <Text><strong>Spot Percent:</strong> {aggregatedWorkload.spotPercent}</Text>
-        <Text><strong>On-Demand Hours:</strong> {aggregatedWorkload.onDemandHours}</Text>
-        <Text><strong>On-Demand Percent:</strong> {aggregatedWorkload.onDemandPercent}</Text>
-        <Text><strong>Savings Available:</strong> {formatCost(aggregatedWorkload.savingsAvailable)}</Text>
-      </Flex>
-    </CardBody>
-  </Card>
-);
+const CostAnalysisCard = ({ aggregatedWorkload }: { aggregatedWorkload: AggregatedWorkload }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  return (
+    <Card className="fixed-height-card">
+      <CardBody>
+        <Flex direction="column" gap="2">
+          <Text variant="title-small" weight="bold">{t('costAnalysisCard.title')}</Text>
+          <Text><strong>{t('costAnalysisCard.totalCost')}</strong> {formatCost(t, aggregatedWorkload.totalCost)}</Text>
+          <Text><strong>{t('costAnalysisCard.hourlyCost')}</strong> {formatCost(t, aggregatedWorkload.hourlyCost)}</Text>
+          <Text><strong>{t('costAnalysisCard.spotHours')}</strong> {aggregatedWorkload.spotHours}</Text>
+          <Text><strong>{t('costAnalysisCard.spotPercent')}</strong> {aggregatedWorkload.spotPercent}</Text>
+          <Text><strong>{t('costAnalysisCard.onDemandHours')}</strong> {aggregatedWorkload.onDemandHours}</Text>
+          <Text><strong>{t('costAnalysisCard.onDemandPercent')}</strong> {aggregatedWorkload.onDemandPercent}</Text>
+          <Text><strong>{t('costAnalysisCard.savingsAvailable')}</strong> {formatCost(t, aggregatedWorkload.savingsAvailable)}</Text>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
 
-const ResourceErrorsCard = ({ workload }: { workload: Workload }) => (
-  <Card className="fixed-height-card">
-    <CardBody>
-      <Flex direction="column" gap="2">
-        <Text variant="title-small" weight="bold">Resource Errors</Text>
-        <Text><strong>OOM Count Last 24h:</strong> {workload.oomCountLast24h}</Text>
-        <Text><strong>OOM Last Timestamp:</strong> {workload.oomLastTimestamp}</Text>
-        <Text><strong>Workload Errors:</strong> {workload.workloadErrors}</Text>
-        <Text><strong>HPA Status Warnings:</strong> {workload.hpaStatusWarnings}</Text>
-      </Flex>
-    </CardBody>
-  </Card>
-);
+const ResourceErrorsCard = ({ workload }: { workload: Workload }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  return (
+    <Card className="fixed-height-card">
+      <CardBody>
+        <Flex direction="column" gap="2">
+          <Text variant="title-small" weight="bold">{t('errorsCard.title')}</Text>
+          <Text><strong>{t('errorsCard.oomCountLast24h')}</strong> {workload.oomCountLast24h}</Text>
+          <Text><strong>{t('errorsCard.oomLastTimestamp')}</strong> {workload.oomLastTimestamp}</Text>
+          <Text><strong>{t('errorsCard.workloadErrors')}</strong> {workload.workloadErrors}</Text>
+          <Text><strong>{t('errorsCard.hpaStatusWarnings')}</strong> {workload.hpaStatusWarnings}</Text>
+        </Flex>
+      </CardBody>
+    </Card>
+  );
+};
 
 
-const NetworkUsageTable = ({ networkUsage }: { networkUsage: NetworkUsage[] }) => (
-  <Table
-    title="Network Usage"
-    options={{ search: false, paging: false }}
-    columns={networkColumns}
-    data={networkUsage}
-  />
-);
+const NetworkUsageTable = ({ networkUsage }: { networkUsage: NetworkUsage[] }) => {
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  const networkColumns: TableColumn<NetworkUsage>[] = useMemo(
+    () => [
+      { title: t('networkTable.name'), field: 'Name' },
+      { title: t('networkTable.namespace'), field: 'Namespace' },
+      { title: t('networkTable.workloadType'), field: 'WorkloadType' },
+      { title: t('networkTable.totalCost'), field: 'totalCost.total', render: rowData => formatCost(t, rowData.totalCost.total) },
+      { title: t('networkTable.egressCost'), field: 'totalCost.egress', render: rowData => formatCost(t, rowData.totalCost.egress) },
+      { title: t('networkTable.ingressCost'), field: 'totalCost.ingress', render: rowData => formatCost(t, rowData.totalCost.ingress) },
+      { title: t('networkTable.totalTraffic'), field: 'totalTraffic.total', render: rowData => formatBytes(t, rowData.totalTraffic.total) },
+      { title: t('networkTable.egressTraffic'), field: 'totalTraffic.egress', render: rowData => formatBytes(t, rowData.totalTraffic.egress) },
+      { title: t('networkTable.ingressTraffic'), field: 'totalTraffic.ingress', render: rowData => formatBytes(t, rowData.totalTraffic.ingress) },
+    ],
+    [t],
+  );
+  return (
+    <Table
+      title={t('networkTable.title')}
+      options={{ search: false, paging: false }}
+      columns={networkColumns}
+      data={networkUsage}
+    />
+  );
+};
 
 export const ScaleOpsDashboard = () => {
-  const configApi = useApi(configApiRef);
-  const identityApi = useApi(identityApiRef);
+  const configApi = useApi(coreApis.config);
+  const identityApi = useApi(coreApis.identity);
+  const { t } = useTranslationRef(scaleopsTranslationRef);
   const { entity } = useEntity();
   const [workloads, setWorkloads] = useState<Workload[]>([]);
   const [selectedWorkload, setSelectedWorkload] = useState<Workload | null>(null);
@@ -203,18 +238,18 @@ export const ScaleOpsDashboard = () => {
   const baseUrl = configApi.getOptionalString('scaleops.baseUrl');
 
   const columns: TableColumn<Workload>[] = [
-    { title: 'Cluster Name', field: 'clusterName' },
-    { title: 'Namespace', field: 'namespace' },
-    { title: 'Workload Name', field: 'workloadName' },
-    { title: 'Type', field: 'type' },
+    { title: t('workloadsTable.clusterName'), field: 'clusterName' },
+    { title: t('workloadsTable.namespace'), field: 'namespace' },
+    { title: t('workloadsTable.workloadName'), field: 'workloadName' },
+    { title: t('workloadsTable.type'), field: 'type' },
     ...(linkToDashboard ? [{
-      title: 'Dashboard Link',
+      title: t('workloadsTable.dashboardLink'),
       field: 'dashboardLink',
       render: (rowData: Workload) => {
         const labelSelector = entity.metadata.annotations?.['backstage.io/kubernetes-label-selector'];
         const labelsQuery = labelSelector ? labelSelector.split(',').map((label: string) => `labels=${encodeURIComponent(label)}`).join('&') : '';
         const dashboardUrl = `${baseUrl}/cost-report/compute?searchTerms=${rowData.workloadName}&selectedTable=Workloads&groupByCluster=0&groupByNamespace=0&logicalLabel=AND&${labelsQuery}`;
-        return <a href={dashboardUrl} target="_blank" rel="noopener noreferrer">View Dashboard</a>;
+        return <a href={dashboardUrl} target="_blank" rel="noopener noreferrer">{t('workloadsTable.viewDashboard')}</a>;
       }
     }] : [])
   ];
@@ -423,7 +458,7 @@ export const ScaleOpsDashboard = () => {
   return (
     <>
       <Table
-        title="Scaleops Workloads"
+        title={t('workloadsTable.title')}
         options={{
           search: false,
           paging: false,

@@ -1,5 +1,5 @@
 import { Entity } from '@backstage/catalog-model';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { showOverview, showResourceGraph, listCompositeResourcesPermission } from '@terasky/backstage-plugin-crossplane-common';
 import { hasCrossplaneResourceAnnotation, getAnnotationPrefix } from './annotationUtils';
@@ -10,7 +10,7 @@ export const isCrossplaneAvailable = (entity: Entity, annotationPrefix?: string)
 
 // Create wrapper components that handle the permission checks for content
 export const IfCrossplaneOverviewAvailable = (props: { children: JSX.Element }) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: showOverview });
   
@@ -18,7 +18,7 @@ export const IfCrossplaneOverviewAvailable = (props: { children: JSX.Element }) 
 };
 
 export const IfCrossplaneResourceGraphAvailable = (props: { children: JSX.Element }) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: showResourceGraph });
   
@@ -26,7 +26,7 @@ export const IfCrossplaneResourceGraphAvailable = (props: { children: JSX.Elemen
 };
 
 export const IfCrossplaneResourcesListAvailable = (props: { children: JSX.Element }) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: listCompositeResourcesPermission });
   
@@ -35,7 +35,7 @@ export const IfCrossplaneResourcesListAvailable = (props: { children: JSX.Elemen
 
 // Create components that provide the condition functions for EntityLayout.Route
 export const useResourceGraphAvailable = () => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const annotationPrefix = getAnnotationPrefix(config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: showResourceGraph });
@@ -44,7 +44,7 @@ export const useResourceGraphAvailable = () => {
 };
 
 export const useResourcesListAvailable = () => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const annotationPrefix = getAnnotationPrefix(config);
   const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
   const { allowed } = usePermission({ permission: listCompositeResourcesPermission });

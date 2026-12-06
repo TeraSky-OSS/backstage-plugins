@@ -28,19 +28,19 @@ The KRO Resources frontend plugin (`@terasky/backstage-plugin-kro-resources-fron
 
 ## Components
 
-The plugin provides several React components:
+The plugin supports only the new frontend system (the legacy frontend system is no longer supported) and adds these views to KRO entity pages by itself:
 
-- `KroOverviewCard`: Shows status and basic information about a KRO instance
+- Overview card: Shows status and basic information about a KRO instance
   - Resource statistics
   - Health indicators
   - Quick actions
   - Status summaries
-- `KroResourceGraph`: Interactive graph visualization of resource relationships
+- Resources Graph tab: Interactive graph visualization of resource relationships
   - Zoomable interface
   - Node filtering
   - Relationship highlighting
   - Interactive node selection
-- `KroResourceTable`: Detailed table view of resources
+- Resources Table tab: Detailed table view of resources
   - YAML and event access
   - Status indicators
   - Action buttons

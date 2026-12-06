@@ -207,11 +207,13 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       // A missing refs key (not an empty set) means there is no record of a
       // previous run, e.g. after a restart with the in-memory cache. Apply a full
       // mutation so the catalog removes whatever this provider no longer
-      // supplies. Skipped when a cluster could not be read or nothing was
-      // fetched, so a partial or silently empty fetch cannot wipe entities.
+      // supplies. Skipped when a cluster could not be read, so a partial fetch
+      // cannot wipe entities. A complete fetch may be empty: discovery failures
+      // and an empty cluster list already count as incomplete, so an empty
+      // complete fetch means every cluster really has nothing to offer.
       const storedRefs = await this.readStoredRgdRefs();
       const coldCache = storedRefs === undefined;
-      if (coldCache && fetchComplete && entities.length > 0) {
+      if (coldCache && fetchComplete) {
         await this.connection.applyMutation({
           type: 'full',
           entities: wrap(entities),
@@ -258,7 +260,7 @@ export class RGDTemplateEntityProvider implements EntityProvider {
         // what this run upserted under its own key.
         await this.writeRgdColdAccepted(nextRefs);
         this.logger.info(
-          'RGD full sync deferred (incomplete or empty fetch); retrying on the next run',
+          'RGD full sync deferred (incomplete fetch); retrying on the next run',
         );
       } else {
         await this.writeRgdRefs(nextRefs);

@@ -40,19 +40,23 @@ Uses Backstage's new frontend system with `ApiBlueprint.make`:
 
 ```typescript
 ApiBlueprint.make({
-  api: vcfSsoAuthApiRef,
-  deps: {
-    configApi: configApiRef,
-    discoveryApi: discoveryApiRef,
-    oauthRequestApi: oauthRequestApiRef,
-  },
-  factory: ({ configApi, discoveryApi, oauthRequestApi }) =>
-    OAuth2.create({
-      provider: { id: 'vcfsso', title: 'VCF SSO' },
-      defaultScopes: ['openid', 'profile', 'email'],
-      popupOptions: { size: { fullscreen: true } },
-      // ...
-    })
+  name: 'vcfsso-auth',
+  params: defineParams =>
+    defineParams({
+      api: vcfSsoAuthApiRef,
+      deps: {
+        configApi: coreApis.config,
+        discoveryApi: coreApis.discovery,
+        oauthRequestApi: coreApis.internal.oauthRequest,
+      },
+      factory: ({ configApi, discoveryApi, oauthRequestApi }) =>
+        OAuth2.create({
+          provider: { id: 'vcfsso', title: 'VCF SSO' },
+          defaultScopes: ['openid', 'profile', 'email'],
+          popupOptions: { size: { fullscreen: true } },
+          // ...
+        }),
+    }),
 })
 ```
 

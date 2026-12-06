@@ -21,68 +21,35 @@ Install the plugin package using yarn:
 yarn --cwd packages/app add @terasky/backstage-plugin-ai-rules
 ```
 
-### 2. Add to Entity Pages
+### 2. Add the Plugin to Your App
 
-Add the AI Rules components to your entity pages in `packages/app/src/components/catalog/EntityPage.tsx`. Using the unified `AiInstructionsComponent` is recommended as it provides all five tabs in one:
-
-```typescript
-import { 
-  AiInstructionsComponent,    // Unified 5-tab component (recommended)
-  AIRulesComponent,           // Only coding rules
-  MCPServersComponent,        // Only MCP servers
-  IgnoreFilesComponent,       // Only agent ignore files
-  AgentConfigsComponent,      // Only agent config files
-  AgentSkillsComponent,       // Only Agent Skills
-} from '@terasky/backstage-plugin-ai-rules';
-
-const componentPage = (
-  <EntityLayout>
-    {/* ... other tabs */}
-
-    {/* Option 1: Unified Component with all 5 tabs (Recommended) */}
-    <EntityLayout.Route path="/ai-rules" title="AI Rules">
-      <AiInstructionsComponent />
-    </EntityLayout.Route>
-
-    {/* Option 2: Individual standalone components */}
-    <EntityLayout.Route path="/ai-rules" title="AI Rules">
-      <AIRulesComponent />
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/mcp-servers" title="MCP Servers">
-      <MCPServersComponent />
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/ignore-files" title="Ignore Files">
-      <IgnoreFilesComponent />
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/agent-configs" title="Agent Configs">
-      <AgentConfigsComponent />
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/agent-skills" title="Agent Skills">
-      <AgentSkillsComponent />
-    </EntityLayout.Route>
-
-    {/* With custom title */}
-    <EntityLayout.Route path="/coding-rules" title="Coding Rules">
-      <AiInstructionsComponent title="Development Guidelines" />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### 3. Optional: Add to Component Overview
-
-You can add the rules component to the main overview tab for quick access:
+The plugin supports only the new frontend system. With feature discovery enabled (`app.packages: all`), installing the package is enough. Otherwise add it to your app's features:
 
 ```typescript
-const overviewContent = (
-  <Grid container spacing={3} alignItems="stretch">
-    {/* ... other overview cards */}
-    <Grid item md={6} xs={12}>
-      <AIRulesComponent title="AI Coding Rules" />
-    </Grid>
-  </Grid>
-);
+import { createApp } from '@backstage/frontend-defaults';
+import aiRulesPlugin from '@terasky/backstage-plugin-ai-rules';
+
+export default createApp({
+  features: [
+    // ...
+    aiRulesPlugin,
+  ],
+});
 ```
+
+The plugin adds its tabs to entity pages that have a source location by itself; no `EntityPage.tsx` routes are needed. By default only the unified **AI Instructions** tab (`/ai-instructions`, all five sub-tabs) is enabled. The standalone tabs (AI Rules, MCP Servers, Ignore Files, Agent Configs, Agent Skills) are available but disabled; enable them in `app-config.yaml` if you prefer separate tabs:
+
+```yaml
+app:
+  extensions:
+    - entity-content:ai-rules/aiRules
+    - entity-content:ai-rules/mcpServers
+    - entity-content:ai-rules/ignoreFiles
+    - entity-content:ai-rules/agentConfigs
+    - entity-content:ai-rules/agentSkills
+```
+
+> **Breaking change:** the legacy frontend system is no longer supported. The `createPlugin`-based plugin and its component extensions were removed; manual `EntityPage.tsx` routes are no longer needed. Import the plugin from the main entry point; the `/alpha` entry point still re-exports it for existing imports. The React components (`AiInstructionsComponent`, `AIRulesComponent`, `MCPServersComponent`, `IgnoreFilesComponent`, `AgentConfigsComponent`, `AgentSkillsComponent`) are still exported for use in your own extensions.
 
 ## Configuration
 
@@ -141,31 +108,13 @@ spec:
 | Agent Configs | `.aider.conf.yml`, `.continue/config.yaml`, `.cursor/settings.json`, `.zed/assistant.json` |
 | Agent Skills | `SKILL.md` files in `.agents/skills/`, `.claude/skills/`, `.cursor/skills/` |
 
-## New Frontend System Support (Alpha)
-
-The plugin supports the new Backstage frontend system available via the `/alpha` export:
-
-```typescript
-import { createApp } from '@backstage/frontend-defaults';
-import { aiRulesPlugin } from '@terasky/backstage-plugin-ai-rules/alpha';
-
-export default createApp({
-  features: [
-    aiRulesPlugin,
-    // ...
-  ],
-});
-```
-
-This replaces the need for manual route configuration in `EntityPage.tsx`. All five tabs are automatically integrated into appropriate entity pages.
-
 ## Verification
 
 After installation, verify that:
 
 1. The plugin appears in your `package.json` dependencies
-2. The AI Rules tab appears on component pages
-3. All five sub-tabs are visible in `AiInstructionsComponent`
+2. The AI Instructions tab appears on component pages
+3. All five sub-tabs are visible in the AI Instructions tab
 4. Rules are displayed for components with valid repositories
 5. Filtering and search work correctly
 
@@ -173,9 +122,9 @@ After installation, verify that:
 
 ### Component Not Displaying
 
-- Verify the component is properly imported and added to entity pages
-- Check that the route path matches your navigation
-- Ensure proper JSX syntax in `EntityPage.tsx`
+- Verify the plugin is included in your app's features (or discovered through `app.packages`)
+- Check that the entity has a `backstage.io/source-location` annotation
+- Check that the tab's extension is enabled in `app.extensions` (only AI Instructions is enabled by default)
 
 ### No Rules Found
 

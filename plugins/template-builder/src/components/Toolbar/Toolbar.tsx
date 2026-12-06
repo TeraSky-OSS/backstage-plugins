@@ -15,6 +15,8 @@ import {
   RiArrowGoBackLine,
   RiArrowGoForwardLine,
 } from '@remixicon/react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface ToolbarProps {
   templateName: string;
@@ -42,6 +44,7 @@ export function Toolbar(props: ToolbarProps) {
     onRedo,
     onHelp,
   } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   return (
     <Flex
@@ -55,7 +58,7 @@ export function Toolbar(props: ToolbarProps) {
     >
       <Box style={{ minWidth: 250 }}>
         <TextField
-          label="Template Name"
+          label={t('toolbar.templateName')}
           value={templateName}
           onChange={onNameChange}
           size="small"
@@ -63,31 +66,31 @@ export function Toolbar(props: ToolbarProps) {
       </Box>
 
       {hasUnsavedChanges && (
-        <Badge style={{ color: 'var(--bui-fg-warning)' }}>Unsaved Changes</Badge>
+        <Badge style={{ color: 'var(--bui-fg-warning)' }}>{t('toolbar.unsavedChanges')}</Badge>
       )}
 
       <div style={{ flexGrow: 1 }} />
 
       <TooltipTrigger>
         <ButtonIcon
-          aria-label="Undo"
+          aria-label={t('toolbar.undo')}
           icon={<RiArrowGoBackLine />}
           size="small"
           onPress={onUndo}
           isDisabled={!canUndo}
         />
-        <Tooltip>Undo</Tooltip>
+        <Tooltip>{t('toolbar.undo')}</Tooltip>
       </TooltipTrigger>
 
       <TooltipTrigger>
         <ButtonIcon
-          aria-label="Redo"
+          aria-label={t('toolbar.redo')}
           icon={<RiArrowGoForwardLine />}
           size="small"
           onPress={onRedo}
           isDisabled={!canRedo}
         />
-        <Tooltip>Redo</Tooltip>
+        <Tooltip>{t('toolbar.redo')}</Tooltip>
       </TooltipTrigger>
 
       <Button
@@ -96,7 +99,7 @@ export function Toolbar(props: ToolbarProps) {
         onPress={onValidate}
         size="small"
       >
-        Validate
+        {t('toolbar.validate')}
       </Button>
 
       <Button
@@ -105,17 +108,17 @@ export function Toolbar(props: ToolbarProps) {
         onPress={onDownload}
         size="small"
       >
-        Download YAML
+        {t('toolbar.downloadYaml')}
       </Button>
 
       <TooltipTrigger>
         <ButtonIcon
-          aria-label="Help"
+          aria-label={t('toolbar.help')}
           icon={<RiQuestionLine />}
           size="small"
           onPress={onHelp}
         />
-        <Tooltip>Help</Tooltip>
+        <Tooltip>{t('toolbar.help')}</Tooltip>
       </TooltipTrigger>
     </Flex>
   );

@@ -2,6 +2,8 @@ import { Handle, Position } from '@xyflow/react';
 import { Badge, Box, Text } from '@backstage/ui';
 import { RiArrowRightUpLine } from '@remixicon/react';
 import styles from './nodes.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../../translation';
 
 export interface OutputNodeData {
   type: 'output';
@@ -17,6 +19,7 @@ export interface OutputNodeProps {
 }
 
 export function OutputNode({ data }: OutputNodeProps) {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   return (
     <Box className={styles.outputNode}>
       <Handle
@@ -30,7 +33,7 @@ export function OutputNode({ data }: OutputNodeProps) {
       <Box className={styles.nodeHeader}>
         <RiArrowRightUpLine style={{ fontSize: '0.9rem', color: 'var(--bui-fg-positive)' }} />
         <Text variant="body-small" weight="bold">
-          Output
+          {t('nodes.output')}
         </Text>
       </Box>
 
@@ -40,13 +43,15 @@ export function OutputNode({ data }: OutputNodeProps) {
 
       {data.outputKeys.length > 0 && (
         <Box mt="1">
-          <Badge>{`${data.outputKeys.length} field${data.outputKeys.length !== 1 ? 's' : ''}`}</Badge>
+          <Badge>{t('nodes.fieldCount', { count: data.outputKeys.length })}</Badge>
         </Box>
       )}
 
       {data.usageCount > 0 && (
         <Box mt="1">
-          <Badge>{`Used ${data.usageCount}×`}</Badge>
+          <Badge>
+            {t('nodes.usedTimes', { usageCount: String(data.usageCount) })}
+          </Badge>
         </Box>
       )}
 

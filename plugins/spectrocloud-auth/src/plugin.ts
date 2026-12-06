@@ -1,9 +1,7 @@
 import {
   createFrontendPlugin,
   ApiBlueprint,
-  configApiRef,
-  discoveryApiRef,
-  oauthRequestApiRef,
+  coreApis,
 } from '@backstage/frontend-plugin-api';
 import { OAuth2 } from '@backstage/core-app-api';
 import { spectroCloudAuthApiRef, SpectroCloudAuthApi } from './api';
@@ -17,7 +15,7 @@ import { spectroCloudAuthApiRef, SpectroCloudAuthApi } from './api';
  * Since OAuth2 doesn't expose custom session fields, we store the HS256
  * API token in the refreshToken field and retrieve it from there.
  *
- * @alpha
+ * @public
  */
 export const spectroCloudAuthApi = ApiBlueprint.make({
   name: 'spectrocloud-auth',
@@ -25,9 +23,9 @@ export const spectroCloudAuthApi = ApiBlueprint.make({
     defineParams({
       api: spectroCloudAuthApiRef,
       deps: {
-        configApi: configApiRef,
-        discoveryApi: discoveryApiRef,
-        oauthRequestApi: oauthRequestApiRef,
+        configApi: coreApis.config,
+        discoveryApi: coreApis.discovery,
+        oauthRequestApi: coreApis.internal.oauthRequest,
       },
       factory: ({ configApi, discoveryApi, oauthRequestApi }) => {
         const oauth2Instance = OAuth2.create({
@@ -123,7 +121,7 @@ export const spectroCloudAuthApi = ApiBlueprint.make({
  * Provides the spectroCloudAuthApiRef for use in sign-in pages and
  * components that need to access SpectroCloud authentication.
  *
- * @alpha
+ * @public
  */
 export const spectroCloudAuthPlugin = createFrontendPlugin({
   pluginId: 'auth-spectrocloud',

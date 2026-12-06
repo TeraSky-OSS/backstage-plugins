@@ -21,6 +21,8 @@ import { useAgentConfigs } from '../../hooks/useAgentConfigs';
 import { AgentConfig } from '../../types';
 import styles from './AgentConfigsComponent.module.css';
 import { openFileInRepo } from '../../utils/constructFileUrl';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '../../translation';
 
 const LANGUAGE_LABEL: Record<AgentConfig['language'], string> = {
   yaml: 'YAML',
@@ -29,6 +31,7 @@ const LANGUAGE_LABEL: Record<AgentConfig['language'], string> = {
 };
 
 const ConfigAccordion = ({ config }: { config: AgentConfig }) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
   return (
     <Box className={styles.configAccordion} style={{ position: 'relative' }}>
       <Accordion>
@@ -48,14 +51,14 @@ const ConfigAccordion = ({ config }: { config: AgentConfig }) => {
       {config.gitUrl && (
         <TooltipTrigger>
           <ButtonIcon
-            aria-label="Open file in repository"
+            aria-label={t('common.openFileInRepository')}
             icon={<RiExternalLinkLine />}
             size="small"
             variant="tertiary"
             style={{ position: 'absolute', top: 'var(--bui-space-2)', right: 'var(--bui-space-8)' }}
             onPress={() => openFileInRepo(config.gitUrl!, config.filePath)}
           />
-          <Tooltip>Open file in repository</Tooltip>
+          <Tooltip>{t('common.openFileInRepository')}</Tooltip>
         </TooltipTrigger>
       )}
     </Box>
@@ -66,7 +69,9 @@ export interface AgentConfigsComponentProps {
   title?: string;
 }
 
-export const AgentConfigsComponent = ({ title = 'Agent Configurations' }: AgentConfigsComponentProps) => {
+export const AgentConfigsComponent = ({ title: titleProp }: AgentConfigsComponentProps) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  const title = titleProp ?? t('agentConfigs.title');
   const { configs, loading, error, hasGitUrl } = useAgentConfigs();
 
   if (loading) return <InfoCard title={title}><Progress /></InfoCard>;
@@ -74,7 +79,7 @@ export const AgentConfigsComponent = ({ title = 'Agent Configurations' }: AgentC
   if (!hasGitUrl) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="No Git Repository" description="This component doesn't have a Git source URL configured." />
+        <EmptyState missing="content" title={t('common.noGitRepositoryTitle')} description={t('common.noGitRepositoryDescription')} />
       </InfoCard>
     );
   }
@@ -82,7 +87,7 @@ export const AgentConfigsComponent = ({ title = 'Agent Configurations' }: AgentC
   if (error) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="Error Loading Agent Configs" description={error} />
+        <EmptyState missing="content" title={t('agentConfigs.errorTitle')} description={error} />
       </InfoCard>
     );
   }
@@ -90,7 +95,7 @@ export const AgentConfigsComponent = ({ title = 'Agent Configurations' }: AgentC
   if (configs.length === 0) {
     return (
       <InfoCard title={title}>
-        <EmptyState missing="content" title="No Agent Configs Found" description="No agent configuration files were found (.aider.conf.yml, .continue/config.yaml, .cursor/settings.json, .zed/assistant.json)." />
+        <EmptyState missing="content" title={t('agentConfigs.emptyTitle')} description={t('agentConfigs.emptyDescription')} />
       </InfoCard>
     );
   }
@@ -98,7 +103,7 @@ export const AgentConfigsComponent = ({ title = 'Agent Configurations' }: AgentC
   return (
     <InfoCard title={title}>
       <Text style={{ color: 'var(--bui-fg-secondary)', display: 'block', marginBottom: 'var(--bui-space-4)' }}>
-        Found {configs.length} agent configuration file{configs.length !== 1 ? 's' : ''}.
+        {t('agentConfigs.summary', { count: configs.length })}
       </Text>
       {configs.map(config => (
         <ConfigAccordion key={config.filePath} config={config} />

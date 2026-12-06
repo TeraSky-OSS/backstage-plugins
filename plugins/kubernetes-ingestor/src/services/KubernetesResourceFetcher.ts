@@ -1,4 +1,4 @@
-import { DiscoveryApi } from '@backstage/core-plugin-api';
+import { DiscoveryService } from '@backstage/backend-plugin-api';
 import { AuthService } from '@backstage/backend-plugin-api';
 import { KubernetesProxyRequestBody } from '../types';
 import { KubernetesResourceFetcher, KubernetesResourceFetcherOptions } from '../types';
@@ -6,7 +6,7 @@ import fetch from 'node-fetch';
 
 export class DefaultKubernetesResourceFetcher implements KubernetesResourceFetcher {
   constructor(
-    private readonly discoveryApi: DiscoveryApi,
+    private readonly discoveryApi: DiscoveryService,
     private readonly auth: AuthService,
   ) {}
 

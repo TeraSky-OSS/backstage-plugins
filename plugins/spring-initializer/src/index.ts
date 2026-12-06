@@ -1,3 +1,7 @@
-export { springInitializerPlugin as default } from './plugin';
-export { springInitializerPlugin } from './plugin';
+export {
+  default,
+  springInitializerPlugin,
+  springInitializerExtension,
+} from './plugin';
 export * from './components';
+export { springInitializerTranslationRef } from './translation';

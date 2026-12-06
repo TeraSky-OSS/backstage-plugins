@@ -1,0 +1,106 @@
+import { createTranslationRef } from '@backstage/frontend-plugin-api';
+
+/** @public */
+export const frontendExtensionsExplorerTranslationRef = createTranslationRef({
+  id: 'frontend-extensions-explorer',
+  messages: {
+    page: {
+      title: 'Extensions Explorer',
+      subtitle: 'Inspect all New Frontend System extensions loaded in this app',
+    },
+    stats: {
+      plugins: 'Plugins',
+      extensions: 'Extensions',
+      enabled: 'Enabled',
+      disabled: 'Disabled',
+      notRunning: 'Not Running',
+    },
+    filters: {
+      searchPlaceholder: 'Search by extension ID or plugin…',
+      typeLabel: 'Type',
+      allTypes: 'All Types',
+      pluginLabel: 'Plugin',
+      allPlugins: 'All Plugins',
+      statusLabel: 'Status',
+      allStatuses: 'All Statuses',
+    },
+    viewMode: {
+      cardViewAriaLabel: 'card view',
+      cardViewTooltip: 'Plugin Card View',
+      tableViewAriaLabel: 'table view',
+      tableViewTooltip: 'Flat Table View',
+    },
+    actions: {
+      collapseAll: 'Collapse All',
+      expandAll: 'Expand All',
+    },
+    emptyState: {
+      noMatches: 'No extensions match the current filters.',
+    },
+    status: {
+      enabled: 'Enabled',
+      disabled: 'Disabled',
+      notRunning: 'Not Running',
+      notRunningTooltip: 'Not Running (enabled but not instantiated)',
+      disabledDescription: 'Marked disabled in configuration',
+      enabledDescription: 'Active and instantiated',
+      notRunningDescription:
+        'Enabled but not instantiated (may depend on context)',
+    },
+    pluginCard: {
+      counts:
+        '{{extensions}} extensions  ·  {{enabled}} enabled  ·  {{disabled}} disabled',
+      expand: 'Expand',
+      collapse: 'Collapse',
+    },
+    extensionRow: {
+      copyId: 'Copy extension ID',
+      copiedAriaLabel: 'Copied',
+      copiedTooltip: 'Copied!',
+    },
+    table: {
+      extensionId: 'Extension ID',
+      plugin: 'Plugin',
+      type: 'Type',
+      status: 'Status',
+      attachTo: 'Attach To',
+      config: 'Config',
+      viewConfig: 'View',
+    },
+    drawer: {
+      ariaLabel: 'Extension details',
+      close: 'Close',
+      plugin: 'Plugin',
+      extensionType: 'Extension Type',
+      status: 'Status',
+      attachesTo: 'Attaches To',
+      attachInput: '→ input: {{input}}',
+      rootNode: 'None (root node)',
+      outputDataRefs: 'Output Data Refs ({{total}})',
+      currentConfig: 'Current Config',
+      noConfig: 'No config applied (using extension defaults)',
+    },
+    corePluginId: '(core)',
+    extensionTypes: {
+      page: 'Page',
+      navItem: 'Nav Item',
+      entityContent: 'Entity Content',
+      entityCard: 'Entity Card',
+      entityHeaderCard: 'Entity Header Card',
+      entitySwitch: 'Entity Switch',
+      api: 'API',
+      nav: 'Nav',
+      app: 'App',
+      signInPage: 'Sign-In Page',
+      pluginHeaderAction: 'Plugin Header Action',
+      searchResultListItem: 'Search Result Item',
+      searchFilter: 'Search Filter',
+      scaffoldField: 'Scaffold Field',
+      scaffolderAction: 'Scaffolder Action',
+      scaffolderStep: 'Scaffolder Step',
+      theme: 'Theme',
+      translationResource: 'Translation',
+      featureFlag: 'Feature Flag',
+    },
+  },
+});

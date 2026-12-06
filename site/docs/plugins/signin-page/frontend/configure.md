@@ -397,6 +397,83 @@ signinPage:
       enabled: false
 ```
 
+## Translations
+
+The default sign-in message of each provider (`Sign in using {{provider}}`) comes from the `globalSigninPageTranslationRef` translation ref, whose id is `global-signin-page`. The plugin ships English only. To translate it, or to change some of the English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/globalSigninPage.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { globalSigninPageTranslationRef } from '@terasky/backstage-plugin-app-module-global-signin-page';
+
+export const globalSigninPageTranslations = TranslationBlueprint.make({
+  name: 'global-signin-page-de',
+  params: {
+    resource: createTranslationResource({
+      ref: globalSigninPageTranslationRef,
+      translations: {
+        de: () => import('./globalSigninPage-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/globalSigninPage-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { globalSigninPageTranslationRef } from '@terasky/backstage-plugin-app-module-global-signin-page';
+
+export default createTranslationMessages({
+  ref: globalSigninPageTranslationRef,
+  messages: {
+    'signInPage.providerMessage': 'Mit {{provider}} anmelden',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [globalSigninPageTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. This package is a module of the `app` plugin, so its translation ref uses the id `global-signin-page`. A `title` or `message` set for a provider in `app-config.yaml` is shown as it is and takes precedence over the translation. Provider names (GitHub, Okta, ...) are not translated, and the guest provider's text comes from Backstage's own `SignInPage`. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/app-module-global-signin-page/src/translation.ts).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { globalSigninPageTranslationRef } from '@terasky/backstage-plugin-app-module-global-signin-page';
+
+export const globalSigninPageWording = TranslationBlueprint.make({
+  name: 'global-signin-page-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: globalSigninPageTranslationRef,
+      messages: {
+        'signInPage.providerMessage': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```
+
 ## Best Practices
 
 ### 1. Security

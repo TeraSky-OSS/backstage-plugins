@@ -1,4 +1,4 @@
-import { createApiRef } from '@backstage/core-plugin-api';
+import { createApiRef } from '@backstage/frontend-plugin-api';
 import { TerraformModuleReference, TerraformVariable } from '../types';
 
 export interface TerraformScaffolderApi {
@@ -7,6 +7,7 @@ export interface TerraformScaffolderApi {
   getModuleVersions(moduleRef: TerraformModuleReference): Promise<string[]>;
 }
 
-export const terraformScaffolderApiRef = createApiRef<TerraformScaffolderApi>({
+/** @public */
+export const terraformScaffolderApiRef = createApiRef<TerraformScaffolderApi>().with({
   id: 'plugin.terraform-scaffolder.service',
 });

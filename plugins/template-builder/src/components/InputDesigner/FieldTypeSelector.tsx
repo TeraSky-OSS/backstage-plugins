@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Box, Button, Flex, Select, Text, TextField } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface FieldTypeOption {
   value: string;
@@ -19,6 +21,14 @@ const BUILT_IN_TYPES: FieldTypeOption[] = [
 
 const CUSTOM_OPTION_ID = '__custom__';
 
+type FieldTypeKey =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'array'
+  | 'object';
+
 export interface FieldTypeSelectorProps {
   value: string;
   customFieldType?: string;
@@ -29,6 +39,7 @@ export interface FieldTypeSelectorProps {
 
 export function FieldTypeSelector(props: FieldTypeSelectorProps) {
   const { value, customFieldType, availableExtensions, onChange } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [customFieldName, setCustomFieldName] = useState('');
 
@@ -40,10 +51,10 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
     return availableExtensions.map(ext => ({
       value: ext,
       label: ext,
-      description: `Custom field extension`,
+      description: t('fieldTypeSelector.customFieldExtension'),
       isCustom: true,
     }));
-  }, [availableExtensions]);
+  }, [availableExtensions, t]);
 
   const handleChange = (newValue: string) => {
     if (newValue === CUSTOM_OPTION_ID) {
@@ -51,7 +62,7 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
       return;
     }
 
-    const customType = customFieldTypes.find(t => t.value === newValue);
+    const customType = customFieldTypes.find(type => type.value === newValue);
     if (customType) {
       onChange(newValue, true);
     } else {
@@ -71,12 +82,12 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
     return (
       <Box>
         <TextField
-          label="Custom Field Type Name"
+          label={t('fieldTypeSelector.customTypeName')}
           value={customFieldName}
           onChange={setCustomFieldName}
           size="small"
-          placeholder="e.g., MyCustomFieldExtension"
-          description="Enter the exact name of your registered custom field extension"
+          placeholder={t('fieldTypeSelector.customTypePlaceholder')}
+          description={t('fieldTypeSelector.customTypeHelp')}
           onKeyDown={e => {
             if (e.key === 'Enter') {
               handleCustomFieldSubmit();
@@ -85,7 +96,7 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
         />
         <Flex mt="1" gap="2">
           <Button variant="primary" size="small" onPress={handleCustomFieldSubmit}>
-            Add
+            {t('fieldTypeSelector.add')}
           </Button>
           <Button
             variant="secondary"
@@ -95,7 +106,7 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
               setCustomFieldName('');
             }}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
         </Flex>
       </Box>
@@ -104,34 +115,43 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
 
   const options = [
     {
-      title: 'Basic Types',
-      options: BUILT_IN_TYPES.map(type => ({ id: type.value, label: type.label })),
+      title: t('fieldTypeSelector.basicTypes'),
+      options: BUILT_IN_TYPES.map(type => ({
+        id: type.value,
+        label: t(`fieldTypes.${type.value as FieldTypeKey}`),
+      })),
     },
     ...(customFieldTypes.length > 0
       ? [
           {
-            title: `Available Field Extensions (${customFieldTypes.length})`,
+            title: t('fieldTypeSelector.availableExtensions', {
+              extensionCount: String(customFieldTypes.length),
+            }),
             options: customFieldTypes.map(type => ({ id: type.value, label: type.label })),
           },
         ]
       : []),
     {
-      title: 'Other',
-      options: [{ id: CUSTOM_OPTION_ID, label: 'Add Custom Field Type...' }],
+      title: t('fieldTypeSelector.other'),
+      options: [
+        { id: CUSTOM_OPTION_ID, label: t('fieldTypeSelector.addCustomType') },
+      ],
     },
   ];
 
   return (
     <Box>
       <Select
-        label="Field Type"
-        selectedKey={displayValue}
-        onSelectionChange={key => handleChange(key as string)}
+        label={t('fieldTypeSelector.fieldType')}
+        value={displayValue}
+        onChange={key => handleChange(key as string)}
         options={options}
       />
       {isCustom && (
         <Text variant="body-small" color="secondary">
-          Using custom field extension: {customFieldType}
+          {t('fieldTypeSelector.usingCustomExtension', {
+            name: customFieldType,
+          })}
         </Text>
       )}
     </Box>

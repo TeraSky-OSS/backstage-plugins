@@ -1,10 +1,16 @@
 import { useEntity, useRelatedEntities, EntityRefLink } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+  TranslationFunction,
+} from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { InfoCard, Progress, Table, TableColumn } from '@backstage/core-components';
 import { Badge, Box, Flex, Grid, Text } from '@backstage/ui';
 import { RiCloudLine, RiComputerLine, RiHardDriveLine, RiStackLine } from '@remixicon/react';
 import styles from './SpectroCloudClusterProfileCard.module.css';
+import { spectroCloudTranslationRef } from '../translation';
 
 interface ProfileVersion {
   uid: string;
@@ -33,17 +39,21 @@ const getProfileTypeIcon = (type: string) => {
   return <RiCloudLine size={16} />;
 };
 
-const getProfileTypeLabel = (type: string): string => {
+const getProfileTypeLabel = (
+  type: string,
+  t: TranslationFunction<typeof spectroCloudTranslationRef.T>,
+): string => {
   const lowerType = type?.toLowerCase() || '';
-  if (lowerType === 'cluster') return 'Full Cluster Profile';
-  if (lowerType === 'infra') return 'Infrastructure Profile';
-  if (lowerType === 'add-on' || lowerType === 'addon') return 'Add-on Profile';
-  return type || 'Unknown';
+  if (lowerType === 'cluster') return t('clusterProfileCard.profileTypes.cluster');
+  if (lowerType === 'infra') return t('clusterProfileCard.profileTypes.infra');
+  if (lowerType === 'add-on' || lowerType === 'addon') return t('clusterProfileCard.profileTypes.addon');
+  return type || t('clusterProfileCard.unknown');
 };
 
 export const SpectroCloudClusterProfileCard = () => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
 
   // Get related clusters (entities that depend on this profile)
   const { entities: relatedClusters, loading } = useRelatedEntities(entity, {
@@ -57,11 +67,11 @@ export const SpectroCloudClusterProfileCard = () => {
 
   // Extract profile information from annotations
   const profileUid = annotations[`${annotationPrefix}/profile-id`] || '';
-  const scope = annotations[`${annotationPrefix}/scope`] || 'Unknown';
-  const profileType = annotations[`${annotationPrefix}/profile-type`] || 'Unknown';
+  const scope = annotations[`${annotationPrefix}/scope`] || t('clusterProfileCard.unknown');
+  const profileType = annotations[`${annotationPrefix}/profile-type`] || '';
   const cloudType = annotations[`${annotationPrefix}/cloud-type`] || 'all';
   const latestVersion = annotations[`${annotationPrefix}/latest-version`] || annotations[`${annotationPrefix}/version`] || 'N/A';
-  const profileStatus = annotations[`${annotationPrefix}/profile-status`] || 'unknown';
+  const profileStatus = annotations[`${annotationPrefix}/profile-status`] || t('clusterProfileCard.unknownStatus');
 
   // Parse profile versions from annotation
   let profileVersions: ProfileVersion[] = [];
@@ -121,24 +131,24 @@ export const SpectroCloudClusterProfileCard = () => {
 
   const versionColumns: TableColumn<ProfileVersion>[] = [
     {
-      title: 'Version',
+      title: t('clusterProfileCard.versions.columns.version'),
       render: version => (
         <Flex align="center" gap="2">
           <Text variant="body-small">{version.version}</Text>
           {version.version === latestVersion && (
-            <Badge className={styles.accentBadge}>latest</Badge>
+            <Badge className={styles.accentBadge}>{t('clusterProfileCard.versions.latest')}</Badge>
           )}
         </Flex>
       ),
     },
     {
-      title: 'Version UID',
+      title: t('clusterProfileCard.versions.columns.versionUid'),
       render: version => (
         <Text variant="body-small" color="secondary">{version.uid}</Text>
       ),
     },
     {
-      title: 'Clusters Using',
+      title: t('clusterProfileCard.versions.columns.clustersUsing'),
       align: 'right' as const,
       render: version => (
         <span className={styles.countBadge}>{getClusterCountByVersion(version.uid)}</span>
@@ -163,7 +173,7 @@ export const SpectroCloudClusterProfileCard = () => {
           </Flex>
         ) : (
           <Text variant="body-small" className={styles.noClusterText}>
-            No clusters using this version
+            {t('clusterProfileCard.versions.noClusters')}
           </Text>
         )}
       </Box>
@@ -171,33 +181,33 @@ export const SpectroCloudClusterProfileCard = () => {
   };
 
   return (
-    <InfoCard title="SpectroCloud Cluster Profile">
+    <InfoCard title={t('clusterProfileCard.title')}>
       <Grid.Root columns="12" gap="4">
         {/* Profile Type */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Profile Type
+            {t('clusterProfileCard.fields.profileType')}
           </Text>
           <Flex align="center" gap="2">
             {getProfileTypeIcon(profileType)}
-            <Badge className={styles.accentBadge}>{getProfileTypeLabel(profileType)}</Badge>
+            <Badge className={styles.accentBadge}>{getProfileTypeLabel(profileType, t)}</Badge>
           </Flex>
         </Grid.Item>
 
         {/* Cloud Type */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Cloud Type
+            {t('clusterProfileCard.fields.cloudType')}
           </Text>
           <Text variant="body-medium">
-            {cloudType === 'all' ? 'All Clouds' : cloudType.toUpperCase()}
+            {cloudType === 'all' ? t('clusterProfileCard.allClouds') : cloudType.toUpperCase()}
           </Text>
         </Grid.Item>
 
         {/* Scope */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Scope
+            {t('clusterProfileCard.fields.scope')}
           </Text>
           <Badge className={scope === 'tenant' ? undefined : styles.accentBadge}>{scope}</Badge>
         </Grid.Item>
@@ -205,7 +215,7 @@ export const SpectroCloudClusterProfileCard = () => {
         {/* Status */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Status
+            {t('clusterProfileCard.fields.status')}
           </Text>
           <Badge className={profileStatus === 'published' ? styles.accentBadge : undefined}>
             {profileStatus}
@@ -215,15 +225,17 @@ export const SpectroCloudClusterProfileCard = () => {
         {/* Latest Version */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Latest Version
+            {t('clusterProfileCard.fields.latestVersion')}
           </Text>
-          <Text variant="body-medium">{latestVersion}</Text>
+          <Text variant="body-medium">
+            {latestVersion === 'N/A' ? t('clusterProfileCard.notAvailable') : latestVersion}
+          </Text>
         </Grid.Item>
 
         {/* Total Clusters Using */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Clusters Using This Profile
+            {t('clusterProfileCard.fields.clustersUsingProfile')}
           </Text>
           {loading ? (
             <Progress />
@@ -239,7 +251,7 @@ export const SpectroCloudClusterProfileCard = () => {
         {/* Version Table */}
         <Grid.Item colSpan="12">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Available Versions
+            {t('clusterProfileCard.versions.title')}
           </Text>
           {loading && <Progress />}
           {!loading && profileVersions.length > 0 && (
@@ -254,7 +266,7 @@ export const SpectroCloudClusterProfileCard = () => {
           )}
           {!loading && profileVersions.length === 0 && (
             <Text variant="body-small" color="secondary">
-              No version information available
+              {t('clusterProfileCard.versions.noVersions')}
             </Text>
           )}
         </Grid.Item>

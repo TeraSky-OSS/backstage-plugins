@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, Box } from '@backstage/ui';
 import { templateBuilderApiRef } from '../../api';
 import { EditorLayout } from './EditorLayout';
@@ -9,23 +9,37 @@ import { useTemplateState } from './useTemplateState';
 import { useFieldExtensions } from '../../hooks/useFieldExtensions';
 import { yamlToState } from '../../utils/templateSerializer';
 import type { AvailableAction } from '../../types';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export function TemplateBuilderPage() {
   const { namespace, kind, name } = useParams<{ namespace?: string; kind?: string; name?: string }>();
   const api = useApi(templateBuilderApiRef);
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
   
   const { state, actions, canUndo, canRedo } = useTemplateState();
   const { extensions: fieldExtensions, loading: extensionsLoading, error: extensionsError } = useFieldExtensions();
+
+  // Categories are stored as message keys and translated for display
+  const translatedActions = useMemo(
+    () =>
+      availableActions.map(action => ({
+        ...action,
+        category: t(`actionCategories.${action.category as ActionCategoryKey}`),
+      })),
+    [availableActions, t],
+  );
 
   // Load template if editing existing one
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
       setError(undefined);
+      setLoadFailed(false);
 
       try {
         // Load available actions
@@ -47,7 +61,11 @@ export function TemplateBuilderPage() {
           actions.setState(templateState);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load data');
+        if (err instanceof Error) {
+          setError(err.message);
+        } else {
+          setLoadFailed(true);
+        }
       } finally {
         setLoading(false);
       }
@@ -60,14 +78,21 @@ export function TemplateBuilderPage() {
     return <Progress />;
   }
 
-  if (error || extensionsError) {
+  if (error || loadFailed || extensionsError) {
     return (
       <Box p="6">
-        <Alert status="danger" title="Error" description={error || extensionsError} />
+        <Alert
+          status="danger"
+          title={t('templateBuilderPage.errorTitle')}
+          description={
+            error ||
+            (loadFailed ? t('templateBuilderPage.loadFailed') : extensionsError)
+          }
+        />
         {extensionsError && (
           <Alert
             status="warning"
-            description="Field extensions discovery failed. You can still add custom field types manually."
+            description={t('templateBuilderPage.extensionsDiscoveryFailed')}
             style={{ marginTop: 'var(--bui-space-4)' }}
           />
         )}
@@ -81,21 +106,30 @@ export function TemplateBuilderPage() {
         actions={actions}
         canUndo={canUndo}
         canRedo={canRedo}
-        availableActions={availableActions}
+        availableActions={translatedActions}
         fieldExtensions={fieldExtensions}
       />
   );
 }
 
-function getCategoryFromActionId(actionId: string): string {
-  const categories: Record<string, string> = {
-    'fetch:': 'File Operations',
-    'fs:': 'File Operations',
-    'publish:': 'Git Operations',
-    'catalog:': 'Catalog Operations',
-    'github:': 'GitHub',
-    'gitlab:': 'GitLab',
-    'debug:': 'Debugging',
+type ActionCategoryKey =
+  | 'fileOperations'
+  | 'gitOperations'
+  | 'catalogOperations'
+  | 'github'
+  | 'gitlab'
+  | 'debugging'
+  | 'other';
+
+function getCategoryFromActionId(actionId: string): ActionCategoryKey {
+  const categories: Record<string, ActionCategoryKey> = {
+    'fetch:': 'fileOperations',
+    'fs:': 'fileOperations',
+    'publish:': 'gitOperations',
+    'catalog:': 'catalogOperations',
+    'github:': 'github',
+    'gitlab:': 'gitlab',
+    'debug:': 'debugging',
   };
 
   for (const [prefix, category] of Object.entries(categories)) {
@@ -104,5 +138,5 @@ function getCategoryFromActionId(actionId: string): string {
     }
   }
 
-  return 'Other';
+  return 'other';
 }

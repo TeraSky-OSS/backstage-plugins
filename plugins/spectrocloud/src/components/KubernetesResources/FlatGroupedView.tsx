@@ -1,16 +1,18 @@
 import { useState, useMemo, Fragment, type MouseEvent } from 'react';
-import { Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
-import { Link } from '@backstage/core-components';
+import { Badge, Box, ButtonIcon, ButtonLink, Flex, Link, Text } from '@backstage/ui';
 import { RiArrowDownSLine, RiArrowRightSLine, RiExternalLinkLine } from '@remixicon/react';
 import { Entity } from '@backstage/catalog-model';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { CATEGORIES } from './types';
 import {
   getKubernetesKind,
   getResourceCategory,
   getEntityNamespace,
   getEntityOwner,
+  useCategoryLabel,
 } from './utils';
 import styles from './KubernetesResources.module.css';
+import { spectroCloudTranslationRef } from '../../translation';
 
 interface FlatGroupedViewProps {
   entities: Entity[];
@@ -26,6 +28,8 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
   entities,
   annotationPrefix,
 }) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
+  const getCategoryLabel = useCategoryLabel();
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(Array.from(CATEGORIES)));
   const [expandedKinds, setExpandedKinds] = useState<Set<string>>(new Set());
 
@@ -107,10 +111,10 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
     return (
       <Box className={styles.emptyState}>
         <Text variant="title-small" weight="bold">
-          No resources found
+          {t('kubernetesResources.empty.title')}
         </Text>
         <Text color="secondary">
-          No Kubernetes resources are associated with this cluster.
+          {t('kubernetesResources.empty.description')}
         </Text>
       </Box>
     );
@@ -121,7 +125,9 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
   return (
     <Box>
       <Box mb="2">
-        <Text color="secondary">Total Resources: {totalCount}</Text>
+        <Text color="secondary">
+          {t('kubernetesResources.groupedView.totalResources', { total: String(totalCount) })}
+        </Text>
       </Box>
 
       <div className={styles.tableContainer}>
@@ -129,11 +135,11 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
           <thead>
             <tr>
               <th className={`${styles.tableHeaderCell} ${styles.expandCell}`} />
-              <th className={styles.tableHeaderCell}>Name</th>
-              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Namespace</th>
-              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Entity Kind</th>
-              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Owner</th>
-              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Actions</th>
+              <th className={styles.tableHeaderCell}>{t('kubernetesResources.columns.name')}</th>
+              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.namespace')}</th>
+              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.entityKind')}</th>
+              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.owner')}</th>
+              <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -149,7 +155,11 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                       <ButtonIcon
                         size="small"
                         variant="tertiary"
-                        aria-label={isCategoryExpanded ? 'Collapse category' : 'Expand category'}
+                        aria-label={
+                          isCategoryExpanded
+                            ? t('kubernetesResources.groupedView.collapseCategory')
+                            : t('kubernetesResources.groupedView.expandCategory')
+                        }
                         icon={isCategoryExpanded ? <RiArrowDownSLine /> : <RiArrowRightSLine />}
                         onPress={() => toggleCategory(category)}
                       />
@@ -157,7 +167,7 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                     <td className={styles.tableCell} colSpan={5}>
                       <Flex align="center" gap="2">
                         <span>{getCategoryIcon(category)}</span>
-                        <Text weight="bold">{category}</Text>
+                        <Text weight="bold">{getCategoryLabel(category)}</Text>
                         <Badge size="small">{categoryCount}</Badge>
                       </Flex>
                     </td>
@@ -178,7 +188,11 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                               <ButtonIcon
                                 size="small"
                                 variant="tertiary"
-                                aria-label={isKindExpanded ? 'Collapse kind' : 'Expand kind'}
+                                aria-label={
+                                  isKindExpanded
+                                    ? t('kubernetesResources.groupedView.collapseKind')
+                                    : t('kubernetesResources.groupedView.expandKind')
+                                }
                                 icon={isKindExpanded ? <RiArrowDownSLine /> : <RiArrowRightSLine />}
                                 onPress={() => toggleKind(kindKey)}
                               />
@@ -199,12 +213,10 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                               <td className={`${styles.tableCell} ${styles.expandCell}`} />
                               <td className={styles.tableCell} style={{ paddingLeft: 64 }}>
                                 <Link
-                                  to={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
+                                  href={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
                                   onClick={(e: MouseEvent) => e.stopPropagation()}
                                 >
-                                  <Text>
-                                    {entity.metadata.title || entity.metadata.name}
-                                  </Text>
+                                  {entity.metadata.title || entity.metadata.name}
                                 </Link>
                               </td>
                               <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
@@ -217,14 +229,15 @@ export const FlatGroupedView: React.FC<FlatGroupedViewProps> = ({
                                 <Text>{owner}</Text>
                               </td>
                               <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
-                                <Link
-                                  to={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
+                                <ButtonLink
+                                  size="small"
+                                  variant="tertiary"
+                                  iconEnd={<RiExternalLinkLine />}
+                                  href={`/catalog/${entity.metadata.namespace || 'default'}/${entity.kind.toLowerCase()}/${entity.metadata.name}`}
                                   onClick={(e: MouseEvent) => e.stopPropagation()}
                                 >
-                                  <Button size="small" variant="tertiary" iconEnd={<RiExternalLinkLine />}>
-                                    View
-                                  </Button>
-                                </Link>
+                                    {t('kubernetesResources.view')}
+                                </ButtonLink>
                               </td>
                             </tr>
                           );

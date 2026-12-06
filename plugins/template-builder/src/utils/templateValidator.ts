@@ -1,20 +1,42 @@
 import type { TemplateBuilderState } from '../types';
 import type { ValidationError } from '../api/types';
+import { templateBuilderMessages } from '../translation';
 
-export function validateTemplate(state: TemplateBuilderState): ValidationError[] {
+/** Keys of the `validation` messages in the template builder translation ref. */
+export type ValidationMessageKey = keyof typeof templateBuilderMessages.validation;
+
+/**
+ * Resolves a validation message. Components pass a function backed by the
+ * translation API; without one the default English messages are used.
+ */
+export type ValidationTranslator = (
+  key: ValidationMessageKey,
+  values?: Record<string, string>,
+) => string;
+
+const defaultTranslator: ValidationTranslator = (key, values) =>
+  templateBuilderMessages.validation[key].replace(
+    /\{\{\s*(\w+)\s*\}\}/g,
+    (_, name: string) => values?.[name] ?? '',
+  );
+
+export function validateTemplate(
+  state: TemplateBuilderState,
+  t: ValidationTranslator = defaultTranslator,
+): ValidationError[] {
   const errors: ValidationError[] = [];
 
   // Validate metadata
   if (!state.metadata.name || state.metadata.name.trim() === '') {
     errors.push({
       path: 'metadata.name',
-      message: 'Template name is required',
+      message: t('nameRequired'),
       severity: 'error',
     });
   } else if (!/^[a-z0-9-]+$/.test(state.metadata.name)) {
     errors.push({
       path: 'metadata.name',
-      message: 'Template name must contain only lowercase letters, numbers, and hyphens',
+      message: t('nameInvalid'),
       severity: 'error',
     });
   }
@@ -22,7 +44,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
   if (!state.metadata.title || state.metadata.title.trim() === '') {
     errors.push({
       path: 'metadata.title',
-      message: 'Template title is required',
+      message: t('titleRequired'),
       severity: 'error',
     });
   }
@@ -31,7 +53,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
   if (!state.parameters || state.parameters.length === 0) {
     errors.push({
       path: 'spec.parameters',
-      message: 'At least one parameter step is recommended',
+      message: t('parameterStepRecommended'),
       severity: 'warning',
     });
   } else {
@@ -39,7 +61,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
       if (!step.title || step.title.trim() === '') {
         errors.push({
           path: `spec.parameters[${stepIndex}].title`,
-          message: `Parameter step ${stepIndex + 1} must have a title`,
+          message: t('parameterStepTitleRequired', { step: String(stepIndex + 1) }),
           severity: 'error',
         });
       }
@@ -49,7 +71,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
         if (!step.properties[fieldName]) {
           errors.push({
             path: `spec.parameters[${stepIndex}].required`,
-            message: `Required field "${fieldName}" is not defined in properties`,
+            message: t('requiredFieldUndefined', { fieldName }),
             severity: 'error',
           });
         }
@@ -60,7 +82,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
         if (!field.title || field.title.trim() === '') {
           errors.push({
             path: `spec.parameters[${stepIndex}].properties.${fieldName}.title`,
-            message: `Field "${fieldName}" must have a title`,
+            message: t('fieldTitleRequired', { fieldName }),
             severity: 'error',
           });
         }
@@ -68,7 +90,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
         if (!field.type) {
           errors.push({
             path: `spec.parameters[${stepIndex}].properties.${fieldName}.type`,
-            message: `Field "${fieldName}" must have a type`,
+            message: t('fieldTypeRequired', { fieldName }),
             severity: 'error',
           });
         }
@@ -82,7 +104,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
   if (actionNodes.length === 0) {
     errors.push({
       path: 'spec.steps',
-      message: 'At least one workflow step is required',
+      message: t('workflowStepRequired'),
       severity: 'error',
     });
   } else {
@@ -93,7 +115,7 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
         if (!data.actionId) {
           errors.push({
             path: `spec.steps[${index}].action`,
-            message: `Step ${index + 1} must have an action ID`,
+            message: t('stepActionRequired', { step: String(index + 1) }),
             severity: 'error',
           });
         }
@@ -101,18 +123,18 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
         if (!data.name || data.name.trim() === '') {
           errors.push({
             path: `spec.steps[${index}].name`,
-            message: `Step ${index + 1} must have a name`,
+            message: t('stepNameRequired', { step: String(index + 1) }),
             severity: 'error',
           });
         }
 
         // Validate expressions
         if (data.inputs) {
-          validateExpressions(data.inputs, `spec.steps[${index}].input`, errors, state);
+          validateExpressions(data.inputs, `spec.steps[${index}].input`, errors, state, t);
         }
 
         if (data.if) {
-          validateExpression(data.if, `spec.steps[${index}].if`, errors, state);
+          validateExpression(data.if, `spec.steps[${index}].if`, errors, state, t);
         }
       }
     });
@@ -128,10 +150,10 @@ export function validateTemplate(state: TemplateBuilderState): ValidationError[]
 
     actionNodes.forEach((node, index) => {
       if (!connectedNodeIds.has(node.id)) {
-        const nodeName = node.data.type === 'action' ? (node.data as any).name : 'Unknown';
+        const nodeName = node.data.type === 'action' ? (node.data as any).name : t('unknownStepName');
         errors.push({
           path: `spec.steps[${index}]`,
-          message: `Step "${nodeName}" is not connected to the workflow`,
+          message: t('stepDisconnected', { name: String(nodeName) }),
           severity: 'warning',
         });
       }
@@ -145,17 +167,18 @@ function validateExpressions(
   obj: any,
   path: string,
   errors: ValidationError[],
-  state: TemplateBuilderState
+  state: TemplateBuilderState,
+  t: ValidationTranslator,
 ): void {
   if (typeof obj === 'string') {
-    validateExpression(obj, path, errors, state);
+    validateExpression(obj, path, errors, state, t);
   } else if (Array.isArray(obj)) {
     obj.forEach((item, index) => {
-      validateExpressions(item, `${path}[${index}]`, errors, state);
+      validateExpressions(item, `${path}[${index}]`, errors, state, t);
     });
   } else if (obj && typeof obj === 'object') {
     Object.entries(obj).forEach(([key, value]) => {
-      validateExpressions(value, `${path}.${key}`, errors, state);
+      validateExpressions(value, `${path}.${key}`, errors, state, t);
     });
   }
 }
@@ -164,7 +187,8 @@ function validateExpression(
   expr: string,
   path: string,
   errors: ValidationError[],
-  state: TemplateBuilderState
+  state: TemplateBuilderState,
+  t: ValidationTranslator,
 ): void {
   // Match ${{ }} expressions
   const expressionRegex = /\$\{\{\s*([^}]+)\s*\}\}/g;
@@ -187,7 +211,7 @@ function validateExpression(
       if (!parameterExists) {
         errors.push({
           path,
-          message: `Expression references undefined parameter: ${paramName}`,
+          message: t('undefinedParameter', { parameter: paramName }),
           severity: 'error',
         });
       }
@@ -204,7 +228,7 @@ function validateExpression(
       if (!stepExists) {
         errors.push({
           path,
-          message: `Expression references undefined step: ${stepId}`,
+          message: t('undefinedStep', { stepId }),
           severity: 'error',
         });
       }
@@ -219,7 +243,7 @@ function validateExpression(
   if (openBraces !== closeBraces) {
     errors.push({
       path,
-      message: 'Expression has unmatched braces',
+      message: t('unmatchedBraces'),
       severity: 'error',
     });
   }

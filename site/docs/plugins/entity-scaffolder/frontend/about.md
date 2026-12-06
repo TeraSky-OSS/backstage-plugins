@@ -32,7 +32,7 @@ The Entity Scaffolder Content frontend plugin enhances Backstage's scaffolder fu
 
 ### Automatic Field Extension Discovery
 - In the new Backstage frontend system, all `FormFieldBlueprint` extensions are discovered automatically via `formFieldsApiRef` — no need to pass a `ScaffolderFieldExtensions` node manually
-- The `ScaffolderFieldExtensions` prop is still supported for explicit / legacy extensions
+- The `ScaffolderFieldExtensions` prop is still supported for passing extensions explicitly
 
 ### Task Progress Display
 - After a template is submitted, an inline task progress view is shown

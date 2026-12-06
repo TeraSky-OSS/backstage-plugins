@@ -24,6 +24,8 @@ import OutputGroupNode from './nodes/OutputGroupNode';
 import type { WorkflowNode, WorkflowEdge } from '../../types';
 import { layoutNodes, detectEdgesFromInputs, type LayoutDirection } from '../../utils/layoutEngine';
 import styles from './WorkflowCanvas.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 const nodeTypes: NodeTypes = {
   start: StartNode as any,
@@ -60,6 +62,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     onNodeDelete,
     onAddActionClick,
   } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const [layoutDirection, setLayoutDirection] = useState<LayoutDirection>('vertical');
   const [legendExpanded, setLegendExpanded] = useState(false);
@@ -213,7 +216,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         <Panel position="top-left">
           <Box display="flex" style={{ gap: 8 }}>
             <Button variant="primary" size="small" iconStart={<RiAddLine />} onPress={onAddActionClick}>
-              Add Action
+              {t('workflowCanvas.addAction')}
             </Button>
             <ToggleButtonGroup
               selectionMode="single"
@@ -225,16 +228,16 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
               }}
             >
               <TooltipTrigger>
-                <ToggleButton id="horizontal" aria-label="Horizontal Layout (Left to Right)" size="small">
+                <ToggleButton id="horizontal" aria-label={t('workflowCanvas.horizontalLayout')} size="small">
                   <RiArrowLeftRightLine size={16} />
                 </ToggleButton>
-                <Tooltip>Horizontal Layout (Left to Right)</Tooltip>
+                <Tooltip>{t('workflowCanvas.horizontalLayout')}</Tooltip>
               </TooltipTrigger>
               <TooltipTrigger>
-                <ToggleButton id="vertical" aria-label="Vertical Layout (Top to Bottom)" size="small">
+                <ToggleButton id="vertical" aria-label={t('workflowCanvas.verticalLayout')} size="small">
                   <RiArrowUpDownLine size={16} />
                 </ToggleButton>
-                <Tooltip>Vertical Layout (Top to Bottom)</Tooltip>
+                <Tooltip>{t('workflowCanvas.verticalLayout')}</Tooltip>
               </TooltipTrigger>
             </ToggleButtonGroup>
           </Box>
@@ -249,26 +252,28 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
             size="small"
             onPress={() => setLegendExpanded(!legendExpanded)}
           >
-            {legendExpanded ? '▼ Hide Legend' : '▲ Legend'}
+            {legendExpanded
+              ? `▼ ${t('workflowCanvas.hideLegend')}`
+              : `▲ ${t('workflowCanvas.showLegend')}`}
           </Button>
           {legendExpanded && (
             <Box className={styles.legendContent}>
               <Box className={styles.legendItems}>
                 <Box className={styles.legendItem}>
                   <span className={styles.legendLine} style={{ backgroundColor: '#9c27b0' }} />
-                  <Text variant="body-x-small">Parameter</Text>
+                  <Text variant="body-x-small">{t('workflowCanvas.legendParameter')}</Text>
                 </Box>
                 <Box className={styles.legendItem}>
                   <span className={styles.legendDashedLine} style={{ backgroundColor: '#9c27b0', color: '#9c27b0' }} />
-                  <Text variant="body-x-small">All Params</Text>
+                  <Text variant="body-x-small">{t('workflowCanvas.legendAllParams')}</Text>
                 </Box>
                 <Box className={styles.legendItem}>
                   <span className={styles.legendLine} style={{ backgroundColor: '#2196f3' }} />
-                  <Text variant="body-x-small">Step Flow</Text>
+                  <Text variant="body-x-small">{t('workflowCanvas.legendStepFlow')}</Text>
                 </Box>
                 <Box className={styles.legendItem}>
                   <span className={styles.legendLine} style={{ backgroundColor: '#4caf50' }} />
-                  <Text variant="body-x-small">To Output</Text>
+                  <Text variant="body-x-small">{t('workflowCanvas.legendToOutput')}</Text>
                 </Box>
               </Box>
             </Box>

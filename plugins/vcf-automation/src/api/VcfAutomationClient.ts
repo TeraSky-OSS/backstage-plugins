@@ -1,4 +1,4 @@
-import { createApiRef, DiscoveryApi, IdentityApi } from '@backstage/core-plugin-api';
+import { createApiRef, DiscoveryApi, IdentityApi } from '@backstage/frontend-plugin-api';
 import { VcfProject as VcfProjectType } from '../types';
 
 export interface VcfDeploymentEvent {
@@ -143,7 +143,7 @@ export interface VcfAutomationApi {
   updateSupervisorResourceManifest(namespaceUrnId: string, namespaceName: string, resourceName: string, apiVersion: string, kind: string, manifest: any, instanceName?: string): Promise<any>;
 }
 
-export const vcfAutomationApiRef = createApiRef<VcfAutomationApi>({
+export const vcfAutomationApiRef = createApiRef<VcfAutomationApi>().with({
   id: 'plugin.vcf-automation.service',
 });
 

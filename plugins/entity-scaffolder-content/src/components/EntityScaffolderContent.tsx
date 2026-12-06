@@ -1,9 +1,10 @@
 import { Entity, stringifyEntityRef } from '@backstage/catalog-model';
 import {
-  errorApiRef,
   useApi,
   useApiHolder,
-} from '@backstage/core-plugin-api';
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { TemplateEntityV1beta3 } from '@backstage/plugin-scaffolder-common';
 import { formDecoratorsApiRef } from '@backstage/plugin-scaffolder/alpha';
@@ -40,6 +41,7 @@ import {
 } from 'react';
 import { useAsync } from 'react-use';
 import { TemplateListProvider } from './TemplateListProvider';
+import { entityScaffolderContentTranslationRef } from '../translation';
 
 type TemplateGroupFilterWithEntityCapture = {
   title?: ReactNode;
@@ -126,7 +128,7 @@ const useAllFieldExtensions = (
  */
 const useFormDecoratorRunner = () => {
   const apiHolder = useApiHolder();
-  const errorApi = useApi(errorApiRef);
+  const errorApi = useApi(coreApis.error);
   const formDecoratorsApi = apiHolder.get(formDecoratorsApiRef) ?? null;
   const { value: decorators } = useAsync(
     () => formDecoratorsApi?.getFormDecorators() ?? Promise.resolve([]),
@@ -226,6 +228,7 @@ const TaskProgressView = ({
   taskId: string;
   onBack: () => void;
 }) => {
+  const { t } = useTranslationRef(entityScaffolderContentTranslationRef);
   const taskStream = useTaskEventStream(taskId);
 
   const steps = useMemo(() => {
@@ -261,7 +264,7 @@ const TaskProgressView = ({
       <TaskLogStream logs={taskStream.stepLogs} />
       {(taskStream.completed || !!taskStream.error) && (
         <Button variant="primary" onPress={onBack}>
-          View All Templates
+          {t('workflow.viewAllTemplates')}
         </Button>
       )}
     </>
@@ -290,6 +293,7 @@ const SelectedTemplateWorkflow = ({
   layouts?: LayoutOptions[];
   onBack: () => void;
 }) => {
+  const { t } = useTranslationRef(entityScaffolderContentTranslationRef);
   const [taskId, setTaskId] = useState<string | null>(null);
 
   const { secrets } = useTemplateSecrets();
@@ -347,14 +351,29 @@ const SelectedTemplateWorkflow = ({
         layouts={resolvedLayouts}
         onCreate={onCreate}
         onError={(error: Error | undefined) => (
-          <h2>{error?.message ?? 'Error running workflow'}</h2>
+          <h2>{error?.message ?? t('workflow.errorRunningWorkflow')}</h2>
         )}
       />
       <Button variant="primary" onPress={onBack}>
-        View All Templates
+        {t('workflow.viewAllTemplates')}
       </Button>
     </>
   );
+};
+
+/**
+ * Renders the title of one of the plugin's built-in template groups in the
+ * user's language.
+ *
+ * @internal
+ */
+export const TemplateGroupTitle = ({
+  group,
+}: {
+  group: 'management' | 'crossplaneDay2';
+}) => {
+  const { t } = useTranslationRef(entityScaffolderContentTranslationRef);
+  return <>{t(`templateGroups.${group}`)}</>;
 };
 
 /**

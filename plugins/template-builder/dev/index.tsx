@@ -1,5 +1,5 @@
 import { createApp } from '@backstage/frontend-defaults';
-import ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
 
 import plugin from '../src';
 
@@ -7,4 +7,4 @@ const app = createApp({
   features: [plugin],
 });
 
-ReactDOM.render(app.createRoot(), document.getElementById('root'));
+createRoot(document.getElementById('root')!).render(app.createRoot());

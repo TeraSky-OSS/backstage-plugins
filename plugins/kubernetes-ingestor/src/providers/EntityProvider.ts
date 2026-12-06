@@ -370,11 +370,13 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       // A missing refs key (not an empty set) means there is no record of a
       // previous run, e.g. after a restart with the in-memory cache. Apply a full
       // mutation so the catalog removes whatever this provider no longer
-      // supplies. Skipped when a cluster could not be read or nothing was
-      // fetched, so a partial or silently empty fetch cannot wipe entities.
+      // supplies. Skipped when a cluster could not be read, so a partial fetch
+      // cannot wipe entities. A complete fetch may be empty: discovery failures
+      // and an empty cluster list already count as incomplete, so an empty
+      // complete fetch means every cluster really has nothing to offer.
       const storedRefs = await this.readStoredXrdRefs();
       const coldCache = storedRefs === undefined;
-      if (coldCache && fetchComplete && entities.length > 0) {
+      if (coldCache && fetchComplete) {
         await this.connection.applyMutation({
           type: 'full',
           entities: wrap(entities),
@@ -421,7 +423,7 @@ export class XRDTemplateEntityProvider implements EntityProvider {
         // what this run upserted under its own key.
         await this.writeXrdColdAccepted(nextRefs);
         this.logger.info(
-          'XRD full sync deferred (incomplete or empty fetch); retrying on the next run',
+          'XRD full sync deferred (incomplete fetch); retrying on the next run',
         );
       } else {
         await this.writeXrdRefs(nextRefs);
@@ -2643,6 +2645,10 @@ export class KubernetesEntityProvider implements EntityProvider {
   private cachedRgdLookup: { [key: string]: any } = {};
   private cachedCrdMapping: Record<string, string> = {};
   private cachedClaimKindLookup: Set<string> = new Set();
+  // Whether the cached composite / RGD lookups came from reads that reached
+  // every cluster. Event-bus updates skip XRs and KRO instances whose kind is
+  // missing from an incomplete lookup, as the scheduled run does.
+  private cachedLookupsComplete = { composite: true, rgd: true };
   private mutationMutex: Promise<void> = Promise.resolve();
   private fullSyncCompleted = false;
   /**
@@ -2662,6 +2668,7 @@ export class KubernetesEntityProvider implements EntityProvider {
   private readonly forbiddenTracker: ForbiddenClusterTracker;
   private readonly rgdInstanceForbiddenTracker: ForbiddenClusterTracker;
   private readonly crdMappingForbiddenTracker: ForbiddenClusterTracker;
+  private readonly rgdLookupForbiddenTracker: ForbiddenClusterTracker;
   // RGDs from the last successful read, by `${cluster}|${uid}`: lets a run
   // whose RGD read answers 403 still tell RGD instances from labeled children.
   private readonly knownRgds = new Map<string, any>();
@@ -2685,6 +2692,7 @@ export class KubernetesEntityProvider implements EntityProvider {
     this.forbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.rgdInstanceForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.crdMappingForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
+    this.rgdLookupForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.logger = {
       silent: true,
       format: undefined,
@@ -3035,8 +3043,15 @@ export class KubernetesEntityProvider implements EntityProvider {
 
       let compositeKindLookup: { [key: string]: any } = {};
       let rgdLookup: { [key: string]: any } = {};
+      // "Complete" lookups reached every cluster: only they may classify a
+      // resource whose kind is missing as a plain workload. "Settled" lookups
+      // may still miss a cluster whose 403 outlasted the grace period: XRs and
+      // KRO instances they cannot classify are still skipped, but no longer
+      // hold back removals or the full sync, so a permanent 403 cannot block
+      // cleanup forever.
       let compositeLookupComplete = true;
       let rgdLookupComplete = true;
+      let rgdLookupSettled = true;
       let claimKindLookup: Set<string> = new Set();
       // One XRD read per run feeds the composite/claim lookups and the workload
       // types, so they cannot disagree (e.g. an XR listed as a workload but
@@ -3070,6 +3085,13 @@ export class KubernetesEntityProvider implements EntityProvider {
           this.logger,
         );
         const rgdLookupResult = await rgdDataProvider.buildRGDLookupWithStatus();
+        const rgdLookupDenied = this.rgdLookupForbiddenTracker.record(rgdLookupResult.forbiddenClusters);
+        for (const cluster of rgdLookupDenied.accepted) {
+          this.logger.warn(
+            `Cluster ${cluster} has answered 403 for the RGD lookup read for several runs; treating it as having none.`,
+          );
+        }
+        rgdLookupSettled = rgdLookupResult.complete && rgdLookupDenied.withinGrace.length === 0;
         // Same as the composite lookup: keep the kinds of the last complete read.
         // A 403 hides that cluster's RGD kinds too, as for the XRD lookup.
         rgdLookupComplete =
@@ -3120,6 +3142,10 @@ export class KubernetesEntityProvider implements EntityProvider {
           `Cluster ${cluster} has answered 403 for the CRD mapping read for several runs; treating it as having none.`,
         );
       }
+      // The workload types are built from the same XRD read as the composite
+      // lookup, so they share its 403 streak.
+      const compositeLookupSettled =
+        !isCrossplaneEnabled || (!!xrdResult?.complete && forbidden.withinGrace.length === 0);
       const workloadTypesComplete =
         workloadTypes.complete &&
         mappingComplete &&
@@ -3131,6 +3157,7 @@ export class KubernetesEntityProvider implements EntityProvider {
       this.cachedRgdLookup = rgdLookup;
       this.cachedCrdMapping = crdMapping;
       this.cachedClaimKindLookup = claimKindLookup;
+      this.cachedLookupsComplete = { composite: compositeLookupComplete, rgd: rgdLookupComplete };
 
       // Discover active clusters
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
@@ -3203,13 +3230,18 @@ export class KubernetesEntityProvider implements EntityProvider {
           }
           const translatedEntities: Entity[] = [];
           let uncertain = 0;
+          let uncertainUnsettled = 0;
           for (const k8s of resources) {
             if (!k8s) continue;
             const { entities: translated, resourceType } = await this.classifyAndTranslateResource(
               k8s, isCrossplaneEnabled, isKROEnabled, compositeKindLookup, rgdLookup, crdMapping,
               { composite: compositeLookupComplete, rgd: rgdLookupComplete },
             );
-            if (resourceType === 'uncertain') uncertain++;
+            if (resourceType === 'uncertain') {
+              uncertain++;
+              const isKro = isKROEnabled && !!k8s.metadata?.labels?.['kro.run/resource-graph-definition-id'];
+              if (isKro ? !rgdLookupSettled : !compositeLookupSettled) uncertainUnsettled++;
+            }
             if (resourceType === 'claim' && translated.length > 0) counts.claims++;
             else if (resourceType === 'composite' && translated.length > 0) counts.composites++;
             else if (resourceType === 'kro') counts.kro++;
@@ -3217,12 +3249,17 @@ export class KubernetesEntityProvider implements EntityProvider {
             translatedEntities.push(...translated);
           }
           entities = this.dedupeByRef(translatedEntities);
-          if (uncertain > 0) {
+          if (uncertainUnsettled > 0) {
             // Their entities are not in this delta: keep them (no removals)
             // until a complete kind lookup can translate them again.
             clusterComplete = false;
+          }
+          if (uncertain > 0) {
+            const outcome = uncertainUnsettled > 0
+              ? 'their entities are kept until a complete lookup'
+              : 'the lookup read has answered 403 for longer than the grace period, so their entities are removed';
             this.logger.warn(
-              `Cluster ${clusterName}: ${uncertain} XR/KRO resource(s) skipped because their kind is missing from an incomplete lookup`,
+              `Cluster ${clusterName}: ${uncertain} XR/KRO resource(s) skipped because their kind is missing from an incomplete lookup; ${outcome}`,
             );
           }
         } catch (error) {
@@ -3605,6 +3642,7 @@ export class KubernetesEntityProvider implements EntityProvider {
         const { entities } = await this.classifyAndTranslateResource(
           resource, isCrossplaneEnabled, isKROEnabled,
           this.cachedCompositeKindLookup, this.cachedRgdLookup, this.cachedCrdMapping,
+          this.cachedLookupsComplete,
         );
         const removable = entities.filter(entity => entity.kind !== 'System');
         if (removable.length > 0) {
@@ -3651,10 +3689,19 @@ export class KubernetesEntityProvider implements EntityProvider {
       };
     }
 
-    const { entities } = await this.classifyAndTranslateResource(
+    const { entities, resourceType } = await this.classifyAndTranslateResource(
       resource, isCrossplaneEnabled, isKROEnabled,
       this.cachedCompositeKindLookup, this.cachedRgdLookup, this.cachedCrdMapping,
+      this.cachedLookupsComplete,
     );
+
+    if (resourceType === 'uncertain') {
+      // Translating it now would replace its XR/KRO entity with a plain one.
+      this.logger.info(
+        `Delta ${action} skipped for ${kind}/${name} from cluster ${clusterName}: its kind is missing from an incomplete XR/KRO lookup`,
+      );
+      return;
+    }
 
     if (entities.length === 0) {
       this.logger.debug(`Delta ${action} produced no entities for ${kind}/${name}`);

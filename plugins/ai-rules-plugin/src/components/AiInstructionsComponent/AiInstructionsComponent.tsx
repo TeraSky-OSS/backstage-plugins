@@ -5,22 +5,26 @@ import { MCPServersComponent } from '../MCPServersComponent';
 import { IgnoreFilesComponent } from '../IgnoreFilesComponent';
 import { AgentConfigsComponent } from '../AgentConfigsComponent';
 import { AgentSkillsComponent } from '../AgentSkillsComponent';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { aiRulesTranslationRef } from '../../translation';
 
 export interface AiInstructionsComponentProps {
   title?: string;
 }
 
-export const AiInstructionsComponent = ({ title = 'AI Instructions' }: AiInstructionsComponentProps) => {
+export const AiInstructionsComponent = ({ title: titleProp }: AiInstructionsComponentProps) => {
+  const { t } = useTranslationRef(aiRulesTranslationRef);
+  const title = titleProp ?? t('aiInstructions.title');
   const [selectedTab, setSelectedTab] = useState('rules');
 
   return (
     <Tabs selectedKey={selectedTab} onSelectionChange={key => setSelectedTab(String(key))}>
       <TabList>
-        <Tab id="rules">Agent Rules</Tab>
-        <Tab id="mcp">MCP Servers</Tab>
-        <Tab id="ignore">Ignore Files</Tab>
-        <Tab id="configs">Agent Configs</Tab>
-        <Tab id="skills">Agent Skills</Tab>
+        <Tab id="rules">{t('aiInstructions.tabs.rules')}</Tab>
+        <Tab id="mcp">{t('aiInstructions.tabs.mcpServers')}</Tab>
+        <Tab id="ignore">{t('aiInstructions.tabs.ignoreFiles')}</Tab>
+        <Tab id="configs">{t('aiInstructions.tabs.agentConfigs')}</Tab>
+        <Tab id="skills">{t('aiInstructions.tabs.agentSkills')}</Tab>
       </TabList>
       <TabPanel id="rules">
         <Box mt="4">

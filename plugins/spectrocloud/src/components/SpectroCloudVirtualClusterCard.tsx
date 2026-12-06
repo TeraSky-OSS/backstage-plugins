@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useEntity, useRelatedEntities, EntityRefLink } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import {
   InfoCard,
@@ -18,6 +22,7 @@ import {
   useCanDownloadKubeconfig,
 } from './PermissionGuards';
 import styles from './SpectroCloudVirtualClusterCard.module.css';
+import { spectroCloudTranslationRef } from '../translation';
 
 const getStatusComponent = (state: string) => {
   switch (state?.toLowerCase()) {
@@ -39,8 +44,9 @@ const getStatusComponent = (state: string) => {
 };
 
 export const SpectroCloudVirtualClusterCard = () => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
   const spectroCloudApi = useApi(spectroCloudApiRef);
 
   const [loading, setLoading] = useState(false);
@@ -57,7 +63,7 @@ export const SpectroCloudVirtualClusterCard = () => {
   const scope = annotations[`${annotationPrefix}/scope`] || 'tenant';
   const projectId = annotations[`${annotationPrefix}/project-id`];
   const projectName = annotations[`${annotationPrefix}/project-name`];
-  const state = annotations[`${annotationPrefix}/state`] || 'Unknown';
+  const state = annotations[`${annotationPrefix}/state`] || t('virtualClusterCard.unknown');
   const instanceName = annotations[`${annotationPrefix}/instance`];
   const hostClusterId = annotations[`${annotationPrefix}/host-cluster-id`];
   const clusterGroupId = annotations[`${annotationPrefix}/cluster-group-id`];
@@ -105,14 +111,14 @@ export const SpectroCloudVirtualClusterCard = () => {
         );
         setClusterDetails(details);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load cluster details');
+        setError(err instanceof Error ? err.message : t('virtualClusterCard.errors.loadFailed'));
       } finally {
         setLoading(false);
       }
     };
 
     fetchClusterDetails();
-  }, [clusterId, projectId, instanceName, spectroCloudApi]);
+  }, [clusterId, projectId, instanceName, spectroCloudApi, t]);
 
   const handleDownloadKubeconfig = useCallback(async () => {
     if (!clusterId) return;
@@ -129,18 +135,22 @@ export const SpectroCloudVirtualClusterCard = () => {
       const blob = new Blob([kubeconfig], { type: 'application/x-yaml' });
       saveAs(blob, `${entity.metadata.name}-kubeconfig.yaml`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to download kubeconfig');
+      setError(err instanceof Error ? err.message : t('virtualClusterCard.errors.downloadFailed'));
     } finally {
       setDownloading(false);
     }
-  }, [clusterId, projectId, instanceName, spectroCloudApi, entity.metadata.name]);
+  }, [clusterId, projectId, instanceName, spectroCloudApi, entity.metadata.name, t]);
 
   // Extract metrics
   const cpuMetrics = clusterDetails?.status?.metrics?.cpu;
   const memoryMetrics = clusterDetails?.status?.metrics?.memory;
 
-  const formatCpu = (value: number | undefined) => value ? `${(value / 1000).toFixed(2)} cores` : 'N/A';
-  const formatMemory = (value: number | undefined) => value ? `${(value / (1024 * 1024)).toFixed(2)} GiB` : 'N/A';
+  const formatCpu = (value: number | undefined) => value
+    ? t('virtualClusterCard.metrics.cpuCores', { value: (value / 1000).toFixed(2) })
+    : t('virtualClusterCard.notAvailable');
+  const formatMemory = (value: number | undefined) => value
+    ? t('virtualClusterCard.metrics.memoryGib', { value: (value / (1024 * 1024)).toFixed(2) })
+    : t('virtualClusterCard.notAvailable');
 
   // Calculate usage as percentage of LIMIT (not total)
   const cpuUsagePercent = cpuMetrics?.limit && cpuMetrics?.usage
@@ -152,14 +162,14 @@ export const SpectroCloudVirtualClusterCard = () => {
 
   if (loading) {
     return (
-      <InfoCard title="Virtual Cluster Overview">
+      <InfoCard title={t('virtualClusterCard.title')}>
         <Progress />
       </InfoCard>
     );
   }
 
   return (
-    <InfoCard title="Virtual Cluster Overview">
+    <InfoCard title={t('virtualClusterCard.title')}>
       {error && (
         <Box mb="4">
           <Alert status="danger" description={error} />
@@ -171,7 +181,7 @@ export const SpectroCloudVirtualClusterCard = () => {
         <Grid.Item colSpan={{ xs: '12', md: '6' }}>
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Status
+              {t('virtualClusterCard.fields.status')}
             </Text>
             <Flex align="center" gap="2">
               {getStatusComponent(state)}
@@ -181,17 +191,17 @@ export const SpectroCloudVirtualClusterCard = () => {
 
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Type
+              {t('virtualClusterCard.fields.type')}
             </Text>
             <Flex gap="2">
-              <Badge className={styles.accentBadge}>Virtual Cluster</Badge>
-              <Badge>Nested</Badge>
+              <Badge className={styles.accentBadge}>{t('virtualClusterCard.badges.virtualCluster')}</Badge>
+              <Badge>{t('virtualClusterCard.badges.nested')}</Badge>
             </Flex>
           </Box>
 
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Scope
+              {t('virtualClusterCard.fields.scope')}
             </Text>
             <Badge className={scope === 'tenant' ? undefined : styles.accentBadge}>{scope}</Badge>
           </Box>
@@ -199,7 +209,7 @@ export const SpectroCloudVirtualClusterCard = () => {
           {scope === 'project' && projectSystem && (
             <Box mb="2">
               <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-                Project
+                {t('virtualClusterCard.fields.project')}
               </Text>
               <EntityRefLink
                 entityRef={projectSystem}
@@ -213,7 +223,7 @@ export const SpectroCloudVirtualClusterCard = () => {
 
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Host Cluster
+              {t('virtualClusterCard.fields.hostCluster')}
             </Text>
             {hostCluster ? (
               <EntityRefLink
@@ -223,14 +233,14 @@ export const SpectroCloudVirtualClusterCard = () => {
               />
             ) : (
               <Text variant="body-small" color="secondary">
-                Not found in catalog
+                {t('virtualClusterCard.notFoundInCatalog')}
               </Text>
             )}
           </Box>
 
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Cluster Group
+              {t('virtualClusterCard.fields.clusterGroup')}
             </Text>
             {clusterGroup ? (
               <EntityRefLink
@@ -240,7 +250,7 @@ export const SpectroCloudVirtualClusterCard = () => {
               />
             ) : (
               <Text variant="body-small" color="secondary">
-                Not found in catalog
+                {t('virtualClusterCard.notFoundInCatalog')}
               </Text>
             )}
           </Box>
@@ -255,7 +265,7 @@ export const SpectroCloudVirtualClusterCard = () => {
                 isPending={downloading}
                 style={{ width: '100%' }}
               >
-                {downloading ? 'Downloading...' : 'Download Kubeconfig'}
+                {downloading ? t('virtualClusterCard.kubeconfig.downloading') : t('virtualClusterCard.kubeconfig.download')}
               </Button>
             </Box>
           )}
@@ -266,7 +276,7 @@ export const SpectroCloudVirtualClusterCard = () => {
           {/* Resource Metrics */}
           <Box mb="4">
             <Text variant="title-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-              Resource Metrics
+              {t('virtualClusterCard.metrics.title')}
             </Text>
 
             {/* CPU Metrics */}
@@ -274,25 +284,25 @@ export const SpectroCloudVirtualClusterCard = () => {
               <Flex align="center" gap="2" mb="1">
                 <RiSpeedLine size={16} />
                 <Text variant="body-small" weight="bold" color="secondary">
-                  CPU
+                  {t('virtualClusterCard.metrics.cpu')}
                 </Text>
               </Flex>
               <Grid.Root columns="12" gap="2">
                 <Grid.Item colSpan="4">
                   <Text variant="body-x-small" color="secondary" style={{ display: 'block' }}>
-                    Request
+                    {t('virtualClusterCard.metrics.request')}
                   </Text>
                   <Text variant="body-small">{formatCpu(cpuMetrics?.request)}</Text>
                 </Grid.Item>
                 <Grid.Item colSpan="4">
                   <Text variant="body-x-small" color="secondary" style={{ display: 'block' }}>
-                    Limit
+                    {t('virtualClusterCard.metrics.limit')}
                   </Text>
                   <Text variant="body-small">{formatCpu(cpuMetrics?.limit)}</Text>
                 </Grid.Item>
                 <Grid.Item colSpan="4">
                   <Text variant="body-x-small" color="secondary" style={{ display: 'block' }}>
-                    Usage
+                    {t('virtualClusterCard.metrics.usage')}
                   </Text>
                   <Text variant="body-small">{formatCpu(cpuMetrics?.usage)}</Text>
                 </Grid.Item>
@@ -307,14 +317,14 @@ export const SpectroCloudVirtualClusterCard = () => {
                   />
                   <Tooltip>
                     {cpuUsagePercent > 100
-                      ? `Exceeding limit by ${(cpuUsagePercent - 100).toFixed(1)}%`
-                      : `${cpuUsagePercent.toFixed(1)}% of limit`}
+                      ? t('virtualClusterCard.metrics.exceedingLimit', { percent: (cpuUsagePercent - 100).toFixed(1) })
+                      : t('virtualClusterCard.metrics.percentOfLimit', { percent: cpuUsagePercent.toFixed(1) })}
                   </Tooltip>
                 </TooltipTrigger>
               )}
               {cpuUsagePercent > 100 && (
                 <Text variant="body-x-small" color="danger" style={{ display: 'block', marginTop: 'var(--bui-space-1)' }}>
-                  ⚠️ Exceeding limit by {(cpuUsagePercent - 100).toFixed(1)}%
+                  ⚠️ {t('virtualClusterCard.metrics.exceedingLimit', { percent: (cpuUsagePercent - 100).toFixed(1) })}
                 </Text>
               )}
             </Box>
@@ -324,25 +334,25 @@ export const SpectroCloudVirtualClusterCard = () => {
               <Flex align="center" gap="2" mb="1">
                 <RiRamLine size={16} />
                 <Text variant="body-small" weight="bold" color="secondary">
-                  Memory
+                  {t('virtualClusterCard.metrics.memory')}
                 </Text>
               </Flex>
               <Grid.Root columns="12" gap="2">
                 <Grid.Item colSpan="4">
                   <Text variant="body-x-small" color="secondary" style={{ display: 'block' }}>
-                    Request
+                    {t('virtualClusterCard.metrics.request')}
                   </Text>
                   <Text variant="body-small">{formatMemory(memoryMetrics?.request)}</Text>
                 </Grid.Item>
                 <Grid.Item colSpan="4">
                   <Text variant="body-x-small" color="secondary" style={{ display: 'block' }}>
-                    Limit
+                    {t('virtualClusterCard.metrics.limit')}
                   </Text>
                   <Text variant="body-small">{formatMemory(memoryMetrics?.limit)}</Text>
                 </Grid.Item>
                 <Grid.Item colSpan="4">
                   <Text variant="body-x-small" color="secondary" style={{ display: 'block' }}>
-                    Usage
+                    {t('virtualClusterCard.metrics.usage')}
                   </Text>
                   <Text variant="body-small">{formatMemory(memoryMetrics?.usage)}</Text>
                 </Grid.Item>
@@ -357,14 +367,14 @@ export const SpectroCloudVirtualClusterCard = () => {
                   />
                   <Tooltip>
                     {memoryUsagePercent > 100
-                      ? `Exceeding limit by ${(memoryUsagePercent - 100).toFixed(1)}%`
-                      : `${memoryUsagePercent.toFixed(1)}% of limit`}
+                      ? t('virtualClusterCard.metrics.exceedingLimit', { percent: (memoryUsagePercent - 100).toFixed(1) })
+                      : t('virtualClusterCard.metrics.percentOfLimit', { percent: memoryUsagePercent.toFixed(1) })}
                   </Tooltip>
                 </TooltipTrigger>
               )}
               {memoryUsagePercent > 100 && (
                 <Text variant="body-x-small" color="danger" style={{ display: 'block', marginTop: 'var(--bui-space-1)' }}>
-                  ⚠️ Exceeding limit by {(memoryUsagePercent - 100).toFixed(1)}%
+                  ⚠️ {t('virtualClusterCard.metrics.exceedingLimit', { percent: (memoryUsagePercent - 100).toFixed(1) })}
                 </Text>
               )}
             </Box>
@@ -378,7 +388,7 @@ export const SpectroCloudVirtualClusterCard = () => {
               <Flex align="center" gap="2" mb="1">
                 <RiStackLine size={16} />
                 <Text variant="body-small" weight="bold" color="secondary">
-                  Cluster Profiles ({profiles.length})
+                  {t('virtualClusterCard.clusterProfiles', { count: profiles.length })}
                 </Text>
               </Flex>
               <Flex direction="column" gap="1">

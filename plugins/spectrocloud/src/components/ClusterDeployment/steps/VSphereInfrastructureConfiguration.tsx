@@ -35,8 +35,9 @@ import {
   RiTimeLine,
   RiWifiLine,
 } from '@remixicon/react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
+import { spectroCloudTranslationRef } from '../../../translation';
 import { WorkerPoolConfig } from '../types';
 import styles from './VSphereInfrastructureConfiguration.module.css';
 
@@ -150,8 +151,8 @@ function StringCombobox({
       isDisabled={isDisabled}
       description={description}
       placeholder={placeholder}
-      selectedKey={value || null}
-      onSelectionChange={(key: Key | null) => {
+      value={value || null}
+      onChange={(key: Key | null) => {
         if (key !== null && key !== undefined) {
           onChange(String(key));
         }
@@ -189,8 +190,8 @@ function ObjectCombobox<T>({
       label={label}
       isRequired={isRequired}
       description={description}
-      selectedKey={selectedId ?? null}
-      onSelectionChange={(key: Key | null) => {
+      value={selectedId ?? null}
+      onChange={(key: Key | null) => {
         if (key === null || key === undefined) return;
         const found = options.find(o => getOptionId(o) === key);
         if (found) onSelect(found);
@@ -217,6 +218,7 @@ function KeyValueEditor({
   onRemove: (key: string) => void;
   addButtonLabel: string;
 }) {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   return (
     <Box style={{ width: '100%' }}>
       <Text variant="body-small" weight="bold" as="div" style={{ marginBottom: 'var(--bui-space-2)' }}>
@@ -226,7 +228,7 @@ function KeyValueEditor({
         <Flex key={idx} align="center" gap="2" mb="2">
           <Box style={{ flexGrow: 1 }}>
             <TextField
-              label="Key"
+              label={t('vsphereInfrastructure.labelsAnnotations.keyLabel')}
               value={key}
               size="small"
               onChange={newKey => onKeyChange(key, newKey)}
@@ -234,7 +236,7 @@ function KeyValueEditor({
           </Box>
           <Box style={{ flexGrow: 1 }}>
             <TextField
-              label="Value"
+              label={t('vsphereInfrastructure.labelsAnnotations.valueLabel')}
               value={value}
               size="small"
               onChange={newValue => onValueChange(key, newValue)}
@@ -244,7 +246,11 @@ function KeyValueEditor({
             icon={<RiDeleteBinLine />}
             onPress={() => onRemove(key)}
             size="small"
-            aria-label={`Remove ${key || 'entry'}`}
+            aria-label={
+              key
+                ? t('vsphereInfrastructure.labelsAnnotations.removeEntry', { key })
+                : t('vsphereInfrastructure.labelsAnnotations.removeEntryFallback')
+            }
           />
         </Flex>
       ))}
@@ -263,16 +269,17 @@ function TaintsEditor({
   taints: Taint[];
   onChange: (taints: Taint[]) => void;
 }) {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   return (
     <Box style={{ width: '100%' }}>
       <Text variant="body-small" color="secondary" as="div" style={{ marginBottom: 'var(--bui-space-2)' }}>
-        Taints prevent pods from being scheduled on these nodes unless they have matching tolerations
+        {t('vsphereInfrastructure.taints.description')}
       </Text>
       {taints.map((taint, idx) => (
         <Grid.Root key={idx} columns="12" gap="2" style={{ marginBottom: 'var(--bui-space-2)' }}>
           <Grid.Item colSpan={{ xs: '12', md: '4' }}>
             <TextField
-              label="Key"
+              label={t('vsphereInfrastructure.taints.keyLabel')}
               value={taint.key}
               size="small"
               onChange={val => {
@@ -284,7 +291,7 @@ function TaintsEditor({
           </Grid.Item>
           <Grid.Item colSpan={{ xs: '12', md: '3' }}>
             <TextField
-              label="Value"
+              label={t('vsphereInfrastructure.taints.valueLabel')}
               value={taint.value}
               size="small"
               onChange={val => {
@@ -296,9 +303,9 @@ function TaintsEditor({
           </Grid.Item>
           <Grid.Item colSpan={{ xs: '9', md: '3' }}>
             <Select
-              label="Effect"
-              selectedKey={taint.effect}
-              onSelectionChange={key => {
+              label={t('vsphereInfrastructure.taints.effectLabel')}
+              value={taint.effect}
+              onChange={key => {
                 const updated = [...taints];
                 updated[idx] = { ...updated[idx], effect: String(key) as Taint['effect'] };
                 onChange(updated);
@@ -315,7 +322,7 @@ function TaintsEditor({
                 onChange(updated);
               }}
               size="small"
-              aria-label="Remove taint"
+              aria-label={t('vsphereInfrastructure.taints.removeTaint')}
             />
           </Grid.Item>
         </Grid.Root>
@@ -325,7 +332,7 @@ function TaintsEditor({
         onPress={() => onChange([...taints, { key: '', value: '', effect: 'NoSchedule' }])}
         size="small"
       >
-        Add Taint
+        {t('vsphereInfrastructure.taints.addTaint')}
       </Button>
     </Box>
   );
@@ -340,6 +347,7 @@ export const VSphereInfrastructureConfiguration = ({
   tfMetadata,
   onUpdate,
 }: VSphereInfrastructureConfigurationProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [metadata, setMetadata] = useState<VSphereMetadata | null>(null);
   const [sshKeys, setSshKeys] = useState<Array<{ name: string; uid: string; publicKey: string; context?: string }>>([]);
@@ -444,7 +452,7 @@ export const VSphereInfrastructureConfiguration = ({
 
         setError(undefined);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load vSphere metadata');
+        setError(err instanceof Error ? err.message : t('vsphereInfrastructure.loadFailed'));
       } finally {
         setLoading(false);
       }
@@ -843,76 +851,76 @@ export const VSphereInfrastructureConfiguration = ({
     const errors: string[] = [];
 
     // Global placement
-    if (!cloudConfig.placement?.datacenter) errors.push('Global: Datacenter is required');
-    if (!cloudConfig.placement?.folder) errors.push('Global: Folder is required');
-    if (!cloudConfig.placement?.imageTemplateFolder) errors.push('Global: Image Template Folder is required');
+    if (!cloudConfig.placement?.datacenter) errors.push(t('vsphereInfrastructure.validation.datacenterRequired'));
+    if (!cloudConfig.placement?.folder) errors.push(t('vsphereInfrastructure.validation.folderRequired'));
+    if (!cloudConfig.placement?.imageTemplateFolder) errors.push(t('vsphereInfrastructure.validation.imageTemplateFolderRequired'));
 
     // SSH Key (required)
     if (!cloudConfig.sshKeys || cloudConfig.sshKeys.length === 0) {
-      errors.push('Authentication & Network: SSH Key is required');
+      errors.push(t('vsphereInfrastructure.validation.sshKeyRequired'));
     }
 
     // Control Plane
     if (!controlPlaneConfig.size || controlPlaneConfig.size <= 0) {
-      errors.push('Control Plane: Node count is required');
+      errors.push(t('vsphereInfrastructure.validation.controlPlaneNodeCountRequired'));
     }
     if (!controlPlaneConfig.instanceType?.numCPUs) {
-      errors.push('Control Plane: CPU cores are required');
+      errors.push(t('vsphereInfrastructure.validation.controlPlaneCpuRequired'));
     }
     if (!controlPlaneConfig.instanceType?.memoryMiB) {
-      errors.push('Control Plane: Memory is required');
+      errors.push(t('vsphereInfrastructure.validation.controlPlaneMemoryRequired'));
     }
     if (!controlPlaneConfig.instanceType?.diskGiB) {
-      errors.push('Control Plane: Disk size is required');
+      errors.push(t('vsphereInfrastructure.validation.controlPlaneDiskRequired'));
     }
     if (!controlPlaneConfig.placements || controlPlaneConfig.placements.length === 0) {
-      errors.push('Control Plane: Placement configuration is required');
+      errors.push(t('vsphereInfrastructure.validation.controlPlanePlacementRequired'));
     } else if (controlPlaneConfig.placements[0]) {
       const placement = controlPlaneConfig.placements[0];
-      if (!placement.cluster) errors.push('Control Plane: Compute Cluster is required');
-      if (!placement.datastore) errors.push('Control Plane: Datastore is required');
-      if (!placement.network?.networkName) errors.push('Control Plane: Network is required');
+      if (!placement.cluster) errors.push(t('vsphereInfrastructure.validation.controlPlaneComputeClusterRequired'));
+      if (!placement.datastore) errors.push(t('vsphereInfrastructure.validation.controlPlaneDatastoreRequired'));
+      if (!placement.network?.networkName) errors.push(t('vsphereInfrastructure.validation.controlPlaneNetworkRequired'));
     }
 
     // Worker Pools
     if (workerPools.length === 0) {
-      errors.push('At least one Worker Pool is required');
+      errors.push(t('vsphereInfrastructure.validation.workerPoolRequired'));
     }
 
     workerPools.forEach((pool, idx) => {
-      const poolName = pool.name || `Worker Pool ${idx + 1}`;
+      const poolName = pool.name || t('vsphereInfrastructure.validation.defaultPoolName', { number: String(idx + 1) });
 
       if (!pool.name || pool.name.trim().length === 0) {
-        errors.push(`${poolName}: Pool name is required`);
+        errors.push(t('vsphereInfrastructure.validation.poolNameRequired', { poolName }));
       }
       if (pool.useAutoscaler) {
         if (!pool.minSize || pool.minSize <= 0) {
-          errors.push(`${poolName}: Minimum size is required for autoscaling`);
+          errors.push(t('vsphereInfrastructure.validation.poolMinSizeRequired', { poolName }));
         }
         if (!pool.maxSize || pool.maxSize <= 0) {
-          errors.push(`${poolName}: Maximum size is required for autoscaling`);
+          errors.push(t('vsphereInfrastructure.validation.poolMaxSizeRequired', { poolName }));
         }
       } else {
         if (!pool.size || pool.size <= 0) {
-          errors.push(`${poolName}: Node count is required`);
+          errors.push(t('vsphereInfrastructure.validation.poolNodeCountRequired', { poolName }));
         }
       }
       if (typeof pool.instanceType !== 'object' || pool.instanceType === null || !pool.instanceType.numCPUs) {
-        errors.push(`${poolName}: CPU cores are required`);
+        errors.push(t('vsphereInfrastructure.validation.poolCpuRequired', { poolName }));
       }
       if (typeof pool.instanceType !== 'object' || pool.instanceType === null || !pool.instanceType.memoryMiB) {
-        errors.push(`${poolName}: Memory is required`);
+        errors.push(t('vsphereInfrastructure.validation.poolMemoryRequired', { poolName }));
       }
       if (typeof pool.instanceType !== 'object' || pool.instanceType === null || !pool.instanceType.diskGiB) {
-        errors.push(`${poolName}: Disk size is required`);
+        errors.push(t('vsphereInfrastructure.validation.poolDiskRequired', { poolName }));
       }
       if (!pool.placements || pool.placements.length === 0) {
-        errors.push(`${poolName}: Placement configuration is required`);
+        errors.push(t('vsphereInfrastructure.validation.poolPlacementRequired', { poolName }));
       } else if (pool.placements[0]) {
         const placement = pool.placements[0];
-        if (!placement.cluster) errors.push(`${poolName}: Compute Cluster is required`);
-        if (!placement.datastore) errors.push(`${poolName}: Datastore is required`);
-        if (!placement.network?.networkName) errors.push(`${poolName}: Network is required`);
+        if (!placement.cluster) errors.push(t('vsphereInfrastructure.validation.poolComputeClusterRequired', { poolName }));
+        if (!placement.datastore) errors.push(t('vsphereInfrastructure.validation.poolDatastoreRequired', { poolName }));
+        if (!placement.network?.networkName) errors.push(t('vsphereInfrastructure.validation.poolNetworkRequired', { poolName }));
       }
     });
 
@@ -926,10 +934,10 @@ export const VSphereInfrastructureConfiguration = ({
     <Box className={styles.root}>
       <Box mb="4">
         <Text variant="title-large" weight="bold" as="div">
-          vSphere Infrastructure Configuration
+          {t('vsphereInfrastructure.title')}
         </Text>
         <Text variant="body-medium" color="secondary" as="div">
-          Configure your vSphere infrastructure settings for control plane and worker nodes
+          {t('vsphereInfrastructure.subtitle')}
         </Text>
       </Box>
 
@@ -937,7 +945,7 @@ export const VSphereInfrastructureConfiguration = ({
         <Box mb="4">
           <Alert
             status="danger"
-            title="Please complete the following required fields:"
+            title={t('vsphereInfrastructure.validation.title')}
             description={
               <ul style={{ margin: 0, paddingLeft: 20 }}>
                 {validationErrors.map((errMsg, idx) => (
@@ -947,7 +955,7 @@ export const VSphereInfrastructureConfiguration = ({
             }
             customActions={
               <Button size="small" variant="tertiary" onPress={() => setShowValidation(false)}>
-                Dismiss
+                {t('vsphereInfrastructure.validation.dismiss')}
               </Button>
             }
           />
@@ -962,44 +970,44 @@ export const VSphereInfrastructureConfiguration = ({
         <AccordionTrigger>
           <Flex align="center" gap="2" style={{ width: '100%' }}>
             <RiCloudLine className={styles.sectionIcon} />
-            <Text weight="bold">Global Placement Settings</Text>
-            <Badge>Required</Badge>
+            <Text weight="bold">{t('vsphereInfrastructure.globalPlacement.title')}</Text>
+            <Badge>{t('vsphereInfrastructure.required')}</Badge>
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
           <Grid.Root columns="12" gap="4">
             <Grid.Item colSpan={{ xs: '12', md: '4' }}>
               <StringCombobox
-                label="Datacenter"
+                label={t('vsphereInfrastructure.globalPlacement.datacenterLabel')}
                 options={metadata?.datacenters?.map(dc => dc.datacenter) || []}
                 value={cloudConfig.placement?.datacenter || ''}
                 onChange={value => handlePlacementChange('datacenter', value)}
                 isRequired
-                description="Primary datacenter for cluster resources"
+                description={t('vsphereInfrastructure.globalPlacement.datacenterDescription')}
               />
             </Grid.Item>
             <Grid.Item colSpan={{ xs: '12', md: '4' }}>
               <StringCombobox
-                label="Folder"
+                label={t('vsphereInfrastructure.globalPlacement.folderLabel')}
                 options={selectedDatacenter?.folders || []}
                 value={cloudConfig.placement?.folder || ''}
                 onChange={value => handlePlacementChange('folder', value)}
                 allowsCustomValue
                 isDisabled={!selectedDatacenter}
                 isRequired
-                description="VM folder path (can type custom path)"
+                description={t('vsphereInfrastructure.globalPlacement.folderDescription')}
               />
             </Grid.Item>
             <Grid.Item colSpan={{ xs: '12', md: '4' }}>
               <StringCombobox
-                label="Image Template Folder"
+                label={t('vsphereInfrastructure.globalPlacement.imageTemplateFolderLabel')}
                 options={selectedDatacenter?.folders || []}
                 value={cloudConfig.placement?.imageTemplateFolder || 'spectro-templates'}
                 onChange={value => handlePlacementChange('imageTemplateFolder', value || 'spectro-templates')}
                 allowsCustomValue
                 isDisabled={!selectedDatacenter}
                 isRequired
-                description="Template location (default: spectro-templates)"
+                description={t('vsphereInfrastructure.globalPlacement.imageTemplateFolderDescription')}
               />
             </Grid.Item>
           </Grid.Root>
@@ -1014,8 +1022,8 @@ export const VSphereInfrastructureConfiguration = ({
         <AccordionTrigger>
           <Flex align="center" gap="2" style={{ width: '100%' }}>
             <RiShieldCheckLine className={styles.sectionIcon} />
-            <Text weight="bold">Authentication &amp; Network</Text>
-            <Badge>Required</Badge>
+            <Text weight="bold">{t('vsphereInfrastructure.authNetwork.title')}</Text>
+            <Badge>{t('vsphereInfrastructure.required')}</Badge>
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
@@ -1023,11 +1031,11 @@ export const VSphereInfrastructureConfiguration = ({
             <Grid.Item colSpan={{ xs: '12', md: '6' }}>
               <Flex align="center" gap="1" mb="2">
                 <RiShieldCheckLine size={16} />
-                <Text weight="bold">SSH Key</Text>
+                <Text weight="bold">{t('vsphereInfrastructure.authNetwork.sshKeyTitle')}</Text>
               </Flex>
               {sshKeys.length > 0 ? (
                 <ObjectCombobox
-                  label="Select SSH Key"
+                  label={t('vsphereInfrastructure.authNetwork.sshKeyLabel')}
                   options={sshKeys}
                   getOptionId={k => k.publicKey}
                   getOptionLabel={k => k.name}
@@ -1047,26 +1055,26 @@ export const VSphereInfrastructureConfiguration = ({
                   isRequired
                   description={
                     showValidation && (!cloudConfig.sshKeys || cloudConfig.sshKeys.length === 0)
-                      ? 'SSH Key is required'
-                      : 'Authentication key for SSH access'
+                      ? t('vsphereInfrastructure.authNetwork.sshKeyRequired')
+                      : t('vsphereInfrastructure.authNetwork.sshKeyDescription')
                   }
                 />
               ) : (
-                <Alert status="warning" description="No SSH keys found. Please create an SSH key in Spectro Cloud first." />
+                <Alert status="warning" description={t('vsphereInfrastructure.authNetwork.noSshKeys')} />
               )}
             </Grid.Item>
             <Grid.Item colSpan={{ xs: '12', md: '6' }}>
               <Flex align="center" gap="1" mb="2">
                 <RiWifiLine size={16} />
-                <Text weight="bold">IP Allocation</Text>
+                <Text weight="bold">{t('vsphereInfrastructure.authNetwork.ipAllocationTitle')}</Text>
               </Flex>
               <Switch
-                label="Use Static IP Allocation"
+                label={t('vsphereInfrastructure.authNetwork.staticIpLabel')}
                 isSelected={cloudConfig.staticIp || false}
                 onChange={isSelected => handleCloudConfigChange('staticIp', isSelected)}
               />
               <Text variant="body-small" color="secondary" as="div">
-                Enable for static IP pools (recommended for production)
+                {t('vsphereInfrastructure.authNetwork.staticIpDescription')}
               </Text>
             </Grid.Item>
 
@@ -1074,8 +1082,8 @@ export const VSphereInfrastructureConfiguration = ({
             <Grid.Item colSpan="12">
               <Flex align="center" gap="2" mb="2">
                 <RiTimeLine size={16} />
-                <Text weight="bold">NTP Servers</Text>
-                <Badge>Optional</Badge>
+                <Text weight="bold">{t('vsphereInfrastructure.authNetwork.ntpServersTitle')}</Text>
+                <Badge>{t('vsphereInfrastructure.optional')}</Badge>
               </Flex>
               <Flex align="end" gap="2">
                 <Box style={{ flexGrow: 1 }}>
@@ -1087,12 +1095,12 @@ export const VSphereInfrastructureConfiguration = ({
                         handleAddNTPServer();
                       }
                     }}
-                    placeholder="e.g., pool.ntp.org or 10.100.100.100"
-                    description="Add time synchronization servers (press Enter or click Add)"
+                    placeholder={t('vsphereInfrastructure.authNetwork.ntpPlaceholder')}
+                    description={t('vsphereInfrastructure.authNetwork.ntpDescription')}
                   />
                 </Box>
                 <Button iconStart={<RiAddLine />} onPress={handleAddNTPServer}>
-                  Add
+                  {t('vsphereInfrastructure.authNetwork.ntpAdd')}
                 </Button>
               </Flex>
               {(() => {
@@ -1101,7 +1109,7 @@ export const VSphereInfrastructureConfiguration = ({
                 return (
                   <Box mt="2">
                     <TagGroup
-                      aria-label="NTP Servers"
+                      aria-label={t('vsphereInfrastructure.authNetwork.ntpServersTitle')}
                       items={ntpServers.map((server, idx) => ({ id: idx, label: server }))}
                       onRemove={keys => {
                         const [key] = keys;
@@ -1126,8 +1134,8 @@ export const VSphereInfrastructureConfiguration = ({
         <AccordionTrigger>
           <Flex align="center" gap="2" style={{ width: '100%' }}>
             <RiSettings3Line className={styles.sectionIcon} />
-            <Text weight="bold">Control Plane Configuration</Text>
-            <Badge>Required</Badge>
+            <Text weight="bold">{t('vsphereInfrastructure.controlPlane.title')}</Text>
+            <Badge>{t('vsphereInfrastructure.required')}</Badge>
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
@@ -1136,14 +1144,14 @@ export const VSphereInfrastructureConfiguration = ({
               <AccordionTrigger>
                 <Flex align="center" gap="1">
                   <RiHardDriveLine size={16} />
-                  <Text weight="bold">Instance Type &amp; Size</Text>
+                  <Text weight="bold">{t('vsphereInfrastructure.controlPlane.instanceTypeAndSize')}</Text>
                 </Flex>
               </AccordionTrigger>
               <AccordionPanel>
                 <Grid.Root columns="12" gap="4">
                   <Grid.Item colSpan={{ xs: '12', md: '3' }}>
                     <NumberField
-                      label="CPU Cores"
+                      label={t('vsphereInfrastructure.instance.cpuCores')}
                       isRequired
                       value={
                         typeof controlPlaneConfig.instanceType === 'object' && controlPlaneConfig.instanceType !== null
@@ -1156,7 +1164,7 @@ export const VSphereInfrastructureConfiguration = ({
                   </Grid.Item>
                   <Grid.Item colSpan={{ xs: '12', md: '3' }}>
                     <NumberField
-                      label="Memory (MiB)"
+                      label={t('vsphereInfrastructure.instance.memoryMiB')}
                       isRequired
                       value={
                         typeof controlPlaneConfig.instanceType === 'object' && controlPlaneConfig.instanceType !== null
@@ -1170,7 +1178,7 @@ export const VSphereInfrastructureConfiguration = ({
                   </Grid.Item>
                   <Grid.Item colSpan={{ xs: '12', md: '3' }}>
                     <NumberField
-                      label="Disk (GiB)"
+                      label={t('vsphereInfrastructure.instance.diskGiB')}
                       isRequired
                       value={
                         typeof controlPlaneConfig.instanceType === 'object' && controlPlaneConfig.instanceType !== null
@@ -1183,7 +1191,7 @@ export const VSphereInfrastructureConfiguration = ({
                   </Grid.Item>
                   <Grid.Item colSpan={{ xs: '12', md: '3' }}>
                     <NumberField
-                      label="Node Count"
+                      label={t('vsphereInfrastructure.instance.nodeCount')}
                       isRequired
                       value={controlPlaneConfig.size || 1}
                       onChange={value => handleControlPlaneChange('size', value)}
@@ -1198,27 +1206,27 @@ export const VSphereInfrastructureConfiguration = ({
 
           <Box mt="2" mb="4">
             <Switch
-              label="Allow workloads on control plane nodes"
+              label={t('vsphereInfrastructure.controlPlane.allowWorkloadsLabel')}
               isSelected={controlPlaneConfig.useControlPlaneAsWorker || false}
               onChange={isSelected => handleControlPlaneChange('useControlPlaneAsWorker', isSelected)}
             />
             <Text variant="body-small" color="secondary" as="div">
-              When enabled, the control plane nodes can also run regular workloads (not recommended for production)
+              {t('vsphereInfrastructure.controlPlane.allowWorkloadsDescription')}
             </Text>
           </Box>
 
           <Accordion defaultExpanded>
-            <AccordionTrigger>Placement Configuration</AccordionTrigger>
+            <AccordionTrigger>{t('vsphereInfrastructure.placement.title')}</AccordionTrigger>
             <AccordionPanel>
               {!selectedDatacenter && (
                 <Box mb="4">
-                  <Alert status="info" description="Please select a datacenter first" />
+                  <Alert status="info" description={t('vsphereInfrastructure.placement.selectDatacenterFirst')} />
                 </Box>
               )}
               <Grid.Root columns="12" gap="4">
                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                   <StringCombobox
-                    label="Compute Cluster"
+                    label={t('vsphereInfrastructure.placement.computeClusterLabel')}
                     options={selectedDatacenter?.computeclusters || []}
                     value={controlPlaneConfig.placements?.[0]?.cluster || ''}
                     onChange={value => handleControlPlanePlacementChange(0, 'cluster', value)}
@@ -1228,47 +1236,47 @@ export const VSphereInfrastructureConfiguration = ({
                 </Grid.Item>
                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                   <StringCombobox
-                    label="Datastore"
+                    label={t('vsphereInfrastructure.placement.datastoreLabel')}
                     options={cpResources?.datastores || []}
                     value={controlPlaneConfig.placements?.[0]?.datastore || ''}
                     onChange={value => handleControlPlanePlacementChange(0, 'datastore', value)}
                     allowsCustomValue
                     isRequired
-                    description={cpResourcesLoading ? 'Loading...' : 'Select or type datastore name'}
+                    description={cpResourcesLoading ? t('vsphereInfrastructure.placement.loading') : t('vsphereInfrastructure.placement.datastoreDescription')}
                   />
                 </Grid.Item>
                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                   <StringCombobox
-                    label="Resource Pool"
+                    label={t('vsphereInfrastructure.placement.resourcePoolLabel')}
                     options={cpResources?.resourcePools || []}
                     value={controlPlaneConfig.placements?.[0]?.resourcePool || ''}
                     onChange={value => handleControlPlanePlacementChange(0, 'resourcePool', value)}
                     allowsCustomValue
-                    description={cpResourcesLoading ? 'Loading...' : 'Leave empty for default or type custom name'}
+                    description={cpResourcesLoading ? t('vsphereInfrastructure.placement.loading') : t('vsphereInfrastructure.placement.resourcePoolDescription')}
                   />
                 </Grid.Item>
                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                   <StringCombobox
-                    label="Network"
+                    label={t('vsphereInfrastructure.placement.networkLabel')}
                     options={cpResources?.networks || []}
                     value={controlPlaneConfig.placements?.[0]?.network?.networkName || ''}
                     onChange={value => handleControlPlaneNetworkChange(0, 'networkName', value)}
                     allowsCustomValue
                     isRequired
-                    description={cpResourcesLoading ? 'Loading...' : 'Select or type network path (e.g., /infra/segments/Demo-Network)'}
+                    description={cpResourcesLoading ? t('vsphereInfrastructure.placement.loading') : t('vsphereInfrastructure.placement.networkDescription')}
                   />
                 </Grid.Item>
                 {cloudConfig.staticIp && (
                   <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                     <ObjectCombobox
-                      label="IP Pool"
+                      label={t('vsphereInfrastructure.placement.ipPoolLabel')}
                       options={ipPools}
                       getOptionId={p => p.uid}
                       getOptionLabel={p => p.name}
                       selectedId={controlPlaneConfig.placements?.[0]?.network?.parentPoolUid}
                       onSelect={newValue => handleControlPlaneNetworkChange(0, 'parentPoolUid', newValue.uid)}
                       isRequired
-                      description="Select IP pool for static IP allocation"
+                      description={t('vsphereInfrastructure.placement.ipPoolDescription')}
                     />
                   </Grid.Item>
                 )}
@@ -1277,13 +1285,13 @@ export const VSphereInfrastructureConfiguration = ({
           </Accordion>
 
           <Accordion>
-            <AccordionTrigger>Additional Labels &amp; Annotations (Optional)</AccordionTrigger>
+            <AccordionTrigger>{t('vsphereInfrastructure.labelsAnnotations.title')}</AccordionTrigger>
             <AccordionPanel>
               <Flex direction="column" gap="4">
                 <KeyValueEditor
-                  title="Labels (Kubernetes Node Labels)"
+                  title={t('vsphereInfrastructure.labelsAnnotations.labelsTitle')}
                   entries={controlPlaneConfig.additionalLabels || {}}
-                  addButtonLabel="Add Label"
+                  addButtonLabel={t('vsphereInfrastructure.labelsAnnotations.addLabel')}
                   onAdd={() => handleControlPlaneChange('additionalLabels', { ...(controlPlaneConfig.additionalLabels || {}), '': '' })}
                   onKeyChange={(oldKey, newKey) => {
                     const updatedLabels = { ...(controlPlaneConfig.additionalLabels || {}) };
@@ -1300,9 +1308,9 @@ export const VSphereInfrastructureConfiguration = ({
                   }}
                 />
                 <KeyValueEditor
-                  title="Annotations (Kubernetes Node Annotations)"
+                  title={t('vsphereInfrastructure.labelsAnnotations.annotationsTitle')}
                   entries={controlPlaneConfig.additionalAnnotations || {}}
-                  addButtonLabel="Add Annotation"
+                  addButtonLabel={t('vsphereInfrastructure.labelsAnnotations.addAnnotation')}
                   onAdd={() => handleControlPlaneChange('additionalAnnotations', { ...(controlPlaneConfig.additionalAnnotations || {}), '': '' })}
                   onKeyChange={(oldKey, newKey) => {
                     const updatedAnnotations = { ...(controlPlaneConfig.additionalAnnotations || {}) };
@@ -1323,7 +1331,7 @@ export const VSphereInfrastructureConfiguration = ({
           </Accordion>
 
           <Accordion>
-            <AccordionTrigger>Taints (Optional)</AccordionTrigger>
+            <AccordionTrigger>{t('vsphereInfrastructure.taints.title')}</AccordionTrigger>
             <AccordionPanel>
               <TaintsEditor
                 taints={controlPlaneConfig.taints || []}
@@ -1342,8 +1350,8 @@ export const VSphereInfrastructureConfiguration = ({
         <AccordionTrigger>
           <Flex align="center" gap="2" style={{ width: '100%' }}>
             <RiBriefcaseLine className={styles.sectionIcon} />
-            <Text weight="bold">Worker Pools</Text>
-            <Badge>{`${workerPools.length} Pool(s)`}</Badge>
+            <Text weight="bold">{t('vsphereInfrastructure.workerPools.title')}</Text>
+            <Badge>{t('vsphereInfrastructure.workerPools.poolCount', { poolCount: String(workerPools.length) })}</Badge>
           </Flex>
         </AccordionTrigger>
         <AccordionPanel>
@@ -1359,14 +1367,17 @@ export const VSphereInfrastructureConfiguration = ({
                       <Flex align="center" gap="2">
                         <RiBriefcaseLine size={16} />
                         <Text weight="bold">
-                          Worker Pool {poolIdx + 1}: {pool.name || 'Unnamed'}
+                          {t('vsphereInfrastructure.workerPools.poolTitle', {
+                            number: String(poolIdx + 1),
+                            name: pool.name || t('vsphereInfrastructure.workerPools.unnamed'),
+                          })}
                         </Text>
                       </Flex>
                       <ButtonIcon
                         icon={<RiDeleteBinLine />}
                         onPress={() => handleRemoveWorkerPool(poolIdx)}
                         size="small"
-                        aria-label={`Remove worker pool ${poolIdx + 1}`}
+                        aria-label={t('vsphereInfrastructure.workerPools.removePool', { number: String(poolIdx + 1) })}
                       />
                     </Flex>
                   </CardHeader>
@@ -1377,14 +1388,14 @@ export const VSphereInfrastructureConfiguration = ({
                         <AccordionTrigger>
                           <Flex align="center" gap="1">
                             <RiSettings3Line size={16} />
-                            <Text weight="bold">Basic Configuration</Text>
+                            <Text weight="bold">{t('vsphereInfrastructure.workerPools.basicConfiguration')}</Text>
                           </Flex>
                         </AccordionTrigger>
                         <AccordionPanel>
                           <Grid.Root columns="12" gap="4">
                             <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                               <TextField
-                                label="Pool Name"
+                                label={t('vsphereInfrastructure.workerPools.poolNameLabel')}
                                 value={pool.name}
                                 onChange={value => handleWorkerPoolChange(poolIdx, 'name', value)}
                                 isRequired
@@ -1392,7 +1403,7 @@ export const VSphereInfrastructureConfiguration = ({
                             </Grid.Item>
                             <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                               <Switch
-                                label="Enable Autoscaler"
+                                label={t('vsphereInfrastructure.workerPools.enableAutoscaler')}
                                 isSelected={pool.useAutoscaler || false}
                                 onChange={isSelected => handleWorkerPoolChange(poolIdx, 'useAutoscaler', isSelected)}
                               />
@@ -1401,7 +1412,7 @@ export const VSphereInfrastructureConfiguration = ({
                               <>
                                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                                   <NumberField
-                                    label="Min Size"
+                                    label={t('vsphereInfrastructure.workerPools.minSize')}
                                     isRequired
                                     value={pool.minSize || 1}
                                     onChange={value => handleWorkerPoolChange(poolIdx, 'minSize', value)}
@@ -1410,7 +1421,7 @@ export const VSphereInfrastructureConfiguration = ({
                                 </Grid.Item>
                                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                                   <NumberField
-                                    label="Max Size"
+                                    label={t('vsphereInfrastructure.workerPools.maxSize')}
                                     isRequired
                                     value={pool.maxSize || 10}
                                     onChange={value => handleWorkerPoolChange(poolIdx, 'maxSize', value)}
@@ -1421,7 +1432,7 @@ export const VSphereInfrastructureConfiguration = ({
                             ) : (
                               <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                                 <NumberField
-                                  label="Size"
+                                  label={t('vsphereInfrastructure.workerPools.size')}
                                   isRequired
                                   value={pool.size}
                                   onChange={value => handleWorkerPoolChange(poolIdx, 'size', value)}
@@ -1431,9 +1442,9 @@ export const VSphereInfrastructureConfiguration = ({
                             )}
                             <Grid.Item colSpan="12">
                               <Select
-                                label="Update Strategy"
-                                selectedKey={pool.updateStrategy?.type || 'RollingUpdateScaleOut'}
-                                onSelectionChange={key => {
+                                label={t('vsphereInfrastructure.workerPools.updateStrategyLabel')}
+                                value={pool.updateStrategy?.type || 'RollingUpdateScaleOut'}
+                                onChange={key => {
                                   const updated = [...workerPools];
                                   const type = String(key) as 'RollingUpdateScaleOut' | 'RollingUpdateScaleIn' | 'OverrideScaling';
                                   updated[poolIdx] = {
@@ -1446,14 +1457,14 @@ export const VSphereInfrastructureConfiguration = ({
                                   onUpdate({ workerPools: updated });
                                 }}
                                 options={[
-                                  { id: 'RollingUpdateScaleOut', label: 'Expand First (Scale Out)' },
-                                  { id: 'RollingUpdateScaleIn', label: 'Contract First (Scale In)' },
-                                  { id: 'OverrideScaling', label: 'Custom' },
+                                  { id: 'RollingUpdateScaleOut', label: t('vsphereInfrastructure.workerPools.strategyScaleOut') },
+                                  { id: 'RollingUpdateScaleIn', label: t('vsphereInfrastructure.workerPools.strategyScaleIn') },
+                                  { id: 'OverrideScaling', label: t('vsphereInfrastructure.workerPools.strategyCustom') },
                                 ]}
                                 description={
-                                  (pool.updateStrategy?.type === 'RollingUpdateScaleOut' && 'Adds new nodes before removing old ones') ||
-                                  (pool.updateStrategy?.type === 'RollingUpdateScaleIn' && 'Removes old nodes before adding new ones') ||
-                                  (pool.updateStrategy?.type === 'OverrideScaling' && 'Specify custom maxSurge and maxUnavailable values') ||
+                                  (pool.updateStrategy?.type === 'RollingUpdateScaleOut' && t('vsphereInfrastructure.workerPools.strategyScaleOutDescription')) ||
+                                  (pool.updateStrategy?.type === 'RollingUpdateScaleIn' && t('vsphereInfrastructure.workerPools.strategyScaleInDescription')) ||
+                                  (pool.updateStrategy?.type === 'OverrideScaling' && t('vsphereInfrastructure.workerPools.strategyCustomDescription')) ||
                                   undefined
                                 }
                               />
@@ -1462,7 +1473,7 @@ export const VSphereInfrastructureConfiguration = ({
                               <>
                                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                                   <TextField
-                                    label="Max Surge"
+                                    label={t('vsphereInfrastructure.workerPools.maxSurgeLabel')}
                                     value={pool.updateStrategy?.maxSurge || '1'}
                                     onChange={value => {
                                       const updated = [...workerPools];
@@ -1475,12 +1486,12 @@ export const VSphereInfrastructureConfiguration = ({
                                       };
                                       onUpdate({ workerPools: updated });
                                     }}
-                                    description="Number or percentage of pods that can be created above desired amount"
+                                    description={t('vsphereInfrastructure.workerPools.maxSurgeDescription')}
                                   />
                                 </Grid.Item>
                                 <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                                   <TextField
-                                    label="Max Unavailable"
+                                    label={t('vsphereInfrastructure.workerPools.maxUnavailableLabel')}
                                     value={pool.updateStrategy?.maxUnavailable || '0'}
                                     onChange={value => {
                                       const updated = [...workerPools];
@@ -1493,7 +1504,7 @@ export const VSphereInfrastructureConfiguration = ({
                                       };
                                       onUpdate({ workerPools: updated });
                                     }}
-                                    description="Number or percentage of pods that can be unavailable during update"
+                                    description={t('vsphereInfrastructure.workerPools.maxUnavailableDescription')}
                                   />
                                 </Grid.Item>
                               </>
@@ -1504,12 +1515,12 @@ export const VSphereInfrastructureConfiguration = ({
                     </Box>
 
                     <Accordion>
-                      <AccordionTrigger>Instance Type</AccordionTrigger>
+                      <AccordionTrigger>{t('vsphereInfrastructure.workerPools.instanceType')}</AccordionTrigger>
                       <AccordionPanel>
                         <Grid.Root columns="12" gap="4">
                           <Grid.Item colSpan={{ xs: '12', md: '4' }}>
                             <NumberField
-                              label="CPU Cores"
+                              label={t('vsphereInfrastructure.instance.cpuCores')}
                               isRequired
                               value={
                                 typeof pool.instanceType === 'object' && pool.instanceType !== null
@@ -1522,7 +1533,7 @@ export const VSphereInfrastructureConfiguration = ({
                           </Grid.Item>
                           <Grid.Item colSpan={{ xs: '12', md: '4' }}>
                             <NumberField
-                              label="Memory (MiB)"
+                              label={t('vsphereInfrastructure.instance.memoryMiB')}
                               isRequired
                               value={
                                 typeof pool.instanceType === 'object' && pool.instanceType !== null
@@ -1536,7 +1547,7 @@ export const VSphereInfrastructureConfiguration = ({
                           </Grid.Item>
                           <Grid.Item colSpan={{ xs: '12', md: '4' }}>
                             <NumberField
-                              label="Disk (GiB)"
+                              label={t('vsphereInfrastructure.instance.diskGiB')}
                               isRequired
                               value={
                                 typeof pool.instanceType === 'object' && pool.instanceType !== null
@@ -1552,11 +1563,11 @@ export const VSphereInfrastructureConfiguration = ({
                     </Accordion>
 
                     <Accordion>
-                      <AccordionTrigger>Placement Configuration</AccordionTrigger>
+                      <AccordionTrigger>{t('vsphereInfrastructure.placement.title')}</AccordionTrigger>
                       <AccordionPanel>
                         {!selectedDatacenter && (
                           <Box mb="4">
-                            <Alert status="info" description="Please select a datacenter first" />
+                            <Alert status="info" description={t('vsphereInfrastructure.placement.selectDatacenterFirst')} />
                           </Box>
                         )}
                         <Flex justify="end" mb="2">
@@ -1566,13 +1577,13 @@ export const VSphereInfrastructureConfiguration = ({
                             onPress={() => handleCopyFromControlPlane(poolIdx)}
                             isDisabled={!controlPlaneConfig.placements?.[0]?.cluster}
                           >
-                            Copy from Control Plane
+                            {t('vsphereInfrastructure.placement.copyFromControlPlane')}
                           </Button>
                         </Flex>
                         <Grid.Root columns="12" gap="4">
                           <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                             <StringCombobox
-                              label="Compute Cluster"
+                              label={t('vsphereInfrastructure.placement.computeClusterLabel')}
                               options={selectedDatacenter?.computeclusters || []}
                               value={pool.placements?.[0]?.cluster || ''}
                               onChange={value => handleWorkerPoolPlacementChange(poolIdx, 0, 'cluster', value)}
@@ -1582,47 +1593,47 @@ export const VSphereInfrastructureConfiguration = ({
                           </Grid.Item>
                           <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                             <StringCombobox
-                              label="Datastore"
+                              label={t('vsphereInfrastructure.placement.datastoreLabel')}
                               options={poolResourceData?.datastores || []}
                               value={pool.placements?.[0]?.datastore || ''}
                               onChange={value => handleWorkerPoolPlacementChange(poolIdx, 0, 'datastore', value)}
                               allowsCustomValue
                               isRequired
-                              description={isLoadingPoolResources ? 'Loading...' : 'Select or type datastore name'}
+                              description={isLoadingPoolResources ? t('vsphereInfrastructure.placement.loading') : t('vsphereInfrastructure.placement.datastoreDescription')}
                             />
                           </Grid.Item>
                           <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                             <StringCombobox
-                              label="Resource Pool"
+                              label={t('vsphereInfrastructure.placement.resourcePoolLabel')}
                               options={poolResourceData?.resourcePools || []}
                               value={pool.placements?.[0]?.resourcePool || ''}
                               onChange={value => handleWorkerPoolPlacementChange(poolIdx, 0, 'resourcePool', value)}
                               allowsCustomValue
-                              description={isLoadingPoolResources ? 'Loading...' : 'Leave empty for default or type custom name'}
+                              description={isLoadingPoolResources ? t('vsphereInfrastructure.placement.loading') : t('vsphereInfrastructure.placement.resourcePoolDescription')}
                             />
                           </Grid.Item>
                           <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                             <StringCombobox
-                              label="Network"
+                              label={t('vsphereInfrastructure.placement.networkLabel')}
                               options={poolResourceData?.networks || []}
                               value={pool.placements?.[0]?.network?.networkName || ''}
                               onChange={value => handleWorkerPoolNetworkChange(poolIdx, 0, 'networkName', value)}
                               allowsCustomValue
                               isRequired
-                              description={isLoadingPoolResources ? 'Loading...' : 'Select or type network path (e.g., /infra/segments/Demo-Network)'}
+                              description={isLoadingPoolResources ? t('vsphereInfrastructure.placement.loading') : t('vsphereInfrastructure.placement.networkDescription')}
                             />
                           </Grid.Item>
                           {cloudConfig.staticIp && (
                             <Grid.Item colSpan={{ xs: '12', md: '6' }}>
                               <ObjectCombobox
-                                label="IP Pool"
+                                label={t('vsphereInfrastructure.placement.ipPoolLabel')}
                                 options={ipPools}
                                 getOptionId={p => p.uid}
                                 getOptionLabel={p => p.name}
                                 selectedId={pool.placements?.[0]?.network?.parentPoolUid}
                                 onSelect={newValue => handleWorkerPoolNetworkChange(poolIdx, 0, 'parentPoolUid', newValue.uid)}
                                 isRequired
-                                description="Select IP pool for static IP allocation"
+                                description={t('vsphereInfrastructure.placement.ipPoolDescription')}
                               />
                             </Grid.Item>
                           )}
@@ -1631,13 +1642,13 @@ export const VSphereInfrastructureConfiguration = ({
                     </Accordion>
 
                     <Accordion>
-                      <AccordionTrigger>Additional Labels &amp; Annotations (Optional)</AccordionTrigger>
+                      <AccordionTrigger>{t('vsphereInfrastructure.labelsAnnotations.title')}</AccordionTrigger>
                       <AccordionPanel>
                         <Flex direction="column" gap="4">
                           <KeyValueEditor
-                            title="Labels (Kubernetes Node Labels)"
+                            title={t('vsphereInfrastructure.labelsAnnotations.labelsTitle')}
                             entries={pool.additionalLabels || {}}
-                            addButtonLabel="Add Label"
+                            addButtonLabel={t('vsphereInfrastructure.labelsAnnotations.addLabel')}
                             onAdd={() => {
                               const updated = [...workerPools];
                               updated[poolIdx] = {
@@ -1670,9 +1681,9 @@ export const VSphereInfrastructureConfiguration = ({
                             }}
                           />
                           <KeyValueEditor
-                            title="Annotations (Kubernetes Node Annotations)"
+                            title={t('vsphereInfrastructure.labelsAnnotations.annotationsTitle')}
                             entries={pool.additionalAnnotations || {}}
-                            addButtonLabel="Add Annotation"
+                            addButtonLabel={t('vsphereInfrastructure.labelsAnnotations.addAnnotation')}
                             onAdd={() => {
                               const updated = [...workerPools];
                               updated[poolIdx] = {
@@ -1709,7 +1720,7 @@ export const VSphereInfrastructureConfiguration = ({
                     </Accordion>
 
                     <Accordion>
-                      <AccordionTrigger>Taints (Optional)</AccordionTrigger>
+                      <AccordionTrigger>{t('vsphereInfrastructure.taints.title')}</AccordionTrigger>
                       <AccordionPanel>
                         <TaintsEditor
                           taints={pool.taints || []}
@@ -1727,7 +1738,7 @@ export const VSphereInfrastructureConfiguration = ({
             })}
 
             <Button iconStart={<RiAddLine />} onPress={handleAddWorkerPool} variant="primary">
-              Add Worker Pool
+              {t('vsphereInfrastructure.workerPools.addWorkerPool')}
             </Button>
           </Flex>
         </AccordionPanel>

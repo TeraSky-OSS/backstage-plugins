@@ -23,6 +23,8 @@ import { validateTemplate } from '../../utils/templateValidator';
 import { autoLayoutNodes } from '../WorkflowCanvas/ConnectionValidator';
 import { createParameterGroupNode, createOutputGroupNode, detectEdgesFromInputs, layoutNodes } from '../../utils/layoutEngine';
 import styles from './EditorLayout.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface EditorLayoutProps {
   state: TemplateBuilderState;
@@ -35,6 +37,7 @@ export interface EditorLayoutProps {
 
 export function EditorLayout(props: EditorLayoutProps) {
   const { state, actions, canUndo, canRedo, availableActions, fieldExtensions } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const [selectedField, setSelectedField] = useState<{ stepIndex: number; fieldName: string }>();
   const [selectedNode, setSelectedNode] = useState<string>();
@@ -223,7 +226,10 @@ export function EditorLayout(props: EditorLayoutProps) {
   };
 
   const handleValidate = () => {
-    return validateTemplate(state);
+    // The key is dynamic, so the per-key interpolation types cannot be checked here
+    return validateTemplate(state, (key, values) =>
+      t(`validation.${key}`, values as any),
+    );
   };
 
   const handleAddAction = (action: AvailableAction) => {
@@ -342,14 +348,14 @@ export function EditorLayout(props: EditorLayoutProps) {
           {/* Left Panel Collapse Button */}
           <TooltipTrigger>
             <ButtonIcon
-              aria-label={leftSidebarCollapsed ? 'Expand Input / Output Sidebar' : 'Collapse Left Sidebar'}
+              aria-label={leftSidebarCollapsed ? t('editorLayout.expandLeftSidebar') : t('editorLayout.collapseLeftSidebar')}
               className={leftSidebarCollapsed ? styles.leftCollapseButtonCollapsed : styles.leftCollapseButton}
               size="small"
               icon={leftSidebarCollapsed ? <RiArrowRightSLine /> : <RiArrowLeftSLine />}
               onPress={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
             />
             <Tooltip placement="right">
-              {leftSidebarCollapsed ? 'Expand Input / Output Sidebar' : 'Collapse Left Sidebar'}
+              {leftSidebarCollapsed ? t('editorLayout.expandLeftSidebar') : t('editorLayout.collapseLeftSidebar')}
             </Tooltip>
           </TooltipTrigger>
 
@@ -360,7 +366,7 @@ export function EditorLayout(props: EditorLayoutProps) {
                 className={styles.resizeHandle}
                 role="slider"
                 aria-orientation="vertical"
-                aria-label="Resize left sidebar"
+                aria-label={t('editorLayout.resizeLeftSidebar')}
                 aria-valuenow={leftPanelWidth}
                 aria-valuemin={200}
                 aria-valuemax={Math.floor(window.innerWidth * 0.8)}
@@ -379,7 +385,7 @@ export function EditorLayout(props: EditorLayoutProps) {
                 isExpanded={expandedPanels.inputs}
                 onExpandedChange={() => handlePanelChange('inputs')}
               >
-                <AccordionTrigger>Input Parameters</AccordionTrigger>
+                <AccordionTrigger>{t('editorLayout.inputParameters')}</AccordionTrigger>
                 <AccordionPanel className={styles.sidePanelAccordionPanel}>
                   <InputDesigner
                     parameters={state.parameters}
@@ -400,7 +406,7 @@ export function EditorLayout(props: EditorLayoutProps) {
                 isExpanded={expandedPanels.outputs}
                 onExpandedChange={() => handlePanelChange('outputs')}
               >
-                <AccordionTrigger>Template Outputs</AccordionTrigger>
+                <AccordionTrigger>{t('editorLayout.templateOutputs')}</AccordionTrigger>
                 <AccordionPanel className={styles.sidePanelAccordionPanel}>
                   <OutputConfig
                     links={state.output.links}
@@ -419,7 +425,7 @@ export function EditorLayout(props: EditorLayoutProps) {
             isExpanded={expandedPanels.workflow}
             onExpandedChange={() => handlePanelChange('workflow')}
           >
-            <AccordionTrigger>Workflow Steps</AccordionTrigger>
+            <AccordionTrigger>{t('editorLayout.workflowSteps')}</AccordionTrigger>
             {expandedPanels.workflow && (
               <AccordionPanel className={styles.workflowAccordionPanel}>
                 <div className={styles.canvasContainer}>
@@ -504,7 +510,7 @@ export function EditorLayout(props: EditorLayoutProps) {
               className={styles.centerPanelRightResizeHandle}
               role="slider"
               aria-orientation="vertical"
-              aria-label="Resize YAML editor panel"
+              aria-label={t('editorLayout.resizeYamlEditor')}
               aria-valuenow={rightPanelWidth}
               aria-valuemin={300}
               aria-valuemax={Math.floor(window.innerWidth * 0.8)}
@@ -534,18 +540,18 @@ export function EditorLayout(props: EditorLayoutProps) {
           {/* Right Panel Collapse Button */}
           <TooltipTrigger>
             <ButtonIcon
-              aria-label="Collapse YAML Editor"
+              aria-label={t('editorLayout.collapseYamlEditor')}
               className={styles.rightCollapseButton}
               size="small"
               icon={<RiArrowRightSLine />}
               onPress={() => setShowYamlEditor(false)}
             />
-            <Tooltip placement="left">Collapse YAML Editor</Tooltip>
+            <Tooltip placement="left">{t('editorLayout.collapseYamlEditor')}</Tooltip>
           </TooltipTrigger>
 
           <div className={styles.yamlEditorContainer}>
             <div className={styles.yamlEditorHeader}>
-              <Text variant="body-small" weight="bold">YAML Editor</Text>
+              <Text variant="body-small" weight="bold">{t('editorLayout.yamlEditor')}</Text>
             </div>
             <div className={styles.yamlEditorBody}>
               <YAMLEditor
@@ -562,13 +568,13 @@ export function EditorLayout(props: EditorLayoutProps) {
         {!showYamlEditor && (
           <TooltipTrigger>
             <ButtonIcon
-              aria-label="Expand YAML Editor"
+              aria-label={t('editorLayout.expandYamlEditor')}
               className={styles.rightCollapseButtonCollapsed}
               size="small"
               icon={<RiArrowLeftSLine />}
               onPress={() => setShowYamlEditor(true)}
             />
-            <Tooltip placement="left">Expand YAML Editor</Tooltip>
+            <Tooltip placement="left">{t('editorLayout.expandYamlEditor')}</Tooltip>
           </TooltipTrigger>
         )}
       </div>

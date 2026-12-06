@@ -2,6 +2,8 @@ import { Handle, Position } from '@xyflow/react';
 import { Badge, Box, Text } from '@backstage/ui';
 import { RiLoginBoxLine } from '@remixicon/react';
 import styles from './nodes.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../../translation';
 
 export interface ParameterNodeData {
   type: 'parameter';
@@ -16,6 +18,7 @@ export interface ParameterNodeProps {
 }
 
 export function ParameterNode({ data }: ParameterNodeProps) {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   return (
     <Box className={styles.paramNode}>
       <Box className={styles.nodeHeader}>
@@ -29,7 +32,9 @@ export function ParameterNode({ data }: ParameterNodeProps) {
       </Text>
       {data.usageCount > 0 && (
         <Box mt="1">
-          <Badge>{`Used ${data.usageCount}×`}</Badge>
+          <Badge>
+            {t('nodes.usedTimes', { usageCount: String(data.usageCount) })}
+          </Badge>
         </Box>
       )}
 

@@ -20,14 +20,14 @@ Install the plugin package using your package manager:
 yarn --cwd packages/app add @terasky/backstage-plugin-template-builder
 ```
 
-### 2. Add Route (New Frontend System - Alpha)
+### 2. Add the Plugin to Your App
 
-The plugin supports the new frontend system. Add it to your app:
+The plugin supports the new frontend system only. Add it to your app (or rely on feature discovery):
 
 ```typescript
 // packages/app/src/App.tsx
 import { createApp } from '@backstage/frontend-defaults';
-import { templateBuilderPlugin } from '@terasky/backstage-plugin-template-builder/alpha';
+import templateBuilderPlugin from '@terasky/backstage-plugin-template-builder';
 
 export default createApp({
   features: [
@@ -37,43 +37,14 @@ export default createApp({
 });
 ```
 
-This will automatically register the `/template-builder` route.
+This automatically registers:
 
-### 3. Add Route (Legacy System)
+- the `/template-builder` page and the `/template-builder/edit/:namespace/:kind/:name` edit page
+- the template builder API (`templateBuilderApiRef`)
+- the template editor entity card (`entity-card:template-builder/template-editor`), shown on `Template` entities
 
-If using the legacy routing system, add the route manually:
-
-```typescript
-// packages/app/src/App.tsx
-import { TemplateBuilderPage } from '@terasky/backstage-plugin-template-builder';
-
-// Add to your routes
-<Route path="/template-builder" element={<TemplateBuilderPage />} />
-```
-
-### 4. Add Entity Action (Optional)
-
-To enable quick access from template entity pages, add the entity action:
-
-```typescript
-// packages/app/src/components/catalog/EntityPage.tsx
-import { TemplateEditorCard } from '@terasky/backstage-plugin-template-builder';
-
-// In your template entity page
-const templatePage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3}>
-        {/* ... other cards ... */}
-        
-        <Grid item md={12}>
-          <TemplateEditorCard />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
+!!! warning "Legacy frontend system no longer supported"
+    The legacy frontend system (adding `<Route path="/template-builder" element={<TemplateBuilderPage />} />` to `App.tsx` and `<TemplateEditorCard />` to `EntityPage.tsx`) is no longer supported. This is a breaking change. The `/alpha` entry point still re-exports the plugin so existing imports keep working, but new code should import from the main entry point.
 
 ## Verification
 

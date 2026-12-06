@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useApiHolder } from '@backstage/core-plugin-api';
+import { useApiHolder } from '@backstage/frontend-plugin-api';
 import { KNOWN_FIELD_EXTENSIONS, DISABLE_AUTO_DISCOVERY } from '../config/fieldExtensions';
 
 export interface DiscoveredFieldExtension {

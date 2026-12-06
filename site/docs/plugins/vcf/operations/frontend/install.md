@@ -16,72 +16,37 @@ Add the frontend plugin to your Backstage application:
 yarn --cwd packages/app add @terasky/backstage-plugin-vcf-operations
 ```
   
-### 2. Add to Entity Pages
+### 2. Add the Plugin to Your App
 
-Add VCF Operations tabs to relevant entity pages in `packages/app/src/components/catalog/EntityPage.tsx`:
-
-#### For Virtual Machine Entities
+The plugin is built for the new Backstage frontend system. Add it to the `features` of your app in `packages/app/src/App.tsx`:
 
 ```typescript
-import { VCFOperationsExplorerComponent } from '@terasky/backstage-plugin-vcf-operations';
-import { isKind } from '@backstage/plugin-catalog';
+import { createApp } from '@backstage/frontend-defaults';
+import vcfOperationsPlugin from '@terasky/backstage-plugin-vcf-operations';
 
-// Add to VM entity pages
-const vmEntityPage = (
-  <EntityPageLayout>
-    <EntityPageLayout.Route path="/" title="Overview">
-      <EntityOrphanWarning />
-      <Grid container spacing={3} alignItems="stretch">
-        {/* ... other overview content */}
-      </Grid>
-    </EntityPageLayout.Route>
-    
-    {/* Add VCF Operations tab */}
-    <EntityPageLayout.Route path="/vcf-operations" title="Metrics">
-      <VCFOperationsExplorerComponent />
-    </EntityPageLayout.Route>
-    
-    {/* ... other tabs */}
-  </EntityPageLayout>
-);
-
-// Update entity page routing
-const entityPage = (
-  <EntitySwitch>
-    {/* ... other cases */}
-    <EntitySwitch.Case if={isKind('component')} children={componentPage} />
-    <EntitySwitch.Case if={isKind('system')} children={systemPage} />
-    
-    {/* Add VM support */}
-    <EntitySwitch.Case 
-      if={entity => entity.metadata.tags?.includes('kind:virtualmachine')}
-      children={vmEntityPage} 
-    />
-    
-    <EntitySwitch.Case children={defaultEntityPage} />
-  </EntitySwitch>
-);
+export default createApp({
+  features: [
+    // ... other features
+    vcfOperationsPlugin,
+  ],
+});
 ```
 
-#### For Project and Namespace Entities
+If your app uses feature discovery (`app.packages: all` in `app-config.yaml`), the plugin is picked up automatically once the package is installed and this step is not needed.
 
-```typescript
-// For VCF Automation projects
-const projectEntityPage = (
-  <EntityPageLayout>
-    {/* ... other tabs */}
-    <EntityPageLayout.Route path="/vcf-operations" title="Operations Metrics">
-      <VCFOperationsExplorerComponent />
-    </EntityPageLayout.Route>
-  </EntityPageLayout>
-);
+The plugin provides these extensions, so no `apis.ts` or `EntityPage.tsx` changes are required:
 
-// Update routing for domains
-<EntitySwitch.Case 
-  if={entity => entity.kind === 'Domain' && entity.spec?.type === 'vcf-automation-project'}
-  children={projectEntityPage} 
-/>
-```
+| Extension | Kind | Details |
+|-----------|------|---------|
+| `vcfOperationsApi` | API | Registers `vcfOperationsApiRef` backed by `VcfOperationsClient` |
+| `vcfOperationsContent` | Entity tab "VCF Operations" | Path `/vcf-operations`; shown for entities with the `terasky.backstage.io/vcf-automation-resource-type` annotation |
+
+!!! warning "Legacy frontend system no longer supported"
+    The legacy frontend system exports (the `createPlugin`-based `vcfOperationsPlugin`,
+    `VCFOperationsExplorerPage`, `VCFOperationsExplorerComponent`) and the `rootRouteRef` export have
+    been removed. This is a breaking change: apps on the legacy frontend system must migrate to the new
+    frontend system to use this plugin. The `/alpha` entry point still works and re-exports the main
+    entry point, but new code should import from `@terasky/backstage-plugin-vcf-operations`.
 
 ## Verification
 
@@ -138,29 +103,10 @@ yarn install
 
 If styling appears broken:
 
-1. Ensure Material-UI version compatibility
+1. Ensure your app uses a Backstage UI (`@backstage/ui`) version compatible with the plugin
 2. Check for theme conflicts
 3. Verify CSS import order
 4. Test with default Backstage theme
-
-## New Frontend System Support (Alpha)
-
-The plugin now supports the new frontend system available in the `/alpha` export. To use this:
-
-```typescript
-import { createApp } from '@backstage/frontend-defaults';
-import { vcfOperationsPlugin } from '@terasky/backstage-plugin-vcf-operations/alpha';
-
-export default createApp({
-  features: [
-    ...
-    vcfOperationsPlugin,
-    ...
-  ],
-});
-```
-
-This replaces the need for manual route configuration in `EntityPage.tsx` and other files. The plugin will be automatically integrated into the appropriate entity pages.
 
 ## Next Steps
 

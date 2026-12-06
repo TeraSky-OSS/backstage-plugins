@@ -1,6 +1,9 @@
 import { Button } from '@backstage/ui';
 import { RiDownloadLine } from '@remixicon/react';
 
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
+
 export interface DownloadButtonProps {
   templateName: string;
   yamlContent: string;
@@ -9,6 +12,7 @@ export interface DownloadButtonProps {
 
 export function DownloadButton(props: DownloadButtonProps) {
   const { templateName, yamlContent, onDownload } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
 
   const handleDownload = () => {
     const blob = new Blob([yamlContent], { type: 'application/x-yaml' });
@@ -28,7 +32,7 @@ export function DownloadButton(props: DownloadButtonProps) {
 
   return (
     <Button variant="primary" iconStart={<RiDownloadLine />} onPress={handleDownload}>
-      Download
+      {t('downloadButton.label')}
     </Button>
   );
 }

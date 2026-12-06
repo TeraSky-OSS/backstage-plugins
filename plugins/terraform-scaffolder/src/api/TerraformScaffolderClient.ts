@@ -1,4 +1,4 @@
-import { ConfigApi, IdentityApi } from '@backstage/core-plugin-api';
+import type { ConfigApi, IdentityApi } from '@backstage/frontend-plugin-api';
 import { TerraformScaffolderApi } from './TerraformScaffolderApi';
 import { TerraformModuleReference, TerraformVariable } from '../types';
 import { CatalogApi } from '@backstage/catalog-client';

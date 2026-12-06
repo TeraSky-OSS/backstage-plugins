@@ -1,8 +1,8 @@
 
 import { render, waitFor } from '@testing-library/react';
 import KroResourceGraph from './KroResourceGraph';
-import { TestApiProvider } from '@backstage/test-utils';
-import { configApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { kroApiRef } from '../api/KroApi';
 
@@ -128,7 +128,10 @@ describe('KroResourceGraph', () => {
     const { container } = render(
       <TestApiProvider apis={[
         [kroApiRef, mockApi],
-        [configApiRef, mockConfigApi],
+        [coreApis.config, mockConfigApi],
+        mockApis.appTheme(),
+        mockApis.translation(),
+        mockApis.error(),
       ]}>
         <KroResourceGraph />
       </TestApiProvider>
@@ -143,7 +146,10 @@ describe('KroResourceGraph', () => {
     render(
       <TestApiProvider apis={[
         [kroApiRef, mockApi],
-        [configApiRef, mockConfigApi],
+        [coreApis.config, mockConfigApi],
+        mockApis.appTheme(),
+        mockApis.translation(),
+        mockApis.error(),
       ]}>
         <KroResourceGraph />
       </TestApiProvider>
@@ -160,7 +166,10 @@ describe('KroResourceGraph', () => {
     const { container } = render(
       <TestApiProvider apis={[
         [kroApiRef, mockApi],
-        [configApiRef, mockConfigApi],
+        [coreApis.config, mockConfigApi],
+        mockApis.appTheme(),
+        mockApis.translation(),
+        mockApis.error(),
       ]}>
         <KroResourceGraph />
       </TestApiProvider>

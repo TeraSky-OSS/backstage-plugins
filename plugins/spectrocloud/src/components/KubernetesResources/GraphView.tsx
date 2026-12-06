@@ -8,12 +8,10 @@ import ReactFlow, {
   useNodesState,
   useEdgesState,
 } from 'react-flow-renderer';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
-import { Badge, Box, Button, ButtonIcon, Flex, Text } from '@backstage/ui';
-import { Link } from '@backstage/core-components';
+import { Badge, Box, ButtonIcon, ButtonLink, Flex, Text } from '@backstage/ui';
 import { RiCloseLine, RiExternalLinkLine } from '@remixicon/react';
 import { Entity } from '@backstage/catalog-model';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   getKubernetesKind,
   getResourceCategory,
@@ -21,8 +19,11 @@ import {
   getEntityOwner,
   getEntityStatus,
   isNamespaceEntity,
+  useCategoryLabel,
 } from './utils';
 import styles from './KubernetesResources.module.css';
+import { SidePanel } from '../SidePanel/SidePanel';
+import { spectroCloudTranslationRef } from '../../translation';
 
 interface GraphViewProps {
   entities: Entity[];
@@ -42,6 +43,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
   entities,
   annotationPrefix,
 }) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
+  const getCategoryLabel = useCategoryLabel();
   const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null);
 
   // Generate nodes and edges
@@ -211,7 +214,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 type: 'default',
                 animated: true,
                 style: { stroke: '#ff9800', strokeWidth: 2 },
-                label: 'depends on',
+                label: t('kubernetesResources.graphView.dependsOn'),
               });
             }
           });
@@ -224,7 +227,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     });
 
     return { initialNodes: nodes, initialEdges: edges };
-  }, [entities, annotationPrefix]);
+  }, [entities, annotationPrefix, t]);
 
   const [nodes, , onNodesChange] = useNodesState(initialNodes);
   const [edges, , onEdgesChange] = useEdgesState(initialEdges);
@@ -241,10 +244,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
     return (
       <Box className={styles.emptyState}>
         <Text variant="title-small" weight="bold">
-          No resources found
+          {t('kubernetesResources.empty.title')}
         </Text>
         <Text color="secondary">
-          No Kubernetes resources are associated with this cluster.
+          {t('kubernetesResources.empty.description')}
         </Text>
       </Box>
     );
@@ -268,11 +271,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
         </ReactFlow>
       </Box>
 
-      {/* Entity Details Drawer */}
-      <Drawer
-        anchor="right"
+      {/* Entity Details Panel */}
+      <SidePanel
         open={selectedEntity !== null}
         onClose={handleCloseDrawer}
+        aria-label={t('kubernetesResources.graphView.detailsAriaLabel')}
       >
         {selectedEntity && (
           <Box className={styles.drawerBody}>
@@ -280,42 +283,44 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <Text variant="title-small" weight="bold">
                 {selectedEntity.metadata.title || selectedEntity.metadata.name}
               </Text>
-              <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+              <ButtonIcon aria-label={t('kubernetesResources.graphView.close')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
             </Flex>
 
             <hr className={styles.divider} />
 
             <Box mb="4">
               <Text variant="title-x-small" color="secondary">
-                Kubernetes Kind
+                {t('kubernetesResources.columns.kubernetesKind')}
               </Text>
               <Text>{getKubernetesKind(selectedEntity, annotationPrefix)}</Text>
             </Box>
 
             <Box mb="4">
               <Text variant="title-x-small" color="secondary">
-                Category
+                {t('kubernetesResources.columns.category')}
               </Text>
-              <Badge size="small">{getResourceCategory(selectedEntity, annotationPrefix)}</Badge>
+              <Badge size="small">
+                {getCategoryLabel(getResourceCategory(selectedEntity, annotationPrefix))}
+              </Badge>
             </Box>
 
             <Box mb="4">
               <Text variant="title-x-small" color="secondary">
-                Entity Kind
+                {t('kubernetesResources.columns.entityKind')}
               </Text>
               <Badge size="small">{selectedEntity.kind}</Badge>
             </Box>
 
             <Box mb="4">
               <Text variant="title-x-small" color="secondary">
-                Namespace
+                {t('kubernetesResources.columns.namespace')}
               </Text>
               <Text>{getEntityNamespace(selectedEntity, annotationPrefix)}</Text>
             </Box>
 
             <Box mb="4">
               <Text variant="title-x-small" color="secondary">
-                Owner
+                {t('kubernetesResources.columns.owner')}
               </Text>
               <Text>{getEntityOwner(selectedEntity)}</Text>
             </Box>
@@ -323,7 +328,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             {getEntityStatus(selectedEntity) && (
               <Box mb="4">
                 <Text variant="title-x-small" color="secondary">
-                  Status
+                  {t('kubernetesResources.columns.status')}
                 </Text>
                 <Text>{getEntityStatus(selectedEntity)}</Text>
               </Box>
@@ -332,7 +337,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             {selectedEntity.metadata.description && (
               <Box mb="4">
                 <Text variant="title-x-small" color="secondary">
-                  Description
+                  {t('kubernetesResources.graphView.description')}
                 </Text>
                 <Text>{selectedEntity.metadata.description}</Text>
               </Box>
@@ -340,16 +345,17 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
             <hr className={styles.divider} />
 
-            <Link
-              to={`/catalog/${selectedEntity.metadata.namespace || 'default'}/${selectedEntity.kind.toLowerCase()}/${selectedEntity.metadata.name}`}
+            <ButtonLink
+              variant="primary"
+              iconEnd={<RiExternalLinkLine />}
+              style={{ width: '100%' }}
+              href={`/catalog/${selectedEntity.metadata.namespace || 'default'}/${selectedEntity.kind.toLowerCase()}/${selectedEntity.metadata.name}`}
             >
-              <Button variant="primary" iconEnd={<RiExternalLinkLine />} style={{ width: '100%' }}>
-                View in Catalog
-              </Button>
-            </Link>
+              {t('kubernetesResources.graphView.viewInCatalog')}
+            </ButtonLink>
           </Box>
         )}
-      </Drawer>
+      </SidePanel>
     </Box>
   );
 };

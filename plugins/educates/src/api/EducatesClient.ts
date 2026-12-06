@@ -1,7 +1,7 @@
-import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/frontend-plugin-api';
 import { WorkshopsCatalogResponse, WorkshopSession } from '@terasky/backstage-plugin-educates-common';
 
-export const educatesApiRef = createApiRef<EducatesApi>({
+export const educatesApiRef = createApiRef<EducatesApi>().with({
   id: 'plugin.educates.service',
 });
 

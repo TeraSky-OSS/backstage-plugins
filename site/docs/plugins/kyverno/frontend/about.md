@@ -25,25 +25,25 @@ The Kyverno Policy Reports frontend plugin (`@terasky/backstage-plugin-kyverno-p
 - Dedicated policy report views for Crossplane components
 - Integrated compliance monitoring for cloud resources
 
-## Components
+## Extensions
 
-### KyvernoPolicyReportsTable
-The main component for displaying policy reports:  
+The plugin supports only the new frontend system. It adds these extensions to matching entity pages automatically:
+
+### Kyverno Policy Reports tab
+The main view for displaying policy reports (`/kyverno-policy-reports`):  
 - Cluster-organized policy results  
 - Expandable resource details  
 - Policy YAML viewer integration  
 - Sorting and filtering capabilities  
 
-### KyvernoOverviewCard
+### Kyverno overview card
 A summary card for the component overview page:  
 - Quick compliance status view  
 - Key metrics visualization  
 - Direct access to detailed reports  
 
-### Crossplane-Specific Components
-Special components for Crossplane integration:  
-- `KyvernoCrossplanePolicyReportsTable`  
-- `KyvernoCrossplaneOverviewCard`  
+### Crossplane-specific extensions
+Crossplane claims and XRs get their own overview card and policy reports tab (`/kyverno-crossplane-policy-reports`).
 
 ## Technical Details
 

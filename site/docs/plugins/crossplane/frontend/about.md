@@ -37,16 +37,21 @@ The Crossplane Resources frontend plugin enhances your Backstage instance with c
 
 ## Components
 
-The plugin provides several key components:
+The plugin supports only the new frontend system and provides these extensions, which it adds to matching entity pages by itself:
 
-- `CrossplaneResourcesTableSelector`: Main resource listing component
-- `CrossplaneOverviewCardSelector`: Summary card for quick insights
-- `CrossplaneResourceGraphSelector`: Interactive resource relationship graph
-- Permission-aware wrapper components:
+- Overview card: summary card for quick insights
+- Resources Table tab: main resource listing
+- Resources Graph tab: interactive resource relationship graph
+- Managed Resource Definitions card and tab, on Crossplane provider entities
+- The `crossplaneApiRef` API
 
-    - `IfCrossplaneOverviewAvailable`
-    - `IfCrossplaneResourceGraphAvailable`
-    - `IfCrossplaneResourcesListAvailable`
+Each card and tab picks the Crossplane v1 or v2 view from the entity. For custom extensions, the main entry point also exports permission-aware helpers:
+
+- `IfCrossplaneOverviewAvailable`
+- `IfCrossplaneResourceGraphAvailable`
+- `IfCrossplaneResourcesListAvailable`
+
+> **Breaking change:** the legacy frontend system is no longer supported, and the components it used (`CrossplaneResourcesTableSelector`, `CrossplaneOverviewCardSelector`, `CrossplaneResourceGraphSelector` and the `CrossplaneV1*`/`CrossplaneV2*` components) were removed.
 
 ## Technical Details
 

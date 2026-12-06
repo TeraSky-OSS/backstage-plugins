@@ -2,6 +2,8 @@ import { Handle, Position } from '@xyflow/react';
 import { Badge, Box, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { RiLoginBoxLine } from '@remixicon/react';
 import styles from './nodes.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../../translation';
 
 export interface ParameterGroupNodeData {
   type: 'parameter-group';
@@ -20,6 +22,7 @@ export interface ParameterGroupNodeProps {
 }
 
 export function ParameterGroupNode({ data }: ParameterGroupNodeProps) {
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const isHorizontal = data.layoutDirection === 'horizontal';
 
   return (
@@ -59,10 +62,12 @@ export function ParameterGroupNode({ data }: ParameterGroupNodeProps) {
         <Box className={styles.paramGroupHeader}>
           <RiLoginBoxLine style={{ fontSize: '1.2rem', color: 'var(--bui-fg-announcement)' }} />
           <Text variant="body-medium" weight="bold">
-            Template Parameters
+            {t('nodes.templateParameters')}
           </Text>
           {data.totalUsageCount > 0 && (
-            <Badge className={styles.countChip}>{`${data.totalUsageCount} reference${data.totalUsageCount !== 1 ? 's' : ''}`}</Badge>
+            <Badge className={styles.countChip}>
+              {t('nodes.referenceCount', { count: data.totalUsageCount })}
+            </Badge>
           )}
         </Box>
 
@@ -79,7 +84,12 @@ export function ParameterGroupNode({ data }: ParameterGroupNodeProps) {
             <Box key={param.name} className={styles.chipWrapper}>
               <TooltipTrigger>
                 <Badge className={styles.paramChip}>{param.title}</Badge>
-                <Tooltip>{`${param.name} (used ${param.usageCount}×)`}</Tooltip>
+                <Tooltip>
+                  {t('nodes.parameterUsage', {
+                    name: param.name,
+                    usageCount: String(param.usageCount),
+                  })}
+                </Tooltip>
               </TooltipTrigger>
               {/* Handle position changes based on layout direction */}
               <Handle

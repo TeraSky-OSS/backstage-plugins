@@ -113,11 +113,13 @@ interface TerraformVariable {
 
 The plugin integrates with Backstage's Software Templates system through:
 
-1. Custom field extensions
+1. A custom scaffolder form field (`TerraformModule`, registered with `FormFieldBlueprint`)
 2. Form validation
 3. Template parameter processing
 4. Configuration API integration
 5. Proxy integration for private repositories
 6. Catalog integration for module discovery
+
+The plugin supports the new frontend system only; the legacy frontend system is no longer supported (breaking change).
 
 For installation and configuration details, see the [Installation](./install.md) and [Configuration](./configure.md) guides.

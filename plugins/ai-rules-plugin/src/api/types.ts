@@ -1,9 +1,9 @@
 import { AIRulesResponse, IgnoreFilesResponse, AgentConfigsResponse, SkillsResponse } from '../types';
 import { MCPServersResponse } from '../types/mcp';
 
-import { createApiRef } from '@backstage/core-plugin-api';
+import { createApiRef } from '@backstage/frontend-plugin-api';
 
-export const aiRulesApiRef = createApiRef<AiRulesApi>({
+export const aiRulesApiRef = createApiRef<AiRulesApi>().with({
   id: 'plugin.ai-rules.service',
 });
 

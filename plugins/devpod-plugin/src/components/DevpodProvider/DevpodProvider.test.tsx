@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { TestApiProvider } from '@backstage/test-utils';
-import { configApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import { DevpodProvider, useDevpodConfig } from './DevpodProvider';
 import { DevpodIDE } from '../../types';
 
@@ -21,7 +21,7 @@ describe('DevpodProvider', () => {
 
   it('should provide default config when no config specified', () => {
     render(
-      <TestApiProvider apis={[[configApiRef, mockConfigApi]]}>
+      <TestApiProvider apis={[[coreApis.config, mockConfigApi]]}>
         <DevpodProvider>
           <TestConsumer />
         </DevpodProvider>
@@ -36,7 +36,7 @@ describe('DevpodProvider', () => {
     mockConfigApi.getOptionalString.mockReturnValue(DevpodIDE.CURSOR);
 
     render(
-      <TestApiProvider apis={[[configApiRef, mockConfigApi]]}>
+      <TestApiProvider apis={[[coreApis.config, mockConfigApi]]}>
         <DevpodProvider>
           <TestConsumer />
         </DevpodProvider>
@@ -49,7 +49,7 @@ describe('DevpodProvider', () => {
 
   it('should render children', () => {
     render(
-      <TestApiProvider apis={[[configApiRef, mockConfigApi]]}>
+      <TestApiProvider apis={[[coreApis.config, mockConfigApi]]}>
         <DevpodProvider>
           <div data-testid="child">Child content</div>
         </DevpodProvider>
@@ -63,7 +63,7 @@ describe('DevpodProvider', () => {
 describe('useDevpodConfig', () => {
   it('should return default IDE when not configured', () => {
     render(
-      <TestApiProvider apis={[[configApiRef, mockConfigApi]]}>
+      <TestApiProvider apis={[[coreApis.config, mockConfigApi]]}>
         <DevpodProvider>
           <TestConsumer />
         </DevpodProvider>

@@ -41,9 +41,9 @@ Uses Backstage's new frontend system with `ApiBlueprint.make`:
 ApiBlueprint.make({
   api: spectroCloudAuthApiRef,
   deps: {
-    configApi: configApiRef,
-    discoveryApi: discoveryApiRef,
-    oauthRequestApi: oauthRequestApiRef,
+    configApi: coreApis.config,
+    discoveryApi: coreApis.discovery,
+    oauthRequestApi: coreApis.internal.oauthRequest,
   },
   factory: ({ configApi, discoveryApi, oauthRequestApi }) =>
     OAuth2.create({
@@ -86,7 +86,7 @@ The main API reference for SpectroCloud authentication:
 
 ```typescript
 import { spectroCloudAuthApiRef } from '@terasky/backstage-plugin-spectrocloud-auth';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 
 function MyComponent() {
   const authApi = useApi(spectroCloudAuthApiRef);

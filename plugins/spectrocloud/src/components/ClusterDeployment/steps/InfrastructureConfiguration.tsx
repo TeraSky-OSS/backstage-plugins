@@ -12,8 +12,10 @@ import {
   TextField,
 } from '@backstage/ui';
 import { RiAddLine, RiDeleteBinLine } from '@remixicon/react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { CloudType, WorkerPoolConfig } from '../types';
 import styles from './InfrastructureConfiguration.module.css';
+import { spectroCloudTranslationRef } from '../../../translation';
 
 interface InfrastructureConfigurationProps {
   cloudType: CloudType;
@@ -32,6 +34,7 @@ export const InfrastructureConfiguration = ({
   workerPools,
   onUpdate,
 }: InfrastructureConfigurationProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const handleAddWorkerPool = () => {
     const newPool: WorkerPoolConfig = {
       name: `worker-pool-${workerPools.length + 1}`,
@@ -71,11 +74,11 @@ export const InfrastructureConfiguration = ({
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Infrastructure Configuration
+        {t('infrastructure.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Configure control plane and worker node pools for your cluster
+          {t('infrastructure.description')}
         </Text>
       </Box>
 
@@ -83,22 +86,22 @@ export const InfrastructureConfiguration = ({
       <Box mt="6">
         <Box mb="2">
           <Text variant="title-small" weight="bold" as="div">
-            Control Plane
+            {t('infrastructure.controlPlane')}
           </Text>
         </Box>
         <Grid.Root columns="12" gap="4">
           <Grid.Item colSpan={{ initial: '12', md: '4' }}>
             <TextField
-              label="Instance Type"
+              label={t('infrastructure.instanceTypeLabel')}
               value={controlPlaneConfig.instanceType || ''}
               onChange={value => handleControlPlaneChange('instanceType', value)}
-              placeholder="e.g., t3.medium"
-              description="Instance type for control plane nodes"
+              placeholder={t('infrastructure.controlPlaneInstanceTypePlaceholder')}
+              description={t('infrastructure.controlPlaneInstanceTypeDescription')}
             />
           </Grid.Item>
           <Grid.Item colSpan={{ initial: '12', md: '4' }}>
             <NumberField
-              label="Node Count"
+              label={t('infrastructure.nodeCountLabel')}
               value={controlPlaneConfig.count || 1}
               onChange={value => handleControlPlaneChange('count', value)}
               minValue={1}
@@ -107,7 +110,7 @@ export const InfrastructureConfiguration = ({
           </Grid.Item>
           <Grid.Item colSpan={{ initial: '12', md: '4' }}>
             <NumberField
-              label="Disk Size (GB)"
+              label={t('infrastructure.diskSizeLabel')}
               value={controlPlaneConfig.diskSize || 60}
               onChange={value => handleControlPlaneChange('diskSize', value)}
               minValue={20}
@@ -121,11 +124,11 @@ export const InfrastructureConfiguration = ({
       {/* Worker Pools */}
       <Box mt="6">
         <Text variant="title-small" weight="bold" as="div">
-          Worker Pools
+          {t('infrastructure.workerPools')}
         </Text>
         <Box mt="1" mb="4">
           <Text variant="body-small" color="secondary">
-            Define one or more worker node pools
+            {t('infrastructure.workerPoolsDescription')}
           </Text>
         </Box>
 
@@ -134,20 +137,20 @@ export const InfrastructureConfiguration = ({
             <CardBody>
               <Flex justify="between" align="center" mb="4">
                 <Text variant="body-medium" weight="bold">
-                  Worker Pool {index + 1}
+                  {t('infrastructure.workerPoolTitle', { number: String(index + 1) })}
                 </Text>
                 <ButtonIcon
                   icon={<RiDeleteBinLine />}
                   onPress={() => handleRemoveWorkerPool(index)}
                   size="small"
-                  aria-label="Remove worker pool"
+                  aria-label={t('infrastructure.removeWorkerPool')}
                 />
               </Flex>
 
               <Grid.Root columns="12" gap="4">
                 <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                   <TextField
-                    label="Pool Name"
+                    label={t('infrastructure.poolNameLabel')}
                     value={pool.name}
                     onChange={value => handleWorkerPoolChange(index, 'name', value)}
                     isRequired
@@ -155,17 +158,17 @@ export const InfrastructureConfiguration = ({
                 </Grid.Item>
                 <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                   <TextField
-                    label="Instance Type"
+                    label={t('infrastructure.instanceTypeLabel')}
                     value={typeof pool.instanceType === 'string' ? pool.instanceType : ''}
                     onChange={value =>
                       handleWorkerPoolChange(index, 'instanceType', value)
                     }
-                    placeholder="e.g., t3.large"
+                    placeholder={t('infrastructure.workerInstanceTypePlaceholder')}
                   />
                 </Grid.Item>
                 <Grid.Item colSpan={{ initial: '12', md: '4' }}>
                   <NumberField
-                    label="Size"
+                    label={t('infrastructure.sizeLabel')}
                     value={pool.size}
                     onChange={value => handleWorkerPoolChange(index, 'size', value)}
                     minValue={0}
@@ -173,7 +176,7 @@ export const InfrastructureConfiguration = ({
                 </Grid.Item>
                 <Grid.Item colSpan={{ initial: '12', md: '4' }}>
                   <NumberField
-                    label="Min Size"
+                    label={t('infrastructure.minSizeLabel')}
                     value={pool.minSize || 0}
                     onChange={value => handleWorkerPoolChange(index, 'minSize', value)}
                     minValue={0}
@@ -181,7 +184,7 @@ export const InfrastructureConfiguration = ({
                 </Grid.Item>
                 <Grid.Item colSpan={{ initial: '12', md: '4' }}>
                   <NumberField
-                    label="Max Size"
+                    label={t('infrastructure.maxSizeLabel')}
                     value={pool.maxSize || 10}
                     onChange={value => handleWorkerPoolChange(index, 'maxSize', value)}
                     minValue={1}
@@ -193,7 +196,7 @@ export const InfrastructureConfiguration = ({
         ))}
 
         <Button variant="primary" iconStart={<RiAddLine />} onPress={handleAddWorkerPool}>
-          Add Worker Pool
+          {t('infrastructure.addWorkerPool')}
         </Button>
       </Box>
     </Box>

@@ -15,20 +15,27 @@ This guide will help you install and set up the Terraform Scaffolder plugin in y
 
 ```bash
 # Using yarn
-yarn --cwd packages/app add @backstage/plugin-terraform-scaffolder
+yarn --cwd packages/app add @terasky/backstage-plugin-terraform-scaffolder
 ```
 
-2. Register the plugin in your Backstage app:
+2. Add the plugin to your Backstage app (`packages/app/src/App.tsx`):
 
 ```typescript
-// packages/app/src/apis.ts
-import { terraformScaffolderPlugin } from '@backstage/plugin-terraform-scaffolder';
+import { createApp } from '@backstage/frontend-defaults';
+import terraformScaffolderPlugin from '@terasky/backstage-plugin-terraform-scaffolder';
 
-export const apis = [
-  // ... other APIs
-  terraformScaffolderPlugin,
-];
+export default createApp({
+  features: [
+    // ... other features
+    terraformScaffolderPlugin,
+  ],
+});
 ```
+
+The plugin registers the `TerraformModule` scaffolder form field (`FormFieldBlueprint`) and the `terraformScaffolderApiRef` API (`ApiBlueprint`) for you. If your app uses feature discovery, installing the package is enough.
+
+!!! warning "Legacy frontend system no longer supported"
+    The plugin supports the new frontend system only. The legacy frontend system exports (`createPlugin`-based `terraformScaffolderPlugin` and `TerraformModuleExtension` for `<ScaffolderFieldExtensions>`) were removed. This is a breaking change. The `/alpha` entry point still re-exports the plugin so existing imports keep working, but new code should import from the main entry point.
 
 3. Configure the plugin in your `app-config.yaml`:
 

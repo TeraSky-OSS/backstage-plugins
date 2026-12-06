@@ -1,13 +1,8 @@
 import { useState, useEffect } from 'react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-// `useTheme` is kept narrowly to feed `react-syntax-highlighter` and `react-flow-renderer`
-// (including this file's `CustomNode`, which renders literal colors into a canvas-like
-// transform context for a third-party graph library), which need real JS color strings,
-// not CSS custom properties.
-import { useTheme, Drawer } from '@material-ui/core';
 import { Badge, Box, ButtonIcon, Flex, Tab, TabList, TabPanel, Tabs, Text, Tooltip, TooltipTrigger } from '@backstage/ui';
 import { Progress, Table, TableColumn, CopyTextButton } from '@backstage/core-components';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { crossplaneResourcesTranslationRef } from '../translation';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { crossplaneApiRef } from '../api/CrossplaneApi';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -22,6 +17,8 @@ import dagre from 'dagre';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { showResourceGraph } from '@terasky/backstage-plugin-crossplane-common';
 import { getAnnotation, getAnnotationPrefix } from './annotationUtils';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { SidePanel } from './SidePanel/SidePanel';
 
 const removeManagedFields = (resource: KubernetesObject) => {
     const resourceCopy = JSON.parse(JSON.stringify(resource)); // Deep copy the resource
@@ -126,9 +123,7 @@ const getLayoutedElements = (nodes: any[], edges: any[]) => {
 };
 
 const CustomNode = ({ data }: { data: any }) => {
-    const theme = useTheme();
-    const isDarkMode = theme.palette.type === 'dark';
-
+    const isDark = useThemeMode() === 'dark';
     // Truncate text with ellipsis if too long
     const truncateText = (text: string, maxLength: number = 20) => {
         if (text.length <= maxLength) return text;
@@ -137,7 +132,7 @@ const CustomNode = ({ data }: { data: any }) => {
 
     // Define badge colors based on category and theme
     const getBadgeStyles = (categoryBadge: string) => {
-        if (isDarkMode) {
+        if (isDark) {
             switch (categoryBadge) {
                 case 'Claim':
                     return {
@@ -161,8 +156,8 @@ const CustomNode = ({ data }: { data: any }) => {
                     };
                 default:
                     return {
-                        backgroundColor: theme.palette.primary.dark,
-                        color: theme.palette.primary.contrastText
+                        backgroundColor: 'var(--bui-accent-bg-hover)',
+                        color: 'var(--bui-accent-fg)'
                     };
             }
         } else {
@@ -189,7 +184,7 @@ const CustomNode = ({ data }: { data: any }) => {
                     };
                 default:
                     return {
-                        backgroundColor: theme.palette.primary.main,
+                        backgroundColor: 'var(--bui-accent-bg)',
                         color: 'white'
                     };
             }
@@ -200,7 +195,7 @@ const CustomNode = ({ data }: { data: any }) => {
 
     // Get status indicator colors based on theme
     const getStatusColors = (isPositive: boolean) => {
-        if (isDarkMode) {
+        if (isDark) {
             return {
                 backgroundColor: isPositive ? 'rgba(76, 175, 80, 0.2)' : 'rgba(244, 67, 54, 0.2)',
                 color: isPositive ? '#81c784' : '#e57373'
@@ -216,9 +211,9 @@ const CustomNode = ({ data }: { data: any }) => {
         <div
             style={{
                 padding: '8px',
-                border: `1px solid ${isDarkMode ? theme.palette.grey[700] : theme.palette.grey[400]}`,
-                backgroundColor: isDarkMode ? theme.palette.background.paper : '#ffffff',
-                color: theme.palette.text.primary,
+                border: '1px solid var(--bui-border-2)',
+                backgroundColor: 'var(--bui-bg-neutral-1)',
+                color: 'var(--bui-fg-primary)',
                 fontSize: '12px',
                 width: nodeWidth,
                 minHeight: nodeHeight + 20,
@@ -228,7 +223,7 @@ const CustomNode = ({ data }: { data: any }) => {
                 justifyContent: 'flex-start',
                 position: 'relative',
                 borderRadius: '4px',
-                boxShadow: isDarkMode ? '0 1px 3px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.1)',
+                boxShadow: isDark ? '0 1px 3px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.1)',
                 boxSizing: 'border-box',
                 cursor: 'pointer'
             }}
@@ -258,7 +253,7 @@ const CustomNode = ({ data }: { data: any }) => {
                     whiteSpace: 'nowrap',
                     flex: '1 1 auto',
                     minWidth: 0,
-                    color: theme.palette.text.primary
+                    color: 'var(--bui-fg-primary)'
                 }}>
                     {truncateText(data.kind)}
                 </span>
@@ -281,7 +276,7 @@ const CustomNode = ({ data }: { data: any }) => {
             <div style={{
                 fontStyle: 'italic',
                 fontSize: '11px',
-                color: theme.palette.text.secondary,
+                color: 'var(--bui-fg-secondary)',
                 marginBottom: '2px',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -297,7 +292,7 @@ const CustomNode = ({ data }: { data: any }) => {
                 marginBottom: '6px',
                 wordBreak: 'break-word',
                 width: '100%',
-                color: theme.palette.text.primary
+                color: 'var(--bui-fg-primary)'
             }}>
                 {data.name}
             </div>
@@ -305,7 +300,7 @@ const CustomNode = ({ data }: { data: any }) => {
             {/* Status indicators */}
             <div style={{
                 width: '100%',
-                borderTop: `1px solid ${isDarkMode ? theme.palette.grey[700] : theme.palette.grey[300]}`,
+                borderTop: '1px solid var(--bui-border-1)',
                 marginTop: 'auto',
                 paddingTop: '6px'
             }}>
@@ -357,7 +352,7 @@ const CustomNode = ({ data }: { data: any }) => {
                             top: '50%',
                             width: 15,
                             height: 2,
-                            backgroundColor: isDarkMode ? theme.palette.grey[500] : '#999',
+                            backgroundColor: 'var(--bui-fg-secondary)',
                             transform: 'translateY(-50%)',
                             zIndex: 1
                         }}
@@ -372,8 +367,8 @@ const CustomNode = ({ data }: { data: any }) => {
                             top: '50%',
                             transform: 'translateY(-50%)',
                             cursor: 'pointer',
-                            backgroundColor: isDarkMode ? theme.palette.grey[300] : '#000000',
-                            border: `1px solid ${isDarkMode ? theme.palette.grey[400] : '#000000'}`,
+                            backgroundColor: 'var(--bui-fg-primary)',
+                            border: '1px solid var(--bui-fg-primary)',
                             borderRadius: '50%',
                             width: 16,
                             height: 16,
@@ -382,10 +377,10 @@ const CustomNode = ({ data }: { data: any }) => {
                             justifyContent: 'center',
                             fontSize: '10px',
                             fontWeight: 'bold',
-                            color: isDarkMode ? theme.palette.grey[900] : '#ffffff',
+                            color: 'var(--bui-bg-app)',
                             userSelect: 'none',
                             zIndex: 2,
-                            boxShadow: isDarkMode ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.2)'
+                            boxShadow: isDark ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.2)'
                         }}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -417,9 +412,10 @@ const nodeTypes = {
 
 const CrossplaneV2ResourceGraph = () => {
     const { entity } = useEntity();
-    const theme = useTheme();
+    const { t } = useTranslationRef(crossplaneResourcesTranslationRef);
+    const isDark = useThemeMode() === 'dark';
     const crossplaneApi = useApi(crossplaneApiRef);
-    const config = useApi(configApiRef);
+    const config = useApi(coreApis.config);
     const enablePermissions = config.getOptionalBoolean('crossplane.enablePermissions') ?? false;
     const annotationPrefix = getAnnotationPrefix(config);
     const [resources, setResources] = useState<Array<KubernetesObject>>([]);
@@ -567,8 +563,8 @@ const CrossplaneV2ResourceGraph = () => {
             const isSynced = conditions.some((condition: any) => condition.type === 'Synced' && condition.status === 'True');
             const isReady = conditions.some((condition: any) => condition.type === 'Ready' && condition.status === 'True');
 
-            const resourceName = resource.metadata?.name || 'Unknown';
-            const resourceKind = resource.kind || 'Unknown';
+            const resourceName = resource.metadata?.name || t('common.unknown');
+            const resourceKind = resource.kind || t('common.unknown');
             const apiVersion = (resource as any).apiVersion || '';
             const nodeId = resource.metadata?.uid || `${resource.kind}-${Math.random()}`;
 
@@ -836,7 +832,7 @@ const CrossplaneV2ResourceGraph = () => {
     };
 
     const getRelativeTime = (timestamp: string) => {
-        if (!timestamp) return 'Unknown';
+        if (!timestamp) return t('common.unknown');
         const date = new Date(timestamp);
         const now = new Date();
         const diff = now.getTime() - date.getTime();
@@ -845,10 +841,10 @@ const CrossplaneV2ResourceGraph = () => {
         const hours = Math.floor(minutes / 60);
         const days = Math.floor(hours / 24);
 
-        if (days > 0) return `${days}d ago`;
-        if (hours > 0) return `${hours}h ago`;
-        if (minutes > 0) return `${minutes}m ago`;
-        return `${seconds}s ago`;
+        if (days > 0) return t('relativeTimeShort.days', { count: days });
+        if (hours > 0) return t('relativeTimeShort.hours', { count: hours });
+        if (minutes > 0) return t('relativeTimeShort.minutes', { count: minutes });
+        return t('relativeTimeShort.seconds', { count: seconds });
     };
 
     if (loading) {
@@ -856,20 +852,20 @@ const CrossplaneV2ResourceGraph = () => {
     }
 
     if (!canShowResourceGraph) {
-        return <Text>You don't have permissions to view the resource graph</Text>;
+        return <Text>{t('resourceGraph.noPermission')}</Text>;
     }
 
     const eventColumns: TableColumn<any>[] = [
-        { title: 'Type', field: 'type', render: (row: any) => getEventTypeChip(row.type) },
-        { title: 'Reason', field: 'reason' },
-        { title: 'Age', field: 'lastTimestamp', render: (row: any) => getRelativeTime(row.lastTimestamp || row.firstTimestamp) },
-        { title: 'Message', field: 'message' },
+        { title: t('resourceDrawer.eventColumns.type'), field: 'type', render: (row: any) => getEventTypeChip(row.type) },
+        { title: t('resourceDrawer.eventColumns.reason'), field: 'reason' },
+        { title: t('resourceDrawer.eventColumns.age'), field: 'lastTimestamp', render: (row: any) => getRelativeTime(row.lastTimestamp || row.firstTimestamp) },
+        { title: t('resourceDrawer.eventColumns.message'), field: 'message' },
     ];
 
     return (
         <ReactFlowProvider>
             <Box mb="4">
-                <Text variant="title-small" weight="bold">Crossplane v2 Resource Graph</Text>
+                <Text variant="title-small" weight="bold">{t('resourceGraph.titleV2')}</Text>
             </Box>
             <div style={{ height: '80vh' }}>
                 <ReactFlow
@@ -877,46 +873,46 @@ const CrossplaneV2ResourceGraph = () => {
                     edges={edges}
                     onNodeClick={handleElementClick}
                     nodeTypes={nodeTypes}
-                    style={{ width: '100%', height: '100%', background: theme.palette.type === 'dark' ? theme.palette.background.default : '#fff' }}
+                    style={{ width: '100%', height: '100%', background: isDark ? 'var(--bui-bg-app)' : '#fff' }}
                 >
                     <MiniMap
-                        nodeColor={theme.palette.type === 'dark' ? theme.palette.grey[300] : theme.palette.grey[700]}
-                        nodeStrokeColor={theme.palette.type === 'dark' ? theme.palette.grey[400] : theme.palette.grey[800]}
+                        nodeColor={isDark ? '#e0e0e0' : '#616161'}
+                        nodeStrokeColor={isDark ? '#bdbdbd' : '#424242'}
                         nodeBorderRadius={2}
                         style={{ 
-                            backgroundColor: theme.palette.type === 'dark' ? theme.palette.background.paper : theme.palette.background.default,
-                            border: `1px solid ${theme.palette.type === 'dark' ? theme.palette.grey[700] : theme.palette.grey[300]}`
+                            backgroundColor: isDark ? 'var(--bui-bg-neutral-1)' : 'var(--bui-bg-app)',
+                            border: '1px solid var(--bui-border-1)'
                         }}
                     />
                     <Controls 
                         style={{ 
-                            backgroundColor: theme.palette.type === 'dark' ? theme.palette.background.paper : theme.palette.background.default,
-                            color: theme.palette.text.primary,
-                            border: `1px solid ${theme.palette.type === 'dark' ? theme.palette.grey[700] : theme.palette.grey[300]}`,
+                            backgroundColor: isDark ? 'var(--bui-bg-neutral-1)' : 'var(--bui-bg-app)',
+                            color: 'var(--bui-fg-primary)',
+                            border: '1px solid var(--bui-border-1)',
                             borderRadius: '4px',
-                            boxShadow: theme.palette.type === 'dark' ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.1)'
+                            boxShadow: isDark ? '0 2px 4px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.1)'
                         }} 
                     />
                     <Background 
-                        color={theme.palette.type === 'dark' ? theme.palette.grey[800] : theme.palette.grey[200]}
+                        color={isDark ? '#424242' : '#eeeeee'}
                         gap={16}
                     />
                 </ReactFlow>
             </div>
 
-            <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
-                <Box style={{ width: '50vw', backgroundColor: theme.palette.background.default, color: theme.palette.text.primary, height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    <Flex align="center" justify="between" style={{ padding: 'var(--bui-space-4)', borderBottom: `1px solid ${theme.palette.divider}` }}>
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label={t('resourceDrawer.ariaLabel')}>
+                <Box style={{ width: '50vw', backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)', height: '100%', display: 'flex', flexDirection: 'column' }}>
+                    <Flex align="center" justify="between" style={{ padding: 'var(--bui-space-4)', borderBottom: '1px solid var(--bui-border-1)' }}>
                         <Text variant="title-small" weight="bold">
-                            {selectedResource?.metadata?.name || 'Resource Details'}
+                            {selectedResource?.metadata?.name || t('resourceDrawer.titleFallback')}
                         </Text>
-                        <ButtonIcon aria-label="Close" icon={<RiCloseLine />} onPress={handleCloseDrawer} />
+                        <ButtonIcon aria-label={t('common.close')} icon={<RiCloseLine />} onPress={handleCloseDrawer} />
                     </Flex>
 
                     <Tabs selectedKey={selectedTab} onSelectionChange={key => setSelectedTab(String(key))}>
                         <TabList>
-                            <Tab id="manifest">Kubernetes Manifest</Tab>
-                            <Tab id="events">Kubernetes Events</Tab>
+                            <Tab id="manifest">{t('resourceDrawer.manifestTab')}</Tab>
+                            <Tab id="events">{t('resourceDrawer.eventsTab')}</Tab>
                         </TabList>
 
                         <TabPanel id="manifest">
@@ -924,10 +920,10 @@ const CrossplaneV2ResourceGraph = () => {
                                 {selectedResource && (
                                     <>
                                         <Flex justify="end" gap="2" mb="2">
-                                            <CopyTextButton text={yaml.dump(removeManagedFields(selectedResource))} aria-label="Copy YAML to clipboard" />
+                                            <CopyTextButton text={yaml.dump(removeManagedFields(selectedResource))} aria-label={t('resourceDrawer.copyYaml')} />
                                             <TooltipTrigger>
-                                                <ButtonIcon aria-label="Download YAML" icon={<RiDownloadLine />} onPress={handleDownloadYaml} />
-                                                <Tooltip>Download YAML</Tooltip>
+                                                <ButtonIcon aria-label={t('resourceDrawer.downloadYaml')} icon={<RiDownloadLine />} onPress={handleDownloadYaml} />
+                                                <Tooltip>{t('resourceDrawer.downloadYaml')}</Tooltip>
                                             </TooltipTrigger>
                                         </Flex>
                                         <SyntaxHighlighter
@@ -958,7 +954,7 @@ const CrossplaneV2ResourceGraph = () => {
                                         />
                                     ) : (
                                         <Text style={{ textAlign: 'center', color: 'var(--bui-fg-secondary)', display: 'block' }}>
-                                            No events found for this resource
+                                            {t('resourceDrawer.noEvents')}
                                         </Text>
                                     )
                                 )}
@@ -966,7 +962,7 @@ const CrossplaneV2ResourceGraph = () => {
                         </TabPanel>
                     </Tabs>
                 </Box>
-            </Drawer>
+            </SidePanel>
         </ReactFlowProvider>
     );
 };

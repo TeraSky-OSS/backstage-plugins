@@ -1,14 +1,20 @@
 import { useEntity, useRelatedEntities, EntityRefLink } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { InfoCard } from '@backstage/core-components';
 import { Badge, Box, Flex, Grid, Text } from '@backstage/ui';
 import { RiGroupLine, RiComputerLine, RiStackLine } from '@remixicon/react';
 import styles from './SpectroCloudClusterGroupCard.module.css';
+import { spectroCloudTranslationRef } from '../translation';
 
 export const SpectroCloudClusterGroupCard = () => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
 
   const annotationPrefix = configApi.getOptionalConfig('spectrocloud')?.getOptionalString('annotationPrefix') ?? 'terasky.backstage.io';
 
@@ -16,7 +22,7 @@ export const SpectroCloudClusterGroupCard = () => {
   const clusterGroupId = annotations[`${annotationPrefix}/cluster-group-id`];
   const scope = annotations[`${annotationPrefix}/scope`] || 'tenant';
   const projectName = annotations[`${annotationPrefix}/project-name`];
-  const endpointType = annotations[`${annotationPrefix}/endpoint-type`] || 'N/A';
+  const endpointType = annotations[`${annotationPrefix}/endpoint-type`] || t('clusterGroupCard.notAvailable');
 
   // Get all dependent resources (clusters and profiles)
   const { entities: dependentEntities } = useRelatedEntities(entity, {
@@ -47,19 +53,19 @@ export const SpectroCloudClusterGroupCard = () => {
   }
 
   return (
-    <InfoCard title="Cluster Group Overview">
+    <InfoCard title={t('clusterGroupCard.title')}>
       <Grid.Root columns="12" gap="4">
         <Grid.Item colSpan={{ xs: '12', md: '6' }}>
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Cluster Group ID:
+              {t('clusterGroupCard.fields.clusterGroupId')}
             </Text>
-            <Text variant="body-small">{clusterGroupId || 'N/A'}</Text>
+            <Text variant="body-small">{clusterGroupId || t('clusterGroupCard.notAvailable')}</Text>
           </Box>
 
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Scope:
+              {t('clusterGroupCard.fields.scope')}
             </Text>
             <Badge
               style={
@@ -75,7 +81,7 @@ export const SpectroCloudClusterGroupCard = () => {
           {scope === 'project' && projectName && (
             <Box mb="2">
               <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-                Project:
+                {t('clusterGroupCard.fields.project')}
               </Text>
               <Text variant="body-small">{projectName}</Text>
             </Box>
@@ -83,7 +89,7 @@ export const SpectroCloudClusterGroupCard = () => {
 
           <Box mb="2">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Endpoint Type:
+              {t('clusterGroupCard.fields.endpointType')}
             </Text>
             <Text variant="body-small">{endpointType}</Text>
           </Box>
@@ -94,7 +100,7 @@ export const SpectroCloudClusterGroupCard = () => {
             <Flex align="center" gap="2" mb="1">
               <RiComputerLine size={16} />
               <Text variant="body-small" weight="bold" color="secondary">
-                Member Clusters ({clusters.length}):
+                {t('clusterGroupCard.memberClusters', { count: clusters.length })}
               </Text>
             </Flex>
             {clusters.length > 0 ? (
@@ -108,14 +114,16 @@ export const SpectroCloudClusterGroupCard = () => {
                       className={styles.entityLink}
                     />
                     <Badge>
-                      {cluster.spec?.type === 'spectrocloud-virtual-cluster' ? 'Virtual' : 'Physical'}
+                      {cluster.spec?.type === 'spectrocloud-virtual-cluster'
+                        ? t('clusterGroupCard.clusterType.virtual')
+                        : t('clusterGroupCard.clusterType.physical')}
                     </Badge>
                   </Flex>
                 ))}
               </Flex>
             ) : (
               <Text variant="body-small" className={styles.noResourceText}>
-                No member clusters
+                {t('clusterGroupCard.noMemberClusters')}
               </Text>
             )}
           </Box>
@@ -125,7 +133,7 @@ export const SpectroCloudClusterGroupCard = () => {
               <Flex align="center" gap="2" mb="1">
                 <RiStackLine size={16} />
                 <Text variant="body-small" weight="bold" color="secondary">
-                  Add-on Profiles ({profiles.length}):
+                  {t('clusterGroupCard.addonProfiles', { count: profiles.length })}
                 </Text>
               </Flex>
               <Flex direction="column" gap="1">
@@ -159,11 +167,14 @@ export const SpectroCloudClusterGroupCard = () => {
       <hr className={styles.divider} />
 
       <Text variant="body-small" color="secondary">
-        <strong>
-          <RiGroupLine size={16} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Cluster Group
-        </strong>
-        : A logical grouping of clusters that can share configuration and policies
+        {t('clusterGroupCard.footer.description', {
+          term: (
+            <strong>
+              <RiGroupLine size={16} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+              {t('clusterGroupCard.footer.term')}
+            </strong>
+          ),
+        })}
       </Text>
     </InfoCard>
   );

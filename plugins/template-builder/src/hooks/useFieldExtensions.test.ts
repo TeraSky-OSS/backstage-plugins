@@ -5,7 +5,7 @@ jest.mock('../config/fieldExtensions', () => ({
 }));
 
 // Mock the useApiHolder to avoid React context issues
-jest.mock('@backstage/core-plugin-api', () => ({
+jest.mock('@backstage/frontend-plugin-api', () => ({
   useApiHolder: () => ({}),
 }));
 

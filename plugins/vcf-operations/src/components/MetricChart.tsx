@@ -10,7 +10,9 @@ import {
   Legend,
 } from 'recharts';
 import { Flex, Text } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { MetricData } from '../api/VcfOperationsClient';
+import { vcfOperationsTranslationRef } from '../translation';
 
 interface MetricChartProps {
   data: MetricData;
@@ -27,6 +29,7 @@ export const MetricChart: FC<MetricChartProps> = ({
   data, 
   height = 300 
 }) => {
+  const { t } = useTranslationRef(vcfOperationsTranslationRef);
   const chartData: ChartDataPoint[] = useMemo(() => {
     if (!data.stat.timestamps || !data.stat.data) {
       return [];
@@ -77,7 +80,7 @@ export const MetricChart: FC<MetricChartProps> = ({
     return (
       <Flex align="center" justify="center" style={{ height }}>
         <Text style={{ color: 'var(--bui-fg-secondary)' }}>
-          No data available
+          {t('metricChart.noData')}
         </Text>
       </Flex>
     );

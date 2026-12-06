@@ -2,6 +2,8 @@ import { useState, useMemo } from 'react';
 import { Badge, Box, Dialog, DialogBody, DialogHeader, Flex, List, ListRow, Text, TextField } from '@backstage/ui';
 import { RiSearchLine } from '@remixicon/react';
 import type { AvailableAction } from '../../types';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface AddActionDialogProps {
   open: boolean;
@@ -12,6 +14,7 @@ export interface AddActionDialogProps {
 
 export function AddActionDialog(props: AddActionDialogProps) {
   const { open, actions, onClose, onSelectAction } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredActions = useMemo(() => {
@@ -39,7 +42,7 @@ export function AddActionDialog(props: AddActionDialogProps) {
 
   return (
     <Dialog isOpen={open} onOpenChange={isOpen => !isOpen && handleClose()} width="800px" height="500px">
-      <DialogHeader>Add Workflow Step</DialogHeader>
+      <DialogHeader>{t('addActionDialog.title')}</DialogHeader>
       <DialogBody style={{ display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }}>
         <Box
           style={{
@@ -48,7 +51,7 @@ export function AddActionDialog(props: AddActionDialogProps) {
           }}
         >
           <TextField
-            placeholder="Search actions..."
+            placeholder={t('addActionDialog.searchPlaceholder')}
             value={searchQuery}
             onChange={setSearchQuery}
             size="small"
@@ -77,7 +80,7 @@ export function AddActionDialog(props: AddActionDialogProps) {
           ) : (
             <Box style={{ padding: 'var(--bui-space-6)', textAlign: 'center' }}>
               <Text as="p" variant="body-small" color="secondary">
-                No actions found matching "{searchQuery}"
+                {t('addActionDialog.noResults', { query: searchQuery })}
               </Text>
             </Box>
           )}

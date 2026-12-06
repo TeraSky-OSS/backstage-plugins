@@ -1,4 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { ReactElement, ReactNode } from 'react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
 import { TrainingPortalHeader } from './TrainingPortalHeader';
 import { TrainingPortalStatus } from '@terasky/backstage-plugin-educates-common';
 
@@ -20,6 +22,14 @@ const mockPortal: TrainingPortalStatus = {
     environment: 'production',
   },
 };
+
+// The component reads its messages through the translation API.
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <TestApiProvider apis={[mockApis.translation(), mockApis.error()]}>{children}</TestApiProvider>
+    ),
+  });
 
 describe('TrainingPortalHeader', () => {
   const defaultProps = {

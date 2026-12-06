@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Box, Card, Flex, Button, Text } from '@backstage/ui';
 import { RiCheckLine } from '@remixicon/react';
+import {
+  useTranslationRef,
+  type TranslationFunction,
+} from '@backstage/frontend-plugin-api';
 import { CloudTypeSelection } from './steps/CloudTypeSelection';
 import { ProjectSelection } from './steps/ProjectSelection';
 import { CloudAccountSelection } from './steps/CloudAccountSelection';
@@ -13,6 +17,7 @@ import { VirtualClusterInfrastructureConfiguration } from './steps/VirtualCluste
 import { Summary } from './steps/Summary';
 import { ClusterDeploymentState, initialDeploymentState, CloudType } from './types';
 import styles from './ClusterDeploymentWizard.module.css';
+import { spectroCloudTranslationRef } from '../../translation';
 
 type StepStatus = 'completed' | 'active' | 'upcoming';
 
@@ -26,26 +31,29 @@ const getStepStatus = (index: number, activeStep: number): StepStatus => {
   return 'upcoming';
 };
 
-const getStepsForCloudType = (cloudType?: CloudType): string[] => {
+const getStepsForCloudType = (
+  t: TranslationFunction<typeof spectroCloudTranslationRef.T>,
+  cloudType?: CloudType,
+): string[] => {
   if (cloudType === 'virtual') {
     return [
-      'Cloud Type',
-      'Project',
-      'Virtual Cluster Setup',
-      'Review & Deploy',
+      t('wizard.steps.cloudType'),
+      t('wizard.steps.project'),
+      t('wizard.steps.virtualClusterSetup'),
+      t('wizard.steps.reviewAndDeploy'),
     ];
   }
 
   // Default steps for other cloud types (vSphere, EKS, etc.)
   return [
-    'Cloud Type',
-    'Project',
-    'Cloud Account',
-    'Profiles',
-    'Profile Variables',
-    'Cluster Configuration',
-    'Infrastructure',
-    'Review & Deploy',
+    t('wizard.steps.cloudType'),
+    t('wizard.steps.project'),
+    t('wizard.steps.cloudAccount'),
+    t('wizard.steps.profiles'),
+    t('wizard.steps.profileVariables'),
+    t('wizard.steps.clusterConfiguration'),
+    t('wizard.steps.infrastructure'),
+    t('wizard.steps.reviewAndDeploy'),
   ];
 };
 
@@ -67,7 +75,7 @@ const StepperHeader = ({
 
       return (
         <Flex
-          key={label}
+          key={index}
           direction="column"
           align="center"
           gap="0"
@@ -92,11 +100,12 @@ const StepperHeader = ({
 );
 
 export const ClusterDeploymentWizard = () => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const [activeStep, setActiveStep] = useState(0);
   const [state, setState] = useState<ClusterDeploymentState>(initialDeploymentState);
   const [profileVariablesValid, setProfileVariablesValid] = useState(true);
 
-  const steps = getStepsForCloudType(state.cloudType);
+  const steps = getStepsForCloudType(t, state.cloudType);
 
   const handleNext = () => {
     if (activeStep < steps.length - 1) {
@@ -291,7 +300,7 @@ export const ClusterDeploymentWizard = () => {
             />
           );
         default:
-          return <Text>Unknown step</Text>;
+          return <Text>{t('wizard.unknownStep')}</Text>;
       }
     }
 
@@ -385,7 +394,7 @@ export const ClusterDeploymentWizard = () => {
           />
         );
       default:
-        return <Text>Unknown step</Text>;
+        return <Text>{t('wizard.unknownStep')}</Text>;
     }
   };
 
@@ -404,7 +413,7 @@ export const ClusterDeploymentWizard = () => {
             isDisabled={activeStep === 0}
             onPress={handleBack}
           >
-            Back
+            {t('wizard.back')}
           </Button>
           <Box>
             {activeStep < steps.length - 1 && (
@@ -413,7 +422,7 @@ export const ClusterDeploymentWizard = () => {
                 isDisabled={!canProceed()}
                 onPress={handleNext}
               >
-                Next
+                {t('wizard.next')}
               </Button>
             )}
           </Box>

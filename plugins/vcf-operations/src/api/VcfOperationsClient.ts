@@ -1,5 +1,4 @@
-import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
-import { createApiRef } from '@backstage/core-plugin-api';
+import { DiscoveryApi, FetchApi, createApiRef } from '@backstage/frontend-plugin-api';
 
 export class VcfOperationsApiError extends Error {
   constructor(
@@ -120,7 +119,7 @@ export interface VcfOperationsApi {
   ): Promise<Resource | null>;
 }
 
-export const vcfOperationsApiRef = createApiRef<VcfOperationsApi>({
+export const vcfOperationsApiRef = createApiRef<VcfOperationsApi>().with({
   id: 'plugin.vcf-operations.service',
 });
 

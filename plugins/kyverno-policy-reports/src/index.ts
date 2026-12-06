@@ -1,1 +1,10 @@
-export { kyvernoPolicyReportsPlugin, KyvernoPolicyReportsTable, KyvernoCrossplanePolicyReportsTable, KyvernoOverviewCard, KyvernoCrossplaneOverviewCard } from './plugin';
+export {
+  default,
+  kyvernoPolicyReportsPlugin,
+  kyvernoOverviewCard,
+  kyvernoCrossplaneOverviewCard,
+  kyvernoPolicyReportsContent,
+  kyvernoCrossplanePolicyReportsContent,
+  kyvernoApi,
+} from './plugin';
+export { kyvernoPolicyReportsTranslationRef } from './translation';

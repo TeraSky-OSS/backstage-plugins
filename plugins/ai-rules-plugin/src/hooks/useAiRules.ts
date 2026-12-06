@@ -1,13 +1,13 @@
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { AIRuleType, AIRulesResponse, AIRule } from '../types';
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useApi, configApiRef, discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 
 export const useAiRules = () => {
   const { entity } = useEntity();
-  const configApi = useApi(configApiRef);
-  const discoveryApi = useApi(discoveryApiRef);
-  const fetchApi = useApi(fetchApiRef);
+  const configApi = useApi(coreApis.config);
+  const discoveryApi = useApi(coreApis.discovery);
+  const fetchApi = useApi(coreApis.fetch);
   
   const [rules, setRules] = useState<AIRule[]>([]);
   const [loading, setLoading] = useState(false);

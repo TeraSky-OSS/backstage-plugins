@@ -242,20 +242,15 @@ Browse and manage all accessible SpectroCloud virtual clusters:
 
 ### Plugin System Support
 
-The plugin supports both **legacy** and **new frontend system** approaches:
+The plugin supports the **new frontend system** only. The legacy frontend system is no
+longer supported (breaking change).
 
-#### Legacy System (`plugin.ts`)
-- Uses `createPlugin` and `createComponentExtension`
-- Compatible with apps using `@backstage/app-defaults`
-- Import from `@terasky/backstage-plugin-spectrocloud`
-
-#### New Frontend System (`alpha.tsx`)
 - Uses `createFrontendPlugin` with blueprints
-- Import from `@terasky/backstage-plugin-spectrocloud/alpha`
+- Import from `@terasky/backstage-plugin-spectrocloud` (the `/alpha` entry point re-exports the same plugin for existing imports)
 - Provides:
-  - `ApiBlueprint` for SpectroCloud API and Auth API
-  - `EntityCardBlueprint` for cluster and profile cards
-  - `EntityContentBlueprint` for Kubernetes resources tab
+  - `ApiBlueprint` for the SpectroCloud API
+  - `EntityCardBlueprint` for cluster, cluster profile, cluster group and virtual cluster cards
+  - `EntityContentBlueprint` for the Kubernetes resources and cluster group settings tabs
   - `PageBlueprint` for deployment and viewer pages
 
 ### API Integration

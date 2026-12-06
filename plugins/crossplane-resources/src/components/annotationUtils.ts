@@ -1,4 +1,4 @@
-import { ConfigApi } from '@backstage/core-plugin-api';
+import { ConfigApi } from '@backstage/frontend-plugin-api';
 import {
   DEFAULT_ANNOTATION_PREFIX,
   getAnnotation,

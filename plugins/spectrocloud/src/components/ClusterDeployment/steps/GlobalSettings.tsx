@@ -11,6 +11,8 @@ import {
   Text,
   TextField,
 } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { spectroCloudTranslationRef } from '../../../translation';
 
 interface GlobalSettingsProps {
   policies: {
@@ -52,6 +54,7 @@ interface GlobalSettingsProps {
 }
 
 export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const updateScanPolicy = (
     scanType: 'configurationScanning' | 'penetrationScanning' | 'conformanceScanning',
     field: string,
@@ -85,31 +88,31 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Global Settings
+        {t('globalSettings.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Configure scanning policies and backup settings (all optional)
+          {t('globalSettings.description')}
         </Text>
       </Box>
 
       {/* Scanning Policies */}
       <Box mb="4">
         <Accordion>
-          <AccordionTrigger>Scanning Policies</AccordionTrigger>
+          <AccordionTrigger>{t('globalSettings.scanningPolicies')}</AccordionTrigger>
           <AccordionPanel>
             <Flex direction="column" gap="6">
               {/* Configuration Scanning */}
               <Box>
                 <Box mb="2">
                   <Text variant="body-medium" weight="bold" as="div">
-                    Configuration Scanning
+                    {t('globalSettings.configurationScanning')}
                   </Text>
                 </Box>
                 <Grid.Root columns="12" gap="4">
                   <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                     <NumberField
-                      label="Scan Interval (hours)"
+                      label={t('globalSettings.scanIntervalLabel')}
                       value={policies.scanPolicy?.configurationScanning?.interval}
                       onChange={value =>
                         updateScanPolicy('configurationScanning', 'interval', value)
@@ -119,12 +122,12 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
                   </Grid.Item>
                   <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                     <TextField
-                      label="Deploy After"
+                      label={t('globalSettings.deployAfterLabel')}
                       value={policies.scanPolicy?.configurationScanning?.deployAfter || ''}
                       onChange={value =>
                         updateScanPolicy('configurationScanning', 'deployAfter', value)
                       }
-                      placeholder="e.g., 1h, 30m"
+                      placeholder={t('globalSettings.deployAfterPlaceholder')}
                     />
                   </Grid.Item>
                 </Grid.Root>
@@ -134,13 +137,13 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
               <Box>
                 <Box mb="2">
                   <Text variant="body-medium" weight="bold" as="div">
-                    Penetration Scanning
+                    {t('globalSettings.penetrationScanning')}
                   </Text>
                 </Box>
                 <Grid.Root columns="12" gap="4">
                   <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                     <NumberField
-                      label="Scan Interval (hours)"
+                      label={t('globalSettings.scanIntervalLabel')}
                       value={policies.scanPolicy?.penetrationScanning?.interval}
                       onChange={value =>
                         updateScanPolicy('penetrationScanning', 'interval', value)
@@ -150,12 +153,12 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
                   </Grid.Item>
                   <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                     <TextField
-                      label="Deploy After"
+                      label={t('globalSettings.deployAfterLabel')}
                       value={policies.scanPolicy?.penetrationScanning?.deployAfter || ''}
                       onChange={value =>
                         updateScanPolicy('penetrationScanning', 'deployAfter', value)
                       }
-                      placeholder="e.g., 1h, 30m"
+                      placeholder={t('globalSettings.deployAfterPlaceholder')}
                     />
                   </Grid.Item>
                 </Grid.Root>
@@ -165,13 +168,13 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
               <Box>
                 <Box mb="2">
                   <Text variant="body-medium" weight="bold" as="div">
-                    Conformance Scanning
+                    {t('globalSettings.conformanceScanning')}
                   </Text>
                 </Box>
                 <Grid.Root columns="12" gap="4">
                   <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                     <NumberField
-                      label="Scan Interval (hours)"
+                      label={t('globalSettings.scanIntervalLabel')}
                       value={policies.scanPolicy?.conformanceScanning?.interval}
                       onChange={value =>
                         updateScanPolicy('conformanceScanning', 'interval', value)
@@ -181,12 +184,12 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
                   </Grid.Item>
                   <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                     <TextField
-                      label="Deploy After"
+                      label={t('globalSettings.deployAfterLabel')}
                       value={policies.scanPolicy?.conformanceScanning?.deployAfter || ''}
                       onChange={value =>
                         updateScanPolicy('conformanceScanning', 'deployAfter', value)
                       }
-                      placeholder="e.g., 1h, 30m"
+                      placeholder={t('globalSettings.deployAfterPlaceholder')}
                     />
                   </Grid.Item>
                 </Grid.Root>
@@ -199,26 +202,26 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
       {/* Backup Policy */}
       <Box mb="4">
         <Accordion>
-          <AccordionTrigger>Backup Policy</AccordionTrigger>
+          <AccordionTrigger>{t('globalSettings.backupPolicy')}</AccordionTrigger>
           <AccordionPanel>
             <Grid.Root columns="12" gap="4">
               <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                 <TextField
-                  label="Backup Name"
+                  label={t('globalSettings.backupNameLabel')}
                   value={policies.backupPolicy?.backupConfig?.backupName || ''}
                   onChange={value => updateBackupPolicy('backupName', value)}
                 />
               </Grid.Item>
               <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                 <TextField
-                  label="Backup Prefix"
+                  label={t('globalSettings.backupPrefixLabel')}
                   value={policies.backupPolicy?.backupConfig?.backupPrefix || ''}
                   onChange={value => updateBackupPolicy('backupPrefix', value)}
                 />
               </Grid.Item>
               <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                 <NumberField
-                  label="Duration (hours)"
+                  label={t('globalSettings.durationLabel')}
                   value={policies.backupPolicy?.backupConfig?.durationInHours}
                   onChange={value => updateBackupPolicy('durationInHours', value)}
                   minValue={1}
@@ -226,10 +229,10 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
               </Grid.Item>
               <Grid.Item colSpan={{ initial: '12', md: '6' }}>
                 <TextField
-                  label="Location Type"
+                  label={t('globalSettings.locationTypeLabel')}
                   value={policies.backupPolicy?.backupConfig?.locationType || ''}
                   onChange={value => updateBackupPolicy('locationType', value)}
-                  placeholder="e.g., s3, azure"
+                  placeholder={t('globalSettings.locationTypePlaceholder')}
                 />
               </Grid.Item>
               <Grid.Item colSpan="12">
@@ -237,7 +240,7 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
                   isSelected={policies.backupPolicy?.backupConfig?.includeAllDisks || false}
                   onChange={isSelected => updateBackupPolicy('includeAllDisks', isSelected)}
                 >
-                  Include All Disks
+                  {t('globalSettings.includeAllDisks')}
                 </Checkbox>
               </Grid.Item>
               <Grid.Item colSpan="12">
@@ -249,7 +252,7 @@ export const GlobalSettings = ({ policies, onUpdate }: GlobalSettingsProps) => {
                     updateBackupPolicy('includeClusterResources', isSelected)
                   }
                 >
-                  Include Cluster Resources
+                  {t('globalSettings.includeClusterResources')}
                 </Checkbox>
               </Grid.Item>
             </Grid.Root>

@@ -20,12 +20,12 @@ yarn workspace app add @terasky/backstage-plugin-api-docs-module-crd
 
 ### 2. Add the Module to Your App
 
-For **New Frontend System** (recommended):
+The module supports the new frontend system only (the legacy frontend system is not supported).
 
-Edit `packages/app/src/index.tsx`:
+Edit `packages/app/src/App.tsx` (or rely on feature discovery):
 
 ```typescript
-import { createApp } from '@backstage/app-defaults';
+import { createApp } from '@backstage/frontend-defaults';
 
 // Add this import
 import apiDocsModuleCrd from '@terasky/backstage-plugin-api-docs-module-crd';

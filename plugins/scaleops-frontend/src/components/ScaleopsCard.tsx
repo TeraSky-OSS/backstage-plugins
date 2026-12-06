@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
-import { useApi, configApiRef, identityApiRef } from '@backstage/core-plugin-api';
-import { Table, TableColumn, Link } from '@backstage/core-components';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
+import { Table, TableColumn } from '@backstage/core-components';
+import { Link } from '@backstage/ui';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { Entity } from '@backstage/catalog-model';
+import { scaleopsTranslationRef } from '../translation';
 
 interface Workload {
   clusterName: string;
@@ -23,25 +28,28 @@ interface Workload {
   cpuDiffPercent: number;
 }
 
-const columns: TableColumn<Workload>[] = [
-  { title: 'Cluster Name', field: 'clusterName' },
-  { title: 'Workload Name', field: 'workloadName' },
-  { title: 'Type', field: 'type' },
-  { title: 'Automated', field: 'auto', type: 'boolean' },
-  { title: 'Policy Name', field: 'policyName' },
-  { title: 'Available Savings', field: 'availableSavings', type: 'string' },
-  { title: 'Active Savings', field: 'activeSavings', type: 'string' },
-  { title: 'Memory Requests (MB)', field: 'memRequests', type: 'numeric' },
-  { title: 'Memory Recommended (MB)', field: 'memRecommended', type: 'numeric' },
-  { title: 'CPU Requests', field: 'cpuRequests', type: 'numeric' },
-  { title: 'CPU Recommended', field: 'cpuRecommended', type: 'numeric' },
-  { title: 'Memory Diff (%)', field: 'memoryDiffPercent', type: 'numeric' },
-  { title: 'CPU Diff (%)', field: 'cpuDiffPercent', type: 'numeric' },
-];
-
 export const ScaleopsCard = () => {
-  const configApi = useApi(configApiRef);
-  const identityApi = useApi(identityApiRef);
+  const { t } = useTranslationRef(scaleopsTranslationRef);
+  const columns: TableColumn<Workload>[] = useMemo(
+    () => [
+      { title: t('workloadsTable.clusterName'), field: 'clusterName' },
+      { title: t('workloadsTable.workloadName'), field: 'workloadName' },
+      { title: t('workloadsTable.type'), field: 'type' },
+      { title: t('workloadsTable.automated'), field: 'auto', type: 'boolean' },
+      { title: t('workloadsTable.policyName'), field: 'policyName' },
+      { title: t('workloadsTable.availableSavings'), field: 'availableSavings', type: 'string' },
+      { title: t('workloadsTable.activeSavings'), field: 'activeSavings', type: 'string' },
+      { title: t('workloadsTable.memoryRequestsMb'), field: 'memRequests', type: 'numeric' },
+      { title: t('workloadsTable.memoryRecommendedMb'), field: 'memRecommended', type: 'numeric' },
+      { title: t('workloadsTable.cpuRequests'), field: 'cpuRequests', type: 'numeric' },
+      { title: t('workloadsTable.cpuRecommended'), field: 'cpuRecommended', type: 'numeric' },
+      { title: t('workloadsTable.memoryDiffPercent'), field: 'memoryDiffPercent', type: 'numeric' },
+      { title: t('workloadsTable.cpuDiffPercent'), field: 'cpuDiffPercent', type: 'numeric' },
+    ],
+    [t],
+  );
+  const configApi = useApi(coreApis.config);
+  const identityApi = useApi(coreApis.identity);
   const { entity } = useEntity();
   const [workloads, setWorkloads] = useState<Workload[]>([]);
   const [linkToDashboard, setLinkToDashboard] = useState(false);
@@ -120,18 +128,18 @@ export const ScaleopsCard = () => {
   return (
     <>
       <Table
-        title="Scaleops Workloads"
+        title={t('workloadsTable.title')}
         options={{ search: false, paging: false }}
         columns={columns}
         data={workloads}
       />
       {linkToDashboard && dashboardUrl && (
-        <Link to={dashboardUrl}>View In ScaleOps</Link>
+        <Link href={dashboardUrl} target="_blank" rel="noopener noreferrer">
+          {t('card.viewInScaleops')}
+        </Link>
       )}
     </>
   );
 };
 
-export const isScaleopsAvailable = (entity: Entity): boolean => {
-  return Boolean(entity.metadata.annotations?.['backstage.io/kubernetes-label-selector']);
-};
+export { isScaleopsAvailable } from './isScaleopsAvailable';

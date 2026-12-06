@@ -20,232 +20,50 @@ Add the plugin to your Backstage project:
 yarn --cwd packages/app add @terasky/backstage-plugin-vcf-automation
 ```
 
-### 2. Register the Plugin
+### 2. Add the Plugin to Your App
 
-Add the plugin to your app's APIs in `packages/app/src/apis.ts`:
-
-```typescript
-import {
-  vcfAutomationApiRef,
-  VcfAutomationClient,
-} from '@terasky/backstage-plugin-vcf-automation';
-
-export const apis: AnyApiFactory[] = [
-  // ... other API factories
-  createApiFactory({
-    api: vcfAutomationApiRef,
-    deps: { discoveryApi: discoveryApiRef, identityApi: identityApiRef },
-    factory: ({ discoveryApi, identityApi }) => 
-      new VcfAutomationClient({ discoveryApi, identityApi }),
-  }),
-];
-```
-
-### 3. Add to App.tsx
-
-Add the plugin to your `packages/app/src/App.tsx`:
+The plugin is built for the new Backstage frontend system. Add it to the `features` of your app in `packages/app/src/App.tsx`:
 
 ```typescript
-import { vcfAutomationPlugin } from '@terasky/backstage-plugin-vcf-automation';
+import { createApp } from '@backstage/frontend-defaults';
+import vcfAutomationPlugin from '@terasky/backstage-plugin-vcf-automation';
 
-const app = createApp({
-  apis,
-  bindRoutes({ bind }) {
-    // ... other bindings
-    bind(vcfAutomationPlugin.externalRoutes, {
-      catalogIndex: catalogPlugin.routes.catalogIndex,
-    });
-  },
+export default createApp({
+  features: [
+    // ... other features
+    vcfAutomationPlugin,
+  ],
 });
 ```
 
-### 4. Add Components to Entity Pages
+If your app uses feature discovery (`app.packages: all` in `app-config.yaml`), the plugin is picked up automatically once the package is installed and this step is not needed.
 
-Add the VCF Automation components to your entity pages in `packages/app/src/components/catalog/EntityPage.tsx`:
+The plugin registers the `vcfAutomationApiRef` API (backed by `VcfAutomationClient`) and adds its entity cards and tabs to the matching entity pages automatically. No `apis.ts`, `App.tsx` route binding or `EntityPage.tsx` changes are required.
 
-```typescript
-import {
-  VCFAutomationDeploymentOverview,
-  VCFAutomationDeploymentDetails,
-  VCFAutomationVSphereVMOverview,
-  VCFAutomationVSphereVMDetails,
-  VCFAutomationGenericResourceOverview,
-  VCFAutomationGenericResourceDetails,
-  VCFAutomationProjectOverview,
-  VCFAutomationProjectDetails,
-} from '@terasky/backstage-plugin-vcf-automation';
-import { Entity } from '@backstage/catalog-model';
+!!! warning "Legacy frontend system no longer supported"
+    The legacy frontend system exports (the `createPlugin`-based `vcfAutomationPlugin` and the
+    `VcfAutomation*` routable extensions) and the `rootRouteRef` export have been removed. This is a
+    breaking change: apps on the legacy frontend system must migrate to the new frontend system to
+    use this plugin. The `/alpha` entry point still works and re-exports the main entry point, but
+    new code should import from `@terasky/backstage-plugin-vcf-automation`.
 
-// For VSphere VMs
-const vcfAutomationVSphereVMPage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3} alignItems="stretch">
-        <Grid item md={6}>
-          <EntityAboutCard variant="gridItem" />
-        </Grid>
-        <Grid item md={6}>
-          <VCFAutomationVSphereVMOverview />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/vcf-automation" title="VCF Automation">
-      <VCFAutomationVSphereVMDetails />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+## Provided Extensions
 
-// Add to your component page switch
-const componentPage = (
-  <EntitySwitch>
-    <EntitySwitch.Case if={isComponentType('Cloud.vSphere.Machine')}>
-      {vcfAutomationVSphereVMPage}
-    </EntitySwitch.Case>
-    // ... other cases
-  </EntitySwitch>
-);
+| Extension | Kind | Shown for | Tab path |
+|-----------|------|-----------|----------|
+| `vcfAutomationApi` | API | - | - |
+| `vcfDeploymentOverviewCard` / `vcfDeploymentContent` | Entity card / tab "VCF Deployment Details" | `spec.type: vcf-automation-deployment` | `/vcf-automation-deployment` |
+| `vcfVSphereVMOverviewCard` / `vcfVSphereVMContent` | Entity card / tab "VCF vSphere VM Details" | `spec.type: Cloud.vSphere.Machine` (case-insensitive) | `/vcf-automation-vsphere-vm` |
+| `vcfProjectOverviewCard` / `vcfProjectContent` | Entity card / tab "VCF Project Details" | `spec.type: vcf-automation-project` | `/vcf-automation-project` |
+| `vcfGenericResourceOverviewCard` / `vcfGenericResourceContent` | Entity card / tab "VCF Generic Resource Details" | `kind: Resource` with tag `vcf-automation-resource` | `/vcf-automation-generic-resource` |
+| `vcfCCINamespaceOverviewCard` / `vcfCCINamespaceContent` | Entity card / tab "VCF CCI Namespace Details" | `spec.type: CCI.Supervisor.Namespace` (case-insensitive) | `/vcf-automation-cci-namespace` |
+| `vcfCCIResourceOverviewCard` / `vcfCCIResourceContent` | Entity card / tab "VCF CCI Resource Details" | `spec.type: CCI.Supervisor.Resource` (case-insensitive) | `/vcf-automation-cci-resource` |
 
-// For VCF Deployments
-const hasVcfAutomationDeploymentStatus = (entity: Entity): boolean => 
-  Boolean(entity.metadata?.annotations?.['terasky.backstage.io/vcf-automation-deployment-status']);
-
-const vcfAutomationDeploymentPage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3} alignItems="stretch">
-        <Grid item md={6}>
-          <VCFAutomationDeploymentOverview />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/vcf-automation" title="VCF Automation">
-      <VCFAutomationDeploymentDetails />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-
-// For Generic Resources
-const hasVcfAutomationResourceType = (entity: Entity): boolean => 
-  Boolean(entity.metadata?.annotations?.['terasky.backstage.io/vcf-automation-resource-type']);
-
-const vcfAutomationGenericResourcePage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3} alignItems="stretch">
-        <Grid item md={6}>
-          <VCFAutomationGenericResourceOverview />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/vcf-automation" title="VCF Automation">
-      <VCFAutomationGenericResourceDetails />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-
-// For Projects (in Domain page)
-const domainPage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3} alignItems="stretch">
-        <Grid item md={6}>
-          <VCFAutomationProjectOverview />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/vcf-automation" title="VCF Automation">
-      <VCFAutomationProjectDetails />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-
-// Add a Resources Page
-const resourcePage = (
-  <EntitySwitch>
-    <EntitySwitch.Case if={hasVcfAutomationResourceType}>
-      {vcfAutomationGenericResourcePage}
-    </EntitySwitch.Case>
-    <EntitySwitch.Case>
-      {defaultEntityPage}
-    </EntitySwitch.Case>
-  </EntitySwitch>
-);
-
-// CCI Component Pages (New in latest version)
-const cciNamespacePage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3} alignItems="stretch">
-        <Grid item md={6}>
-          <VCFAutomationCCINamespaceOverview />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/details" title="Details">
-      <VCFAutomationCCINamespaceDetails />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-
-const cciResourcePage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/" title="Overview">
-      <Grid container spacing={3} alignItems="stretch">
-        <Grid item md={6}>
-          <VCFAutomationCCIResourceOverview />
-        </Grid>
-      </Grid>
-    </EntityLayout.Route>
-    <EntityLayout.Route path="/details" title="Details">
-      <VCFAutomationCCIResourceDetails />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-
-// Component Page with CCI Support
-const componentPage = (
-  <EntitySwitch>
-    <EntitySwitch.Case if={isComponentType('CCI.Supervisor.Namespace')}>
-      {cciNamespacePage}
-    </EntitySwitch.Case>
-    <EntitySwitch.Case if={isComponentType('CCI.Supervisor.Resource')}>
-      {cciResourcePage}
-    </EntitySwitch.Case>
-    <EntitySwitch.Case if={hasVcfAutomationVSphereVMType}>
-      {vcfAutomationVSphereVMPage}
-    </EntitySwitch.Case>
-    <EntitySwitch.Case>
-      {defaultEntityPage}
-    </EntitySwitch.Case>
-  </EntitySwitch>
-);
-
-// Update the entityPage constant to include all pages
-export const entityPage = (
-  <EntitySwitch>
-    <EntitySwitch.Case if={isKind('component')} children={componentPage} />
-    <EntitySwitch.Case if={isKind('resource')} children={resourcePage} />
-    <EntitySwitch.Case if={isKind('domain')} children={domainPage} />
-    <EntitySwitch.Case if={isKind('system')} children={systemPage} />
-    // ... other cases
-  </EntitySwitch>
-);
-```
-
-### CCI Component Type Checks
-
-Add the following helper functions for CCI component type checking:
-
-```typescript
-import { Entity } from '@backstage/catalog-model';
-
-export const isComponentType = (type: string) => (entity: Entity) =>
-  entity?.kind === 'Component' && entity.spec?.type === type;
-```
+Each extension can be disabled or reconfigured through the `app.extensions` section of `app-config.yaml`.
 
 ## Available Components Summary
 
-The VCF Automation frontend plugin now provides the following components:
+The underlying React components are still exported from the main entry point for use in your own extensions:
 
 ### Traditional Components
 - `VCFAutomationDeploymentOverview` & `VCFAutomationDeploymentDetails` - For VCF deployments
@@ -253,7 +71,7 @@ The VCF Automation frontend plugin now provides the following components:
 - `VCFAutomationGenericResourceOverview` & `VCFAutomationGenericResourceDetails` - For generic resources
 - `VCFAutomationProjectOverview` & `VCFAutomationProjectDetails` - For VCF projects
 
-### CCI Components (New)
+### CCI Components
 - `VCFAutomationCCINamespaceOverview` & `VCFAutomationCCINamespaceDetails` - For CCI Supervisor Namespaces
 - `VCFAutomationCCIResourceOverview` & `VCFAutomationCCIResourceDetails` - For CCI Supervisor Resources
 - `VCFAutomationVMPowerManagement` - For VM power management (automatically included in CCI resource overview for VMs)
@@ -297,25 +115,6 @@ The permission is defined in the `vcf-automation-common` plugin and automaticall
 ### Usage
 
 The power management component is automatically included in `VCFAutomationCCIResourceOverview` for VirtualMachine entities in all-apps organizations. No additional configuration is required.
-
-## New Frontend System Support (Alpha)
-
-The plugin now supports the new frontend system available in the `/alpha` export. To use this:
-
-```typescript
-import { createApp } from '@backstage/frontend-defaults';
-import { vcfAutomationPlugin } from '@terasky/backstage-plugin-vcf-automation/alpha';
-
-export default createApp({
-  features: [
-    ...
-    vcfAutomationPlugin,
-    ...
-  ],
-});
-```
-
-This replaces the need for manual route configuration in `EntityPage.tsx` and other files. The plugin will be automatically integrated into the appropriate entity pages.
 
 ## What's Next?
 

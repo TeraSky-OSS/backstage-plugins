@@ -129,4 +129,26 @@ describe('templateValidator', () => {
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.some(e => e.message.toLowerCase().includes('name'))).toBe(true);
   });
+
+  it('interpolates values into the default English messages', () => {
+    const invalidState: TemplateBuilderState = {
+      ...validState,
+      parameters: [
+        { ...validState.parameters[0], required: ['name', 'missing'] },
+      ],
+    };
+    const errors = validateTemplate(invalidState);
+    expect(errors.map(e => e.message)).toContain(
+      'Required field "missing" is not defined in properties',
+    );
+  });
+
+  it('uses the given translator for messages', () => {
+    const invalidState: TemplateBuilderState = {
+      ...validState,
+      metadata: { ...validState.metadata, name: '' },
+    };
+    const errors = validateTemplate(invalidState, key => `translated:${key}`);
+    expect(errors.map(e => e.message)).toContain('translated:nameRequired');
+  });
 });

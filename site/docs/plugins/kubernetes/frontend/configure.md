@@ -2,22 +2,6 @@
 
 This guide covers the configuration options available for the Kubernetes Resources frontend plugin.
 
-## New Frontend System Configuration (Alpha)
-
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected:
-
-```yaml
-kubernetesResources:
-  # Whether to enable permission checks
-  enablePermissions: true
-  # If using a non default annotation prefix in the kubernetes ingestor set this to the value from the kubernetes ingestor as well
-  annotationPrefix: terasky.backstage.io
-  # Maximum concurrent requests to Kubernetes API
-  concurrency: 10
-```
-
-The plugin will be automatically integrated into the appropriate entity pages without requiring manual route configuration.
-
 ## Configuration File
 
 The plugin is configured through your `app-config.yaml`. Here's a comprehensive example:
@@ -57,73 +41,21 @@ export default async function createRouter(
 }
 ```
 
-## Component Configuration
+## Entity Content Tabs
 
-### KubernetesResourcesPage Props
+The plugin adds two tabs, grouped under **Kubernetes**, to entities that carry the Kubernetes resource annotations (see `isKubernetesResourcesAvailable`):
 
-```typescript
-interface KubernetesResourcesPageProps {
-  // Optional: Default cluster selection
-  defaultCluster?: string;
-  
-  // Optional: Default namespace
-  defaultNamespace?: string;
-  
-  // Optional: Resource types to show
-  resourceTypes?: string[];
-  
-  // Optional: Refresh interval in seconds
-  refreshInterval?: number;
-}
-```
+| Extension ID | Tab | Path |
+|---|---|---|
+| `entity-content:kubernetes-resources/kubernetes-resources.content` | Resource Table: resources, filtering, details, YAML and events | `/kubernetes-resources` |
+| `entity-content:kubernetes-resources/kubernetes-resources.graph` | Resource Graph: dependency graph with zoom, pan and resource details on click | `/kubernetes-resources-graph` |
 
-### KubernetesResourceGraph Props
+To hide one of the tabs, disable its extension in `app-config.yaml`:
 
-```typescript
-interface KubernetesResourceGraphProps {
-  // Optional: Graph layout direction
-  direction?: 'TB' | 'LR';
-  
-  // Optional: Node spacing
-  nodeSpacing?: number;
-  
-  // Optional: Edge routing
-  edgeRouting?: 'bezier' | 'straight';
-  
-  // Optional: Auto-refresh interval
-  refreshInterval?: number;
-}
-```
-
-## Integration Examples
-
-### Basic Page Integration
-
-```typescript
-import { KubernetesResourcesPage } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
-
-const resourcesPage = (
-  <KubernetesResourcesPage
-    defaultCluster="production"
-    defaultNamespace="default"
-    refreshInterval={30}
-  />
-);
-```
-
-### Advanced Graph Integration
-
-```typescript
-import { KubernetesResourceGraph } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
-
-const graphPage = (
-  <KubernetesResourceGraph
-    direction="LR"
-    nodeSpacing={100}
-    edgeRouting="bezier"
-    refreshInterval={60}
-  />
-);
+```yaml
+app:
+  extensions:
+    - entity-content:kubernetes-resources/kubernetes-resources.graph: false
 ```
 
 ## Proxy Configuration
@@ -159,6 +91,89 @@ annotations:
   
   # Optional annotations
   terasky.backstage.io/kubernetes-resource-namespace: 'web-apps'
+```
+
+## Translations
+
+Every string the plugin shows (tab titles, table headings, buttons, panel titles,
+`aria-label`s and messages) comes from the `kubernetesResourcesTranslationRef`
+translation ref, whose id is `kubernetes-resources`. The plugin ships English
+only. To translate it, or to change some of the English wording, add a
+translation extension to your app:
+
+```ts
+// packages/app/src/translations/kubernetesResources.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { kubernetesResourcesTranslationRef } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
+
+export const kubernetesResourcesTranslations = TranslationBlueprint.make({
+  name: 'kubernetes-resources-de',
+  params: {
+    resource: createTranslationResource({
+      ref: kubernetesResourcesTranslationRef,
+      translations: {
+        de: () => import('./kubernetesResources-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/kubernetesResources-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { kubernetesResourcesTranslationRef } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
+
+export default createTranslationMessages({
+  ref: kubernetesResourcesTranslationRef,
+  messages: {
+    'entityContent.tableTitle': 'Ressourcentabelle',
+    'resourceTable.title': 'Kubernetes-Ressourcen',
+    'detailsPanel.downloadYamlButton': 'YAML herunterladen',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [kubernetesResourcesTranslations] })`
+in the app's `features`. Keys you leave out keep their English text. The full
+list of keys and their default messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/kubernetes-resources/src/translation.ts).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { kubernetesResourcesTranslationRef } from '@terasky/backstage-plugin-kubernetes-resources-frontend';
+
+export const kubernetesResourcesWording = TranslationBlueprint.make({
+  name: 'kubernetes-resources-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: kubernetesResourcesTranslationRef,
+      messages: {
+        'entityContent.tableTitle': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
 ```
 
 ## Best Practices

@@ -11,21 +11,58 @@ import { compatWrapper } from '@backstage/core-compat-api';
 import { Sidebar } from '@backstage/core-components';
 import { NavContentBlueprint } from '@backstage/plugin-app-react';
 import { SidebarLogo } from './SidebarLogo';
-import CreateComponentIcon from '@material-ui/icons/AddCircleOutline';
-import MenuIcon from '@material-ui/icons/Menu';
-import SearchIcon from '@material-ui/icons/Search';
 import { Administration } from '@backstage-community/plugin-rbac';
-import LibraryBooks from '@material-ui/icons/LibraryBooks';
-import EditIcon from '@material-ui/icons/Edit';
-import ListIcon from '@material-ui/icons/List';
-// import AddCircleIcon from '@material-ui/icons/AddCircle';
 import { SiKubernetes } from "react-icons/si";
 import { FaCloud, FaObjectGroup, FaProjectDiagram, FaServer } from "react-icons/fa";
 import { SiOpenapiinitiative } from "react-icons/si";
-import { Typography } from '@material-ui/core';
-import SchoolIcon from '@material-ui/icons/School';
+import { Text } from '@backstage/ui';
+import {
+  RemixiconComponentType,
+  RiAddCircleLine,
+  RiBookOpenLine,
+  RiGraduationCapLine,
+  RiListUnordered,
+  RiMenuLine,
+  RiPencilLine,
+  RiSearchLine,
+} from '@remixicon/react';
 import { SidebarSearchModal } from '@backstage/plugin-search';
 import { UserSettingsSignInAvatar, Settings as SidebarSettings } from '@backstage/plugin-user-settings';
+
+// The legacy sidebar takes icon components that accept MUI's named font
+// sizes. Render RemixIcon icons at the sizes MUI's SvgIcon uses for them.
+const MUI_ICON_SIZES = {
+  small: '1.25rem',
+  medium: '1.5rem',
+  large: '2.1875rem',
+  inherit: '1em',
+} as const;
+const sidebarIcon = (Icon: RemixiconComponentType) => {
+  const SidebarIcon = ({ fontSize = 'medium' }: { fontSize?: keyof typeof MUI_ICON_SIZES }) => (
+    <Icon size={MUI_ICON_SIZES[fontSize]} />
+  );
+  return SidebarIcon;
+};
+const CreateComponentIcon = sidebarIcon(RiAddCircleLine);
+const LibraryBooks = sidebarIcon(RiBookOpenLine);
+const SchoolIcon = sidebarIcon(RiGraduationCapLine);
+const ListIcon = sidebarIcon(RiListUnordered);
+const MenuIcon = sidebarIcon(RiMenuLine);
+const EditIcon = sidebarIcon(RiPencilLine);
+const SearchIcon = sidebarIcon(RiSearchLine);
+
+/** A bold section label inside a sidebar submenu. */
+const SubmenuHeading = ({ children }: { children: string }) => (
+  <Text
+    as="p"
+    variant="body-small"
+    weight="bold"
+    // The legacy submenu sets its own (dark) background and foreground colour.
+    style={{ padding: '32px 16px 16px 16px', color: 'inherit' }}
+  >
+    {children}
+  </Text>
+);
 
 export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavContentBlueprint.make({
   params: {
@@ -66,9 +103,7 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
         {/* Global nav, not org-specific */}
         <SidebarItem icon={ListIcon} text="Catalog" to={catalogHref}>
           <SidebarSubmenu title="Catalog">
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Application Components
-            </Typography>
+            <SubmenuHeading>Application Components</SubmenuHeading>
             <SidebarSubmenuItem
               title="Domains"
               to={`${catalogHref}?filters[kind]=domain`}
@@ -91,9 +126,7 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
               icon={ListIcon}
             />
             <SidebarDivider />
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Documentation
-            </Typography>
+            <SubmenuHeading>Documentation</SubmenuHeading>
             <SidebarSubmenuItem icon={LibraryBooks} to="docs" title="Tech Docs" />
             <SidebarSubmenuItem
               title="API Docs"
@@ -101,9 +134,7 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
               icon={ListIcon}
             />
             <SidebarDivider />
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              User Management
-            </Typography>
+            <SubmenuHeading>User Management</SubmenuHeading>
             <SidebarSubmenuItem
               title="Groups"
               to={`${catalogHref}?filters[kind]=group`}
@@ -115,9 +146,7 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
               icon={ListIcon}
             />
             <SidebarDivider />
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Additional Resources
-            </Typography>
+            <SubmenuHeading>Additional Resources</SubmenuHeading>
             <SidebarSubmenuItem
               title="Templates"
               to={`${catalogHref}?filters[kind]=template`}
@@ -133,32 +162,24 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
         </SidebarItem>
         <SidebarItem icon={SiKubernetes} text="Kubernetes">
           <SidebarSubmenu title="Kubernetes">
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Core Kubernetes
-            </Typography>
+            <SubmenuHeading>Core Kubernetes</SubmenuHeading>
             <SidebarSubmenuItem title="Namespaces" to={`${catalogHref}?filters[kind]=system&filters[type]=kubernetes-namespace`} icon={SiKubernetes} />
             <SidebarSubmenuItem title="Workloads" to={`${catalogHref}?filters[kind]=component&filters[type]=service`} icon={SiKubernetes} />
             <SidebarSubmenuItem title="CRDs" to={`${catalogHref}?filters[kind]=api&filters[tags]=crd`} icon={SiOpenapiinitiative} />
             <SidebarDivider />
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Crossplane
-            </Typography>
+            <SubmenuHeading>Crossplane</SubmenuHeading>
 
             <SidebarSubmenuItem title="Claims" to={`${catalogHref}?filters[kind]=component&filters[type]=crossplane-claim`} icon={SiKubernetes} />
             <SidebarSubmenuItem title="Composites" to={`${catalogHref}?filters[kind]=component&filters[type]=crossplane-xr`} icon={SiKubernetes} />
             <SidebarSubmenuItem title="XRDs" to={`${catalogHref}?filters[kind]=api&filters[tags]=crossplane`} icon={SiOpenapiinitiative} />
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              KRO
-            </Typography>
+            <SubmenuHeading>KRO</SubmenuHeading>
             <SidebarSubmenuItem title="Instances" to={`${catalogHref}?filters[kind]=component&filters[type]=kro-instance`} icon={SiKubernetes} />
             <SidebarSubmenuItem title="RGDs" to={`${catalogHref}?filters[kind]=api&filters[tags]=kro`} icon={SiOpenapiinitiative} />
           </SidebarSubmenu>
         </SidebarItem>
         <SidebarItem icon={SiKubernetes} text="Spectro" to={spectroDeployHref}>
           <SidebarSubmenu title="Spectro Cloud">
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Spectro Cloud Palette
-            </Typography>
+            <SubmenuHeading>Spectro Cloud Palette</SubmenuHeading>
             <SidebarSubmenuItem
               title="Clusters"
               to={spectroClustersHref}
@@ -172,15 +193,13 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
             {/* <SidebarSubmenuItem
               title="Create Cluster"
               to={spectroDeployHref}
-              icon={AddCircleIcon}
+              icon={CreateComponentIcon}
             /> */}
           </SidebarSubmenu>
         </SidebarItem>
         <SidebarItem icon={FaCloud} text="VCF Automation">
           <SidebarSubmenu title="VCF Automation">
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              VCF Automation
-            </Typography>
+            <SubmenuHeading>VCF Automation</SubmenuHeading>
             <SidebarSubmenuItem title="Projects" to={`${catalogHref}?filters[kind]=domain&filters[type]=vcf-automation-project`} icon={FaProjectDiagram} />
             <SidebarSubmenuItem title="Deployments" to={`${catalogHref}?filters[kind]=system&filters[type]=vcf-automation-deployment`} icon={FaObjectGroup} />
             <SidebarSubmenuItem title="vSphere VMs" to={`${catalogHref}?filters[kind]=component&filters[type]=cloud.vsphere.machine`} icon={FaServer} />
@@ -191,9 +210,7 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
         </SidebarItem>
         <SidebarItem icon={CreateComponentIcon} text="Scaffolder">
           <SidebarSubmenu title="Scaffolder">
-            <Typography variant="subtitle2" style={{ padding: '32px 16px 16px 16px', fontWeight: 'bold' }}>
-              Scaffolder
-            </Typography>
+            <SubmenuHeading>Scaffolder</SubmenuHeading>
             <SidebarSubmenuItem
               title="Create"
               to={scaffolderHref}

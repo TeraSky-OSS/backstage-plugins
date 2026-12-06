@@ -24,47 +24,33 @@ Install the plugin package:
 yarn --cwd packages/app add @terasky/backstage-plugin-scaleops-frontend
 ```
 
-### 3. Add to Entity Page
+### 3. Add the Plugin to Your App
 
-Modify your entity page configuration in `packages/app/src/components/catalog/EntityPage.tsx`:
-
-```typescript
-import { ScaleOpsDashboard, isScaleopsAvailable } from '@terasky/backstage-plugin-scaleops-frontend';
-
-const serviceEntityPage = (
-  <EntityLayout>
-    {/* ... other routes ... */}
-    
-    <EntityLayout.Route 
-      path="/scaleops" 
-      if={isScaleopsAvailable}
-      title="ScaleOps"
-    >
-      <ScaleOpsDashboard />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### 4. (Optional) Add Summary Card
-
-Add the ScaleOps card to your overview page:
+Add the plugin to the features of your app in `packages/app/src/App.tsx`:
 
 ```typescript
-import { ScaleopsCard } from '@terasky/backstage-plugin-scaleops-frontend';
+import { createApp } from '@backstage/frontend-defaults';
+import scaleopsPlugin from '@terasky/backstage-plugin-scaleops-frontend';
 
-const overviewContent = (
-  <Grid container spacing={3}>
-    {/* ... other cards ... */}
-    
-    <Grid item md={6}>
-      <ScaleopsCard />
-    </Grid>
-  </Grid>
-);
+export default createApp({
+  features: [
+    // ... other features
+    scaleopsPlugin,
+  ],
+});
 ```
 
-### 5. Configure Entity Annotations
+The plugin provides two extensions, both shown only for entities with the `backstage.io/kubernetes-label-selector` annotation (`isScaleopsAvailable`):
+
+- `entity-content:scaleops/scaleops.dashboard` - the "ScaleOps Dashboard" tab at `/scaleops`
+- `entity-card:scaleops/scaleops.overview` - the ScaleOps summary card on the entity overview page
+
+No manual route or entity page configuration is needed. If your app uses feature discovery, installing the package is enough.
+
+!!! warning "Legacy frontend system no longer supported"
+    The plugin supports the new frontend system only. The legacy frontend system exports (`createPlugin`-based `scaleopsPlugin`, and the `ScaleOpsDashboard` / `ScaleopsCard` components for `EntityPage.tsx`) were removed. This is a breaking change. The `/alpha` entry point still re-exports the plugin so existing imports keep working, but new code should import from the main entry point.
+
+### 4. Configure Entity Annotations
 
 Add the required annotation to your component entities in `catalog-info.yaml`:
 
@@ -79,24 +65,6 @@ spec:
   type: service
   lifecycle: production
 ```
-
-## New Frontend System Support (Alpha)
-
-The plugin supports the new frontend system available in the `/alpha` export:
-
-```typescript
-import { createApp } from '@backstage/frontend-defaults';
-import { scaleopsPlugin } from '@terasky/backstage-plugin-scaleops-frontend/alpha';
-
-export default createApp({
-  features: [
-    // ... other features
-    scaleopsPlugin,
-  ],
-});
-```
-
-This automatically integrates the plugin into appropriate entity pages without manual route configuration.
 
 ## Verification
 

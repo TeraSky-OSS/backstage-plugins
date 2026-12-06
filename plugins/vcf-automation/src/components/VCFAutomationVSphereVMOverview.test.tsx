@@ -1,8 +1,8 @@
 
 import { render, screen, waitFor } from '@testing-library/react';
 import { VCFAutomationVSphereVMOverview } from './VCFAutomationVSphereVMOverview';
-import { TestApiProvider } from '@backstage/test-utils';
-import { errorApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider, mockApis } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 
@@ -99,7 +99,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -115,7 +116,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -130,7 +132,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -146,7 +149,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -163,7 +167,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -180,7 +185,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -201,7 +207,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -218,7 +225,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -235,7 +243,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -256,7 +265,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -278,7 +288,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -299,7 +310,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>
@@ -314,7 +326,8 @@ describe('VCFAutomationVSphereVMOverview', () => {
     render(
       <TestApiProvider apis={[
         [vcfAutomationApiRef, mockApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.error, mockErrorApi],
+        mockApis.translation(),
       ]}>
         <VCFAutomationVSphereVMOverview />
       </TestApiProvider>

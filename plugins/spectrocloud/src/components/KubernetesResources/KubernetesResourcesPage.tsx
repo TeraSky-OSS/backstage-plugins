@@ -1,6 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import { Alert, Box, Flex, Text } from '@backstage/ui';
@@ -10,11 +14,13 @@ import { FilterBar } from './FilterBar';
 import { FlatGroupedView } from './FlatGroupedView';
 import { getClusterName, applyFilters } from './utils';
 import styles from './KubernetesResources.module.css';
+import { spectroCloudTranslationRef } from '../../translation';
 
 export const KubernetesResourcesPage: React.FC = () => {
   const { entity: clusterEntity } = useEntity();
   const catalogApi = useApi(catalogApiRef);
-  const configApi = useApi(configApiRef);
+  const configApi = useApi(coreApis.config);
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
 
   const [entities, setEntities] = useState<Entity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +48,7 @@ export const KubernetesResourcesPage: React.FC = () => {
   useEffect(() => {
     const fetchEntities = async () => {
       if (!clusterName) {
-        setError('Could not determine cluster name from entity');
+        setError(t('kubernetesResources.page.errors.noClusterName'));
         setLoading(false);
         return;
       }
@@ -79,14 +85,14 @@ export const KubernetesResourcesPage: React.FC = () => {
         );
         setEntities(allEntities);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch entities');
+        setError(err instanceof Error ? err.message : t('kubernetesResources.page.errors.fetchFailed'));
       } finally {
         setLoading(false);
       }
     };
 
     fetchEntities();
-  }, [clusterName, catalogApi]);
+  }, [clusterName, catalogApi, t]);
 
   // Apply filters
   const filteredEntities = useMemo(() => {
@@ -109,7 +115,7 @@ export const KubernetesResourcesPage: React.FC = () => {
     return (
       <Alert
         status="warning"
-        description="Could not determine cluster name from entity annotations or tags."
+        description={t('kubernetesResources.page.noClusterNameWarning')}
       />
     );
   }
@@ -117,10 +123,10 @@ export const KubernetesResourcesPage: React.FC = () => {
   const resourcesContent = filteredEntities.length === 0 ? (
     <Box className={styles.emptyState}>
       <Text variant="title-small" weight="bold">
-        No matches found
+        {t('kubernetesResources.page.noMatches.title')}
       </Text>
       <Text color="secondary">
-        No resources match the selected filters. Try adjusting your filter criteria.
+        {t('kubernetesResources.page.noMatches.description')}
       </Text>
     </Box>
   ) : (
@@ -135,10 +141,14 @@ export const KubernetesResourcesPage: React.FC = () => {
       {/* Header */}
       <Box mb="6">
         <Text variant="title-medium" weight="bold">
-          Kubernetes Resources
+          {t('kubernetesResources.page.title')}
         </Text>
         <Text color="secondary">
-          Cluster: <strong>{clusterName}</strong> • Total: {entities.length} • Filtered: {filteredEntities.length}
+          {t('kubernetesResources.page.summary', {
+            cluster: <strong>{clusterName}</strong>,
+            total: String(entities.length),
+            filtered: String(filteredEntities.length),
+          })}
         </Text>
       </Box>
 
@@ -154,13 +164,15 @@ export const KubernetesResourcesPage: React.FC = () => {
       {entities.length === 0 ? (
         <Box className={styles.emptyState}>
           <Text variant="title-small" weight="bold">
-            No resources found
+            {t('kubernetesResources.page.noResources.title')}
           </Text>
           <Text color="secondary">
-            No Kubernetes resources are ingested for cluster <strong>{clusterName}</strong>.
+            {t('kubernetesResources.page.noResources.description', {
+              cluster: <strong>{clusterName}</strong>,
+            })}
           </Text>
           <Text color="secondary" style={{ marginTop: 'var(--bui-space-2)', display: 'block' }}>
-            Make sure the kubernetes-ingestor is configured for this cluster.
+            {t('kubernetesResources.page.noResources.hint')}
           </Text>
         </Box>
       ) : resourcesContent}

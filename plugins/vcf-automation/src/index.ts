@@ -1,11 +1,28 @@
-export { vcfAutomationPlugin } from './plugin';
+export {
+  default,
+  vcfAutomationPlugin,
+  vcfAutomationApi,
+  vcfDeploymentOverviewCard,
+  vcfDeploymentContent,
+  vcfVSphereVMOverviewCard,
+  vcfVSphereVMContent,
+  vcfProjectOverviewCard,
+  vcfProjectContent,
+  vcfGenericResourceOverviewCard,
+  vcfGenericResourceContent,
+  vcfCCINamespaceOverviewCard,
+  vcfCCINamespaceContent,
+  vcfCCIResourceOverviewCard,
+  vcfCCIResourceContent,
+} from './plugin';
+export { vcfAutomationTranslationRef } from './translation';
 export { VCFAutomationVSphereVMOverview } from './components/VCFAutomationVSphereVMOverview';
 export { VCFAutomationProjectOverview } from './components/VCFAutomationProjectOverview';
 export { VCFAutomationProjectDetails } from './components/VCFAutomationProjectDetails';
 export { VCFAutomationDeploymentDetails } from './components/VCFAutomationDeploymentDetails';
 export { VCFAutomationVSphereVMDetails } from './components/VCFAutomationVSphereVMDetails';
 export { VCFAutomationGenericResourceDetails } from './components/VCFAutomationGenericResourceDetails';
-export { VCFAutomationGenericResourceOverview } from './components/VCFAutomationGenericResourceOverview'; 
+export { VCFAutomationGenericResourceOverview } from './components/VCFAutomationGenericResourceOverview';
 export { VCFAutomationDeploymentOverview } from './components/VCFAutomationDeploymentOverview';
 export { VCFAutomationCCINamespaceOverview } from './components/VCFAutomationCCINamespaceOverview';
 export { VCFAutomationCCIResourceOverview } from './components/VCFAutomationCCIResourceOverview';
@@ -16,11 +33,6 @@ export { VCFAutomationVMPowerManagement } from './components/VCFAutomationVMPowe
 // API exports
 export { vcfAutomationApiRef, VcfAutomationClient } from './api/VcfAutomationClient';
 export type { VcfAutomationApi } from './api/VcfAutomationClient';
-
-// Route exports
-export {
-  rootRouteRef,
-} from './routes';
 
 // Type exports
 export type {

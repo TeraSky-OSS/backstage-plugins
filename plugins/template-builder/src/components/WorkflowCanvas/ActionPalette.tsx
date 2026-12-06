@@ -13,6 +13,8 @@ import {
 import { RiSearchLine } from '@remixicon/react';
 import type { AvailableAction } from '../../types';
 import styles from './ActionPalette.module.css';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { templateBuilderTranslationRef } from '../../translation';
 
 export interface ActionPaletteProps {
   actions: AvailableAction[];
@@ -21,6 +23,7 @@ export interface ActionPaletteProps {
 
 export function ActionPalette(props: ActionPaletteProps) {
   const { actions, onActionDragStart } = props;
+  const { t } = useTranslationRef(templateBuilderTranslationRef);
   const [searchQuery, setSearchQuery] = useState('');
 
   const categorizedActions = useMemo(() => {
@@ -34,7 +37,7 @@ export function ActionPalette(props: ActionPaletteProps) {
     const categories = new Map<string, AvailableAction[]>();
 
     filtered.forEach(action => {
-      const category = action.category || 'Other';
+      const category = action.category || t('actionCategories.other');
       if (!categories.has(category)) {
         categories.set(category, []);
       }
@@ -45,7 +48,7 @@ export function ActionPalette(props: ActionPaletteProps) {
       name,
       actions: categoryActions,
     }));
-  }, [actions, searchQuery]);
+  }, [actions, searchQuery, t]);
 
   const handleDragStart = (action: AvailableAction) => (event: React.DragEvent) => {
     event.dataTransfer.effectAllowed = 'move';
@@ -57,19 +60,19 @@ export function ActionPalette(props: ActionPaletteProps) {
     <Card className={styles.root}>
       <Box className={styles.header}>
         <Text variant="title-x-small" as="h2">
-          Actions
+          {t('actionPalette.title')}
         </Text>
         <Box className={styles.searchBox} mt="2">
           <TextField
             size="small"
-            placeholder="Search actions..."
+            placeholder={t('actionPalette.searchPlaceholder')}
             icon={<RiSearchLine />}
             value={searchQuery}
             onChange={setSearchQuery}
           />
         </Box>
         <Text variant="body-x-small" color="secondary">
-          Drag actions to the canvas
+          {t('actionPalette.dragHint')}
         </Text>
       </Box>
 
@@ -109,7 +112,9 @@ export function ActionPalette(props: ActionPaletteProps) {
         ) : (
           <Box className={styles.emptyState}>
             <Text variant="body-small">
-              {searchQuery ? 'No actions found' : 'Loading actions...'}
+              {searchQuery
+                ? t('actionPalette.noResults')
+                : t('actionPalette.loading')}
             </Text>
           </Box>
         )}

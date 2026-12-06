@@ -1,0 +1,67 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.overlay[data-entering] {
+  animation: fade-in 200ms ease-out;
+}
+
+.overlay[data-exiting] {
+  animation: fade-in 150ms ease-in reverse;
+}
+
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 100vw;
+  overflow-y: auto;
+  background: var(--bui-bg-app);
+  color: var(--bui-fg-primary);
+  border-left: 1px solid var(--bui-border-1);
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.2);
+}
+
+.panel[data-entering] {
+  animation: slide-in 200ms ease-out;
+}
+
+.panel[data-exiting] {
+  animation: slide-in 150ms ease-in reverse;
+}
+
+.dialog {
+  outline: none;
+  min-height: 100%;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-entering],
+  .overlay[data-exiting],
+  .panel[data-entering],
+  .panel[data-exiting] {
+    animation: none;
+  }
+}

@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Progress } from '@backstage/core-components';
 import { Alert, Flex, Select } from '@backstage/ui';
 import { FieldExtensionComponentProps } from '@backstage/plugin-scaffolder-react';
 import { terraformScaffolderApiRef } from '../api/TerraformScaffolderApi';
-import { TerraformModuleReference, TerraformVariable } from '../types';
-import { TerraformModuleData } from '../plugin';
+import { terraformScaffolderTranslationRef } from '../translation';
+import { TerraformModuleData, TerraformModuleReference, TerraformVariable } from '../types';
 import { RJSFSchema } from '@rjsf/utils';
 import { withTheme } from '@rjsf/core';
 
@@ -18,6 +18,8 @@ interface ExtendedRJSFSchema extends RJSFSchema {
 }
 
 const Form = withTheme(MuiTheme);
+
+type ErrorKey = 'loadModulesFailed' | 'loadVariablesFailed' | 'fetchVersionsFailed';
 
 // Convert Terraform type to JSON Schema type
 function convertTerraformTypeToJsonSchema(variable: TerraformVariable): RJSFSchema {
@@ -177,8 +179,9 @@ export const TerraformModuleForm = ({
   formData,
 }: FieldExtensionComponentProps<TerraformModuleData>): JSX.Element => {
   const api = useApi(terraformScaffolderApiRef);
+  const { t } = useTranslationRef(terraformScaffolderTranslationRef);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<ErrorKey>();
   const [modules, setModules] = useState<TerraformModuleReference[]>([]);
   const [schema, setSchema] = useState<ExtendedRJSFSchema | null>(null);
   const [selectedModule, setSelectedModule] = useState<TerraformModuleReference | null>(null);
@@ -191,7 +194,7 @@ export const TerraformModuleForm = ({
         setModules(moduleRefs);
         setError(undefined);
       } catch (err) {
-        setError('Failed to load module references');
+        setError('loadModulesFailed');
       } finally {
         setLoading(false);
       }
@@ -216,7 +219,7 @@ export const TerraformModuleForm = ({
         setSelectedModule(moduleRef);
         setError(undefined);
       } catch (err) {
-        setError('Failed to load module variables');
+        setError('loadVariablesFailed');
       } finally {
         setLoading(false);
       }
@@ -253,7 +256,7 @@ export const TerraformModuleForm = ({
           variableDefinitions: '',
         });
       } catch (err) {
-        setError('Failed to fetch module versions');
+        setError('fetchVersionsFailed');
       } finally {
         setLoading(false);
       }
@@ -294,7 +297,7 @@ export const TerraformModuleForm = ({
   }
 
   if (error) {
-    return <Alert status="danger" description={error} />;
+    return <Alert status="danger" description={t(`errors.${error}`)} />;
   }
 
   const selectedModuleRef = modules.find(m => m.name === formData?.module);
@@ -303,17 +306,17 @@ export const TerraformModuleForm = ({
   return (
     <Flex direction="column" gap="4" mt="4">
       <Select
-        label="Terraform Module"
-        selectedKey={formData?.module || null}
-        onSelectionChange={key => handleModuleChange(key as string)}
+        label={t('form.moduleLabel')}
+        value={formData?.module || null}
+        onChange={key => handleModuleChange(key as string)}
         options={modules.map(module => ({ id: module.name, label: module.name }))}
       />
 
       {formData?.module && availableVersions.length > 0 && (
         <Select
-          label="Version"
-          selectedKey={selectedVersion || null}
-          onSelectionChange={key => handleVersionChange(key as string)}
+          label={t('form.versionLabel')}
+          value={selectedVersion || null}
+          onChange={key => handleVersionChange(key as string)}
           options={availableVersions.map(version => ({ id: version, label: version }))}
         />
       )}

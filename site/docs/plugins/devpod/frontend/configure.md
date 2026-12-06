@@ -2,16 +2,7 @@
 
 This guide covers the configuration options for the DevPod frontend plugin.
 
-## New Frontend System Configuration (Alpha)
-
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The configuration in `app-config.yaml` is still respected:
-
-```yaml
-devpod:
-  defaultIDE: vscode  # Optional: Set your organization's default IDE
-```
-
-The plugin will be automatically integrated into the appropriate entity pages without requiring manual route configuration.
+The plugin supports only the new frontend system; the legacy frontend system is no longer supported. Its card is added to matching entity pages automatically, and the configuration below in `app-config.yaml` is respected.
 
 ## Basic Configuration
 
@@ -46,30 +37,106 @@ Supported values:
 - `cursor` - Cursor
 - `jupyternotebook` - Jupyter Notebook
 
-## Component Customization
+## Extension Customization
 
-### Grid Placement
+The plugin provides one extension, the entity card `entity-card:devpod/devpod`. Disable it or narrow where it is shown under `app.extensions` in `app-config.yaml`:
 
-You can customize where the DevPod component appears in your entity overview page by adjusting its grid placement:
-
-```typescript
-<Grid item md={6} xs={12}>  // Adjust size as needed
-  <DevpodComponent />
-</Grid>
+```yaml
+app:
+  extensions:
+    # Show the card only on services
+    - entity-card:devpod/devpod:
+        config:
+          filter:
+            spec.type: service
+    # Or hide it entirely
+    # - entity-card:devpod/devpod: false
 ```
 
-### Conditional Rendering
+The `filter` setting replaces the default `isDevpodAvailable` check, so keep the `backstage.io/source-location` requirement in mind when you set it.
 
-The `isDevpodAvailable` condition can be combined with other checks:
+## Translations
 
-```typescript
-<EntitySwitch>
-  <EntitySwitch.Case if={e => isDevpodAvailable(e) && isGitRepository(e)}>
-    <Grid item md={6}>
-      <DevpodComponent />
-    </Grid>
-  </EntitySwitch.Case>
-</EntitySwitch>
+Every string the plugin shows (the card title, field labels, button text, `aria-label`s and messages) comes from the
+`devpodTranslationRef` translation ref, whose id is `devpod`.
+The plugin ships English only. To translate it, or to change some of the
+English wording, add a translation extension to your app:
+
+```ts
+// packages/app/src/translations/devpod.ts
+import { createTranslationResource } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { devpodTranslationRef } from '@terasky/backstage-plugin-devpod';
+
+export const devpodTranslations = TranslationBlueprint.make({
+  name: 'devpod-de',
+  params: {
+    resource: createTranslationResource({
+      ref: devpodTranslationRef,
+      translations: {
+        de: () => import('./devpod-de'),
+      },
+    }),
+  },
+});
+```
+
+```ts
+// packages/app/src/translations/devpod-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { devpodTranslationRef } from '@terasky/backstage-plugin-devpod';
+
+export default createTranslationMessages({
+  ref: devpodTranslationRef,
+  messages: {
+    'devpodCard.title': 'Remote-Entwicklung',
+    'devpodCard.openButton': 'Mit DevPod öffnen',
+    'devpodCard.noGitUrl': 'Keine Git-Quell-URL für diese Komponente gefunden',
+  },
+});
+```
+
+Then pass the extension to your app, for example with
+`createFrontendModule({ pluginId: 'app', extensions: [devpodTranslations] })`
+in the app's `features`. Keys you leave out keep their English text, and
+`{{placeholders}}` must be kept in your messages. Plural messages use
+i18next's `_one` / `_other` suffixes. The full list of keys and their default
+messages is in
+[`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/devpod-plugin/src/translation.ts).
+
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { devpodTranslationRef } from '@terasky/backstage-plugin-devpod';
+
+export const devpodWording = TranslationBlueprint.make({
+  name: 'devpod-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: devpodTranslationRef,
+      messages: {
+        'devpodCard.title': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
 ```
 
 ## Best Practices

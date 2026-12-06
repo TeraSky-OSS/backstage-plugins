@@ -17,18 +17,20 @@ This plugin is designed to be used with entities that have VCF Automation annota
 
 ## Usage
 
-### Adding the Explorer to an Entity Page
+### Adding the Plugin to Your App
 
-Add the `VCFOperationsExplorer` component as a tab to any entity that has VCF Automation annotations:
+The plugin supports only the new Backstage frontend system (the legacy frontend system is no longer supported). Add it to your app's `features`:
 
 ```tsx
-import { VCFOperationsExplorer } from '@terasky/backstage-plugin-vcf-operations';
+import { createApp } from '@backstage/frontend-defaults';
+import vcfOperationsPlugin from '@terasky/backstage-plugin-vcf-operations';
 
-// In your entity page
-<EntityLayout.Route path="/vcf-operations" title="Operations Metrics">
-  <VCFOperationsExplorer />
-</EntityLayout.Route>
+export default createApp({
+  features: [vcfOperationsPlugin],
+});
 ```
+
+The plugin registers the VCF Operations API and adds a "VCF Operations" entity tab (path `/vcf-operations`) to entities that have the `terasky.backstage.io/vcf-automation-resource-type` annotation. With feature discovery (`app.packages: all`) no code change is needed.
 
 ### Required Entity Annotations
 

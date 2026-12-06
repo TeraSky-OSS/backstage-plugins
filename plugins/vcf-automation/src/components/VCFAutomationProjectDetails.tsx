@@ -5,11 +5,11 @@ import {
   ResponseErrorPanel,
   StructuredMetadataTable,
   Table,
-  Link,
 } from '@backstage/core-components';
-import { Grid } from '@backstage/ui';
+import { Grid, Link } from '@backstage/ui';
 import useAsync from 'react-use/lib/useAsync';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { viewProjectDetailsPermission } from '@terasky/backstage-plugin-vcf-automation-common';
 import { usePermission } from '@backstage/plugin-permission-react';
@@ -33,6 +33,7 @@ export const VCFAutomationProjectDetails = () => {
   const { entity } = useEntity();
   const vcfAutomationApi = useApi(vcfAutomationApiRef);
   const catalogApi = useApi(catalogApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
   const projectId = entity.metadata.name;
   const instanceName = entity.metadata.annotations?.['terasky.backstage.io/vcf-automation-instance'];
 
@@ -79,7 +80,7 @@ export const VCFAutomationProjectDetails = () => {
         return {
           name: system.metadata.name,
           title: system.metadata.title || system.metadata.name,
-          owner: typeof owner === 'string' ? owner : 'N/A',
+          owner: typeof owner === 'string' ? owner : t('common.notApplicable'),
           vmCount: vms.items.length,
           resourceCount: resources.items.length,
           entityRef: `/catalog/${system.metadata.namespace || 'default'}/system/${system.metadata.name}`,
@@ -88,7 +89,7 @@ export const VCFAutomationProjectDetails = () => {
     );
 
     return deployments;
-  }, [projectId, allowed]);
+  }, [projectId, allowed, t]);
 
   if (projectError) {
     return <ResponseErrorPanel error={projectError} />;
@@ -99,15 +100,15 @@ export const VCFAutomationProjectDetails = () => {
   }
 
   if (!projectId) {
-    return <InfoCard title="No project ID found">This entity is not associated with a VCF project.</InfoCard>;
+    return <InfoCard title={t('projectDetails.noProjectIdTitle')}>{t('projectDetails.noProjectIdMessage')}</InfoCard>;
   }
 
   if (!allowed) {
-    return <InfoCard title="Permission Denied">You don't have permission to view project details.</InfoCard>;
+    return <InfoCard title={t('common.permissionDenied')}>{t('projectOverview.noPermission')}</InfoCard>;
   }
 
   if (!projectData) {
-    return <InfoCard title="No Data">No project details available.</InfoCard>;
+    return <InfoCard title={t('common.noData')}>{t('projectOverview.noDetails')}</InfoCard>;
   }
 
   const renderMemberTable = (members: ProjectMember[], title: string) => (
@@ -115,8 +116,8 @@ export const VCFAutomationProjectDetails = () => {
       <InfoCard title={title}>
         <Table
           columns={[
-            { title: 'Email', field: 'email' },
-            { title: 'Type', field: 'type' },
+            { title: t('projectDetails.emailColumn'), field: 'email' },
+            { title: t('common.type'), field: 'type' },
           ]}
           data={members}
           options={{ search: false, paging: false }}
@@ -128,40 +129,40 @@ export const VCFAutomationProjectDetails = () => {
   return (
     <Grid.Root columns="12" gap="5">
       <Grid.Item colSpan="12">
-        <InfoCard title="Project Overview">
+        <InfoCard title={t('projectDetails.projectOverviewTitle')}>
           <StructuredMetadataTable
             metadata={{
-              'Project Name': projectData.name,
-              'Project ID': projectData.id,
-              Description: projectData.description,
-              'Organization ID': projectData.organizationId || projectData.orgId,
-              'Operation Timeout': `${projectData.operationTimeout} seconds`,
-              'Machine Naming Template': projectData.machineNamingTemplate || 'N/A',
-              'Shared Resources': projectData.sharedResources ? 'Yes' : 'No',
+              [t('projectDetails.projectName')]: projectData.name,
+              [t('common.projectId')]: projectData.id,
+              [t('common.description')]: projectData.description,
+              [t('common.organizationId')]: projectData.organizationId || projectData.orgId,
+              [t('common.operationTimeout')]: t('projectDetails.operationTimeoutSeconds', { timeout: String(projectData.operationTimeout) }),
+              [t('projectDetails.machineNamingTemplate')]: projectData.machineNamingTemplate || t('common.notApplicable'),
+              [t('common.sharedResources')]: projectData.sharedResources ? t('common.yes') : t('common.no'),
             }}
           />
         </InfoCard>
       </Grid.Item>
 
       <Grid.Item colSpan="12">
-        <InfoCard title="Project Deployments">
+        <InfoCard title={t('projectDetails.projectDeploymentsTitle')}>
           <Table
             columns={[
               { 
-                title: 'Name', 
+                title: t('common.name'),
                 field: 'title',
                 render: (row: SystemDeployment) => (
-                  <Link to={row.entityRef}>{row.title}</Link>
+                  <Link href={row.entityRef}>{row.title}</Link>
                 ),
               },
-              { title: 'Owner', field: 'owner' },
+              { title: t('projectDetails.ownerColumn'), field: 'owner' },
               { 
-                title: 'VMs', 
+                title: t('projectDetails.vmsColumn'),
                 field: 'vmCount',
                 align: 'right',
               },
               { 
-                title: 'Additional Resources', 
+                title: t('projectDetails.additionalResourcesColumn'),
                 field: 'resourceCount',
                 align: 'right',
               },
@@ -176,42 +177,42 @@ export const VCFAutomationProjectDetails = () => {
       </Grid.Item>
 
       <Grid.Item colSpan="12">
-        <InfoCard title="Project Members">
+        <InfoCard title={t('projectDetails.projectMembersTitle')}>
           <Grid.Root columns="12" gap="5">
-            {renderMemberTable(projectData.administrators || [], 'Administrators')}
-            {renderMemberTable(projectData.members || [], 'Members')}
-            {renderMemberTable(projectData.viewers || [], 'Viewers')}
-            {renderMemberTable(projectData.supervisors || [], 'Supervisors')}
-            {projectData.users && projectData.users.length > 0 && renderMemberTable(projectData.users, 'Users')}
-            {projectData.auditors && projectData.auditors.length > 0 && renderMemberTable(projectData.auditors, 'Auditors')}
+            {renderMemberTable(projectData.administrators || [], t('common.administrators'))}
+            {renderMemberTable(projectData.members || [], t('projectDetails.members'))}
+            {renderMemberTable(projectData.viewers || [], t('projectDetails.viewers'))}
+            {renderMemberTable(projectData.supervisors || [], t('projectDetails.supervisors'))}
+            {projectData.users && projectData.users.length > 0 && renderMemberTable(projectData.users, t('projectDetails.users'))}
+            {projectData.auditors && projectData.auditors.length > 0 && renderMemberTable(projectData.auditors, t('projectDetails.auditors'))}
           </Grid.Root>
         </InfoCard>
       </Grid.Item>
 
       {projectData.zones && projectData.zones.length > 0 && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Project Zones">
+          <InfoCard title={t('projectDetails.projectZonesTitle')}>
             <Table
               columns={[
-                { title: 'Zone ID', field: 'zoneId' },
-                { title: 'Priority', field: 'priority' },
+                { title: t('projectDetails.zoneIdColumn'), field: 'zoneId' },
+                { title: t('projectDetails.priorityColumn'), field: 'priority' },
                 { 
-                  title: 'Instances', 
+                  title: t('common.instances'),
                   field: 'instances',
                   render: (row: VcfProjectZone) => `${row.allocatedInstancesCount}/${row.maxNumberInstances || '∞'}`,
                 },
                 { 
-                  title: 'Memory (MB)', 
+                  title: t('common.memoryMb'),
                   field: 'memory',
                   render: (row: VcfProjectZone) => `${row.allocatedMemoryMB}/${row.memoryLimitMB || '∞'}`,
                 },
                 { 
-                  title: 'CPU', 
+                  title: t('common.cpu'),
                   field: 'cpu',
                   render: (row: VcfProjectZone) => `${row.allocatedCpu}/${row.cpuLimit || '∞'}`,
                 },
                 { 
-                  title: 'Storage (GB)', 
+                  title: t('common.storageGb'),
                   field: 'storage',
                   render: (row: VcfProjectZone) => `${row.allocatedStorageGB}/${row.storageLimitGB || '∞'}`,
                 },
@@ -228,7 +229,7 @@ export const VCFAutomationProjectDetails = () => {
 
       {projectData.constraints && Object.keys(projectData.constraints).length > 0 && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Constraints">
+          <InfoCard title={t('projectDetails.constraintsTitle')}>
             <StructuredMetadataTable
               metadata={projectData.constraints}
             />
@@ -238,7 +239,7 @@ export const VCFAutomationProjectDetails = () => {
 
       {projectData.customProperties && Object.keys(projectData.customProperties).length > 0 && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Custom Properties">
+          <InfoCard title={t('projectDetails.customPropertiesTitle')}>
             <StructuredMetadataTable
               metadata={projectData.customProperties}
             />
@@ -248,7 +249,7 @@ export const VCFAutomationProjectDetails = () => {
 
       {projectData.properties && Object.keys(projectData.properties).length > 0 && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Properties">
+          <InfoCard title={t('projectDetails.propertiesTitle')}>
             <StructuredMetadataTable
               metadata={projectData.properties}
             />
@@ -258,11 +259,11 @@ export const VCFAutomationProjectDetails = () => {
 
       {projectData.orgId && (
         <Grid.Item colSpan="12">
-          <InfoCard title="Organization Information">
+          <InfoCard title={t('projectDetails.organizationInformationTitle')}>
             <StructuredMetadataTable
               metadata={{
-                'Organization ID': projectData.orgId,
-                'Operation Timeout': projectData.operationTimeout ? `${projectData.operationTimeout} minutes` : 'Not configured',
+                [t('common.organizationId')]: projectData.orgId,
+                [t('common.operationTimeout')]: projectData.operationTimeout ? t('projectDetails.operationTimeoutMinutes', { timeout: String(projectData.operationTimeout) }) : t('projectDetails.notConfigured'),
               }}
             />
           </InfoCard>

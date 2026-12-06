@@ -1,6 +1,7 @@
 import { useMemo, useState, useCallback } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
+import { vcfAutomationTranslationRef } from '../translation';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { vcfAutomationApiRef } from '../api/VcfAutomationClient';
 import { supervisorResourceEditPermission } from '@terasky/backstage-plugin-vcf-automation-common';
@@ -41,6 +42,7 @@ export const VCFAutomationCCIResourceOverview = () => {
   const { entity } = useEntity();
   const api = useApi(vcfAutomationApiRef);
   const catalogApi = useApi(catalogApiRef);
+  const { t } = useTranslationRef(vcfAutomationTranslationRef);
 
   // Permission check for supervisor resource editing
   const { allowed: canEditResource } = usePermission({
@@ -283,14 +285,16 @@ export const VCFAutomationCCIResourceOverview = () => {
     } catch (caughtError) {
       setSnackbar({
         open: true,
-        message: `Failed to fetch resource manifest: ${caughtError instanceof Error ? caughtError.message : 'Unknown error'}`,
+        message: t('manifestEditor.fetchFailed', {
+          error: caughtError instanceof Error ? caughtError.message : t('common.unknownError'),
+        }),
         severity: 'error',
       });
       setEditModalOpen(false);
     } finally {
       setIsLoadingManifest(false);
     }
-  }, [canEditResource, namespaceName, resourceName, namespaceUrnId, apiVersion, resourceKind, instanceName, api]);
+  }, [canEditResource, namespaceName, resourceName, namespaceUrnId, apiVersion, resourceKind, instanceName, api, t]);
 
   const handleSaveResource = useCallback(async () => {
     if (!originalManifest || !namespaceName || !resourceName || !namespaceUrnId || !apiVersion || !resourceKind) {
@@ -316,7 +320,7 @@ export const VCFAutomationCCIResourceOverview = () => {
 
       setSnackbar({
         open: true,
-        message: 'Resource manifest updated successfully',
+        message: t('manifestEditor.updateSuccess'),
         severity: 'success',
       });
 
@@ -327,13 +331,15 @@ export const VCFAutomationCCIResourceOverview = () => {
     } catch (caughtError) {
       setSnackbar({
         open: true,
-        message: `Failed to update resource manifest: ${caughtError instanceof Error ? caughtError.message : 'Unknown error'}`,
+        message: t('manifestEditor.updateFailed', {
+          error: caughtError instanceof Error ? caughtError.message : t('common.unknownError'),
+        }),
         severity: 'error',
       });
     } finally {
       setIsSaving(false);
     }
-  }, [originalManifest, namespaceName, resourceName, namespaceUrnId, apiVersion, resourceKind, editingYaml, instanceName, api]);
+  }, [originalManifest, namespaceName, resourceName, namespaceUrnId, apiVersion, resourceKind, editingYaml, instanceName, api, t]);
 
   const handleCloseSnackbar = useCallback(() => {
     setSnackbar(prev => ({ ...prev, open: false }));
@@ -346,11 +352,11 @@ export const VCFAutomationCCIResourceOverview = () => {
       setYamlValidationError('');
       return true;
     } catch (caughtError) {
-      const errorMessage = caughtError instanceof Error ? caughtError.message : 'Invalid YAML syntax';
+      const errorMessage = caughtError instanceof Error ? caughtError.message : t('manifestEditor.invalidSyntax');
       setYamlValidationError(errorMessage);
       return false;
     }
-  }, []);
+  }, [t]);
 
   // Handle YAML editor changes with validation
   const handleYamlChange = useCallback((value: string) => {
@@ -364,7 +370,7 @@ export const VCFAutomationCCIResourceOverview = () => {
 
   if (loading) {
     return (
-      <InfoCard title="CCI Supervisor Resource">
+      <InfoCard title={t('cciResource.overviewLoadingTitle')}>
         <Progress />
       </InfoCard>
     );
@@ -376,8 +382,8 @@ export const VCFAutomationCCIResourceOverview = () => {
 
   if (!resourceData) {
     return (
-      <InfoCard title="CCI Supervisor Resource">
-        <Text>No resource data available.</Text>
+      <InfoCard title={t('cciResource.overviewLoadingTitle')}>
+        <Text>{t('cciResource.noData')}</Text>
       </InfoCard>
     );
   }
@@ -434,12 +440,12 @@ export const VCFAutomationCCIResourceOverview = () => {
   };
 
   const basicInfo = {
-    'Resource Name': resourceData.id || 'Unknown',
-    'Context': resourceContext || 'Unknown',
-    'Resource Link': resourceData.resourceLink || 'Not available',
-    'Count': resourceData.count?.toString() || 'N/A',
-    'Count Index': resourceData.countIndex?.toString() || 'N/A',
-    'Existing': resourceData.existing ? 'Yes' : 'No',
+    [t('cciResource.resourceName')]: resourceData.id || t('common.unknown'),
+    [t('cciResource.context')]: resourceContext || t('common.unknown'),
+    [t('cciResource.resourceLink')]: resourceData.resourceLink || t('common.notAvailable'),
+    [t('cciResource.count')]: resourceData.count?.toString() || t('common.notApplicable'),
+    [t('cciResource.countIndex')]: resourceData.countIndex?.toString() || t('common.notApplicable'),
+    [t('cciResource.existing')]: resourceData.existing ? t('common.yes') : t('common.no'),
   };
 
   const getObjectStatus = () => {
@@ -448,14 +454,14 @@ export const VCFAutomationCCIResourceOverview = () => {
     const status = objectData.status;
     const statusInfo: any = {};
     
-    if (status.powerState) statusInfo['Power State'] = status.powerState;
-    if (status.phase) statusInfo.Phase = status.phase;
-    if (status.primaryIP4) statusInfo['Primary IP'] = status.primaryIP4;
-    if (status.host) statusInfo.Host = status.host;
-    if (status.zone) statusInfo.Zone = status.zone;
-    if (status.uniqueID) statusInfo['Unique ID'] = status.uniqueID;
-    if (status.instanceUUID) statusInfo['Instance UUID'] = status.instanceUUID;
-    if (status.biosUUID) statusInfo['BIOS UUID'] = status.biosUUID;
+    if (status.powerState) statusInfo[t('common.powerState')] = status.powerState;
+    if (status.phase) statusInfo[t('common.phase')] = status.phase;
+    if (status.primaryIP4) statusInfo[t('cciResource.primaryIp')] = status.primaryIP4;
+    if (status.host) statusInfo[t('cciResource.host')] = status.host;
+    if (status.zone) statusInfo[t('common.zone')] = status.zone;
+    if (status.uniqueID) statusInfo[t('cciResource.uniqueId')] = status.uniqueID;
+    if (status.instanceUUID) statusInfo[t('cciResource.instanceUuid')] = status.instanceUUID;
+    if (status.biosUUID) statusInfo[t('cciResource.biosUuid')] = status.biosUUID;
     
     return Object.keys(statusInfo).length > 0 ? statusInfo : null;
   };
@@ -463,18 +469,18 @@ export const VCFAutomationCCIResourceOverview = () => {
   const objectStatus = getObjectStatus();
 
   return (
-    <InfoCard title="CCI Supervisor Resource Overview">
+    <InfoCard title={t('cciResource.overviewTitle')}>
       <Grid.Root columns="12" gap="5">
         {isStandalone && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Badge>Standalone Resource</Badge>
+              <Badge>{t('cciResource.standaloneResource')}</Badge>
             </Box>
           </Grid.Item>
         )}
         <Grid.Item colSpan="12">
           <Box mb="4">
-            <Text variant="title-small" weight="bold">Basic Information</Text>
+            <Text variant="title-small" weight="bold">{t('common.basicInformation')}</Text>
           </Box>
           <StructuredMetadataTable metadata={basicInfo} />
         </Grid.Item>
@@ -483,7 +489,7 @@ export const VCFAutomationCCIResourceOverview = () => {
         {vmOrganizationType === 'all-apps' && resourceKind === 'VirtualMachine' && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Power Management</Text>
+              <Text variant="title-small" weight="bold">{t('cciResource.powerManagement')}</Text>
             </Box>
             <VCFAutomationVMPowerManagement
               entity={entity}
@@ -503,7 +509,7 @@ export const VCFAutomationCCIResourceOverview = () => {
             <Box mt={vmOrganizationType === 'all-apps' ? undefined : '4'}>
               {vmOrganizationType !== 'all-apps' && (
                 <Box mb="4">
-                  <Text variant="title-small" weight="bold">Resource Management</Text>
+                  <Text variant="title-small" weight="bold">{t('cciResource.resourceManagement')}</Text>
                 </Box>
               )}
               <Button
@@ -512,7 +518,7 @@ export const VCFAutomationCCIResourceOverview = () => {
                 onPress={handleEditResource}
                 isDisabled={isLoadingManifest}
               >
-                Edit Resource Manifest
+                {t('manifestEditor.editButton')}
               </Button>
             </Box>
           </Grid.Item>
@@ -522,7 +528,7 @@ export const VCFAutomationCCIResourceOverview = () => {
         {canEditResource && (resourceKind !== 'VirtualMachine' || vmOrganizationType !== 'all-apps') && resourceName && namespaceName && namespaceUrnId && apiVersion && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Resource Management</Text>
+              <Text variant="title-small" weight="bold">{t('cciResource.resourceManagement')}</Text>
             </Box>
             <Button
               variant="secondary"
@@ -530,7 +536,7 @@ export const VCFAutomationCCIResourceOverview = () => {
               onPress={handleEditResource}
               isDisabled={isLoadingManifest}
             >
-              Edit Resource Manifest
+              {t('manifestEditor.editButton')}
             </Button>
           </Grid.Item>
         )}
@@ -538,7 +544,7 @@ export const VCFAutomationCCIResourceOverview = () => {
         {entity.spec?.dependsOn && Array.isArray(entity.spec.dependsOn) && entity.spec.dependsOn.length > 0 && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Dependencies</Text>
+              <Text variant="title-small" weight="bold">{t('cciResource.dependencies')}</Text>
             </Box>
             <Flex gap="1" style={{ flexWrap: 'wrap' }}>
               {entity.spec.dependsOn
@@ -553,7 +559,7 @@ export const VCFAutomationCCIResourceOverview = () => {
         {resourceData.wait?.conditions && resourceData.wait.conditions.length > 0 && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Wait Conditions</Text>
+              <Text variant="title-small" weight="bold">{t('cciResource.waitConditions')}</Text>
             </Box>
             <Box>
               {resourceData.wait.conditions.map((condition: any, index: number) => (
@@ -571,7 +577,7 @@ export const VCFAutomationCCIResourceOverview = () => {
         {objectData?.status?.conditions && objectData.status.conditions.length > 0 && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Resource Conditions</Text>
+              <Text variant="title-small" weight="bold">{t('cciResource.resourceConditions')}</Text>
             </Box>
             <Box>
               {objectData.status.conditions.map((condition: any, index: number) => (
@@ -592,7 +598,7 @@ export const VCFAutomationCCIResourceOverview = () => {
         {objectStatus && (
           <Grid.Item colSpan="12">
             <Box mb="4">
-              <Text variant="title-small" weight="bold">Resource Status</Text>
+              <Text variant="title-small" weight="bold">{t('cciResource.resourceStatus')}</Text>
             </Box>
             <StructuredMetadataTable metadata={objectStatus} />
           </Grid.Item>
@@ -602,7 +608,7 @@ export const VCFAutomationCCIResourceOverview = () => {
           <Grid.Item colSpan="12">
             <Accordion>
               <AccordionTrigger>
-                <Text variant="title-small" weight="bold">Resource Manifest</Text>
+                <Text variant="title-small" weight="bold">{t('cciResource.resourceManifest')}</Text>
               </AccordionTrigger>
               <AccordionPanel>
                 <Box style={{ width: '100%' }}>
@@ -626,7 +632,7 @@ export const VCFAutomationCCIResourceOverview = () => {
           <Grid.Item colSpan="12">
             <Accordion>
               <AccordionTrigger>
-                <Text variant="title-small" weight="bold">Kubernetes Object</Text>
+                <Text variant="title-small" weight="bold">{t('cciResource.kubernetesObject')}</Text>
               </AccordionTrigger>
               <AccordionPanel>
                 <Box style={{ width: '100%' }}>
@@ -650,7 +656,7 @@ export const VCFAutomationCCIResourceOverview = () => {
       {/* YAML Editor Modal */}
       <Dialog isOpen={editModalOpen} onOpenChange={open => !open && setEditModalOpen(false)} width="90vw" height="90vh">
         <DialogHeader>
-          <Text variant="title-small" weight="bold" style={{ display: 'block' }}>Edit Resource Manifest</Text>
+          <Text variant="title-small" weight="bold" style={{ display: 'block' }}>{t('manifestEditor.title')}</Text>
           <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
             {resourceName} ({resourceKind})
           </Text>
@@ -663,7 +669,7 @@ export const VCFAutomationCCIResourceOverview = () => {
           ) : (
             <Flex direction="column" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} gap="2">
               <Text variant="body-small" weight="bold" style={{ display: 'block' }}>
-                YAML Editor
+                {t('manifestEditor.yamlEditor')}
               </Text>
 
               <Box style={{ flex: 1, minHeight: '500px', border: '1px solid var(--bui-border-1)', borderRadius: 'var(--bui-radius-2)' }}>
@@ -692,17 +698,17 @@ export const VCFAutomationCCIResourceOverview = () => {
               <Box style={{ padding: 'var(--bui-space-2)', borderTop: '1px solid var(--bui-border-1)', backgroundColor: 'var(--bui-bg-neutral-1)', flexShrink: 0 }}>
                 {yamlValidationError && (
                   <Text style={{ color: 'var(--bui-fg-negative)', display: 'block' }}>
-                    ⚠️ YAML Validation Error: {yamlValidationError}
+                    {t('manifestEditor.validationError', { error: yamlValidationError })}
                   </Text>
                 )}
                 {!yamlValidationError && editingYaml.trim() && (
                   <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
-                    ✅ YAML syntax is valid
+                    {t('manifestEditor.valid')}
                   </Text>
                 )}
                 {!yamlValidationError && !editingYaml.trim() && (
                   <Text variant="body-small" style={{ color: 'var(--bui-fg-secondary)' }}>
-                    Enter YAML content above
+                    {t('manifestEditor.empty')}
                   </Text>
                 )}
               </Box>
@@ -711,37 +717,36 @@ export const VCFAutomationCCIResourceOverview = () => {
         </DialogBody>
         <DialogFooter>
           <Button variant="secondary" onPress={() => setEditModalOpen(false)}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="primary"
             onPress={() => setConfirmDialogOpen(true)}
             isDisabled={isLoadingManifest || !editingYaml.trim() || !!yamlValidationError}
           >
-            Save Changes
+            {t('manifestEditor.saveChanges')}
           </Button>
         </DialogFooter>
       </Dialog>
 
       {/* Confirmation Dialog */}
       <Dialog isOpen={confirmDialogOpen} onOpenChange={open => !open && setConfirmDialogOpen(false)}>
-        <DialogHeader>Confirm Changes</DialogHeader>
+        <DialogHeader>{t('manifestEditor.confirmTitle')}</DialogHeader>
         <DialogBody>
           <Text>
-            Are you sure you want to apply these changes to the resource?
-            This action will update the Kubernetes resource based on your modifications.
+            {t('manifestEditor.confirmMessage')}
           </Text>
         </DialogBody>
         <DialogFooter>
           <Button variant="secondary" onPress={() => setConfirmDialogOpen(false)}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="primary"
             onPress={handleSaveResource}
             isDisabled={isSaving}
           >
-            {isSaving ? 'Applying...' : 'Apply Changes'}
+            {isSaving ? t('manifestEditor.applying') : t('manifestEditor.applyChanges')}
           </Button>
         </DialogFooter>
       </Dialog>
@@ -755,7 +760,7 @@ export const VCFAutomationCCIResourceOverview = () => {
             description={snackbar.message}
             customActions={
               <Button size="small" variant="tertiary" onPress={handleCloseSnackbar}>
-                Dismiss
+                {t('common.dismiss')}
               </Button>
             }
           />
