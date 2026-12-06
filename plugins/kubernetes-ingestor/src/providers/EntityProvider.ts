@@ -2769,14 +2769,17 @@ export class KubernetesEntityProvider implements EntityProvider {
    * Never throws: the in-memory flag is authoritative for this process, and a
    * failed write only loses the marker for other replicas or a restart. The
    * run must carry on (event replay, orphan checks) whatever the cache does.
+   * Returns whether the marker was persisted.
    */
-  private async setFullSyncPending(pending: boolean): Promise<void> {
+  private async setFullSyncPending(pending: boolean): Promise<boolean> {
     this.pendingFullSync = pending;
     try {
       if (pending) await this.stateSet(this.pendingFullSyncKey, true);
       else await this.stateDelete(this.pendingFullSyncKey);
+      return true;
     } catch (error) {
       this.logger.warn(`Failed to persist the pending full sync marker: ${error}`);
+      return false;
     }
   }
   private async writeKnownClusters(clusters: Set<string>): Promise<void> {
@@ -3110,13 +3113,22 @@ export class KubernetesEntityProvider implements EntityProvider {
       }
 
       const activeClusterSet = new Set(activeClusters);
+      // A cluster not discovered this run is not read, which breaks its RGD 403
+      // streak (its per-cluster callback below never runs).
+      this.rgdInstanceForbiddenTracker.retainOnly(activeClusterSet);
 
       // Decide before any cluster writes its refs: a cold ref cache means the
       // provider lost its state (e.g. a restart with the in-memory cache).
+      const coldAtStart = await this.isRefCacheCold();
       const needsFullSync =
         this.pendingFullSync ||
-        (await this.isRefCacheCold()) ||
+        coldAtStart ||
         (await this.isFullSyncPersistedAsPending());
+      // Whether a deferred full sync is recorded in the cache. If not, the
+      // known-clusters record must not be written on a cold cache: it would
+      // make the cache look warm after a restart with no pending marker, and
+      // the full sync that removes pre-restart entities would never happen.
+      let deferralDurable = true;
       const knownClusters = await this.readKnownClusters();
       this.eventsDuringRun = [];
 
@@ -3250,7 +3262,7 @@ export class KubernetesEntityProvider implements EntityProvider {
             });
             await this.setFullSyncPending(false);
           } catch (error) {
-            await this.setFullSyncPending(true);
+            deferralDurable = await this.setFullSyncPending(true);
             this.logger.error(`Full sync failed, retrying on the next run: ${error}`);
           } finally {
             lock.release();
@@ -3261,7 +3273,7 @@ export class KubernetesEntityProvider implements EntityProvider {
             );
           }
         } else {
-          await this.setFullSyncPending(true);
+          deferralDurable = await this.setFullSyncPending(true);
           let reason: string;
           if (!workloadTypesComplete) {
             reason = 'XRD or CRD discovery did not reach every cluster';
@@ -3308,7 +3320,9 @@ export class KubernetesEntityProvider implements EntityProvider {
       // Grace-period orphan check: handle clusters that disappeared from getClusters()
       const updatedKnownClusters = new Set([...knownClusters, ...activeClusters]);
 
-      for (const cluster of knownClusters) {
+      // A failed discovery says nothing about which clusters are gone: only
+      // count absences when discovery succeeded and omitted a known cluster.
+      for (const cluster of clusterDiscoveryFailed ? [] : knownClusters) {
         if (activeClusterSet.has(cluster)) continue; // already synced above
 
         const misses = (await this.readMisses(cluster)) + 1;
@@ -3337,7 +3351,13 @@ export class KubernetesEntityProvider implements EntityProvider {
         }
       }
 
-      await this.writeKnownClusters(updatedKnownClusters);
+      if (coldAtStart && this.pendingFullSync && !deferralDurable) {
+        this.logger.warn(
+          'Not recording known clusters: the deferred full sync could not be persisted, so the ref cache stays cold and the full sync is retried',
+        );
+      } else {
+        await this.writeKnownClusters(updatedKnownClusters);
+      }
 
       this.fullSyncCompleted = true;
     } catch (error) {

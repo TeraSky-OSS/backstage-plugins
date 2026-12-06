@@ -380,10 +380,18 @@ export class KubernetesDataProvider {
           });
         } catch (error) {
           if (!isForbidden(error)) throw error;
-          // Without the RGD this resource would be translated as a plain
-          // workload, overwriting its KRO entity. Leave it out: the caller's
-          // 403 grace period keeps the existing entity until the 403 is accepted.
           if (status) status.rgdForbidden = true;
+          // Only a custom resource can be an RGD instance, and custom resource
+          // groups always contain a dot. A built-in kind (e.g. a Deployment
+          // that KRO created and labeled) is an ordinary workload either way.
+          const apiVersion: string = resource.apiVersion || '';
+          const group = apiVersion.includes('/') ? apiVersion.split('/')[0] : '';
+          if (!group.includes('.')) {
+            return { ...resource, clusterName, clusterEndpoint: clusterName };
+          }
+          // A custom resource may be an instance: without the RGD it would be
+          // translated as a plain workload, overwriting its KRO entity. Leave
+          // it out; the 403 grace period keeps the existing entity until then.
           return undefined;
         }
 

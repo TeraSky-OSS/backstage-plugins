@@ -69,6 +69,16 @@ export class ForbiddenClusterTracker {
     if (runs < this.graceRuns) return 'withinGrace';
     return runs === this.graceRuns ? 'accepted' : 'ok';
   }
+
+  /**
+   * Forgets the streaks of clusters not read in this run (e.g. absent from
+   * discovery), since an unread run breaks the streak.
+   */
+  retainOnly(readClusters: Set<string>): void {
+    for (const cluster of [...this.consecutiveRuns.keys()]) {
+      if (!readClusters.has(cluster)) this.consecutiveRuns.delete(cluster);
+    }
+  }
 }
 
 export function isNotFound(error: unknown): boolean {

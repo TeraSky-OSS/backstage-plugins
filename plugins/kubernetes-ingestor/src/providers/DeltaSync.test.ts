@@ -283,11 +283,82 @@ describe('KubernetesEntityProvider delta sync', () => {
     cache.delete.mockImplementation(async () => {
       throw new Error('cache down');
     });
+    connection.applyMutation.mockClear();
+    cache.delete.mockClear();
 
     const inner = jest.spyOn(provider as any, 'deltaUpdateInner').mockResolvedValue(undefined);
     await runWithEventDuringFetch(provider, () => provider.deltaUpdate(deleteDemo as any));
-    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toContain('full');
+    // This run full-syncs and then fails to clear the pending marker...
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta', 'full']);
+    expect(cache.delete).toHaveBeenCalledWith('k8s-ingestor:full-sync-pending');
+    // ...and still replays the event recorded during the run.
     expect(inner).toHaveBeenCalledTimes(2); // live, then replayed after the full mutation
+  });
+
+  it('keeps the cache cold when a deferred full sync cannot be persisted', async () => {
+    clusterResources.c2 = new Error('transient 503'); // cold run defers the full sync
+    const cache = makeCache();
+    const set = cache.set.getMockImplementation()!;
+    cache.set.mockImplementation(async (key: string, value: unknown) => {
+      if (key === 'k8s-ingestor:full-sync-pending') throw new Error('cache down');
+      return set(key, value);
+    });
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta']);
+    // No known-clusters record: after a restart the cache is still cold.
+    expect(cache.store.has('k8s-ingestor:known-clusters')).toBe(false);
+  });
+
+  it('records known clusters when the deferred full sync is persisted', async () => {
+    clusterResources.c2 = new Error('transient 503');
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(cache.store.get('k8s-ingestor:full-sync-pending')).toBe(true);
+    expect(cache.store.get('k8s-ingestor:known-clusters')).toEqual(['c1', 'c2']);
+  });
+
+  it('does not count a failed cluster discovery as an absence of every known cluster', async () => {
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+
+    clusters = new Error('discovery 503');
+    connection.applyMutation.mockClear();
+    await provider.run();
+    await provider.run();
+    await provider.run(); // three failed discoveries: past the orphan grace period
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+    expect(cache.store.get('k8s-ingestor:misses:c1') ?? 0).toBe(0);
+    expect(cache.store.get('k8s-ingestor:known-clusters')).toEqual(['c1', 'c2']);
+  });
+
+  it('breaks a KRO RGD 403 streak when the cluster is absent from a discovery', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    let c1Forbidden = false;
+    jest
+      .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
+      .mockImplementation(async (clusterName: string, _types: any, status?: { rgdForbidden: boolean }) => {
+        if (clusterName === 'c1' && c1Forbidden && status) status.rgdForbidden = true;
+        return ((clusterResources[clusterName] as any[]) ?? []).map(x => ({ ...x, clusterName }));
+      });
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: full sync
+
+    clusterResources.c1 = [];
+    c1Forbidden = true;
+    await provider.run(); // 403 run 1
+    await provider.run(); // 403 run 2
+    clusters = ['c2']; // c1 absent once (within its orphan grace period)
+    await provider.run();
+    clusters = ['c1', 'c2'];
+    connection.applyMutation.mockClear();
+    await provider.run(); // first 403 of a new streak: nothing removed
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
   });
 
   it('keeps an upsert queued behind the full mutation ahead of an older replayed delete', async () => {
@@ -1231,6 +1302,36 @@ describe('fetch completeness reporting', () => {
       'c1', [{ group: 'kro.run', apiVersion: 'v1alpha1', plural: 'webs' }], fetchStatus,
     );
     expect(objects.find((o: any) => o.metadata?.name === 'w1')).toBeUndefined();
+    expect(fetchStatus.rgdForbidden).toBe(true);
+  });
+
+  it('fetchForCluster: a 403 listing RGDs keeps a labeled built-in workload as an ordinary workload', async () => {
+    const config = new ConfigReader({
+      kubernetesIngestor: { crossplane: { enabled: false }, kro: { enabled: true } },
+    });
+    const fetcher = {
+      getClusters: jest.fn(async () => ['c1']),
+      fetchResources: jest.fn(async ({ resourcePath }: { resourcePath: string }) => {
+        if (resourcePath.startsWith('kro.run/v1alpha1/resourcegraphdefinitions')) {
+          throw Object.assign(new Error('status 403'), { statusCode: 403 });
+        }
+        if (resourcePath.includes('deployments')) {
+          return [{
+            apiVersion: 'apps/v1',
+            kind: 'Deployment',
+            metadata: { name: 'web-child', namespace: 'default', labels: { 'kro.run/resource-graph-definition-id': 'web' } },
+          }];
+        }
+        return [];
+      }),
+    };
+    const fetchStatus = { rgdForbidden: false };
+    const objects = await new KubernetesDataProvider(fetcher as any, config, logger).fetchForCluster(
+      'c1', [{ group: 'apps', apiVersion: 'v1', plural: 'deployments' }], fetchStatus,
+    );
+    const kept = objects.find((o: any) => o.metadata?.name === 'web-child');
+    expect(kept).toBeDefined();
+    expect(kept.kroData).toBeUndefined();
     expect(fetchStatus.rgdForbidden).toBe(true);
   });
 
