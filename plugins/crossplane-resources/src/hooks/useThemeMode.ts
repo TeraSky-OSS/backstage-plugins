@@ -26,8 +26,11 @@ export function useThemeMode(): ThemeMode {
     const themes = appTheme.getInstalledThemes();
     const theme = themeId ? themes.find(t => t.id === themeId) : undefined;
     if (theme) return theme.variant;
-    if (themes.length === 1) return themes[0].variant;
-    return prefersDark() ? 'dark' : 'light';
+    // Same fallback as Backstage's app theme provider: an installed theme of
+    // the preferred variant, otherwise the first installed theme.
+    const preferred: ThemeMode = prefersDark() ? 'dark' : 'light';
+    const fallback = themes.find(t => t.variant === preferred) ?? themes[0];
+    return fallback?.variant ?? preferred;
   };
 
   const [mode, setMode] = useState<ThemeMode>(() =>
@@ -38,7 +41,17 @@ export function useThemeMode(): ThemeMode {
     const subscription = appTheme
       .activeThemeId$()
       .subscribe(themeId => setMode(resolve(themeId)));
-    return () => subscription.unsubscribe();
+    // While no theme is picked, the app follows the OS preference as it changes.
+    const media =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : undefined;
+    const onSchemeChange = () => setMode(resolve(appTheme.getActiveThemeId()));
+    media?.addEventListener?.('change', onSchemeChange);
+    return () => {
+      subscription.unsubscribe();
+      media?.removeEventListener?.('change', onSchemeChange);
+    };
     // resolve only reads appTheme, which is stable for the app's lifetime
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appTheme]);

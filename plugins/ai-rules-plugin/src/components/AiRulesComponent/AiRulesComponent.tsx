@@ -246,7 +246,7 @@ const RuleAccordionShell = ({
     <Box className={styles.ruleCard} style={{ position: 'relative' }}>
       <Accordion>
         <AccordionTrigger>
-          <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-16)' }}>
+          <Flex align="center" gap="2" style={{ flexWrap: 'wrap', paddingRight: 'var(--bui-space-14)' }}>
             {icon}
             <Text variant="title-small" weight="bold">{title}</Text>
             {badges}

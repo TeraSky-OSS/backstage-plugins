@@ -199,6 +199,7 @@ export const crossplaneResourcesTranslationRef = createTranslationRef({
       versionReferenceable: '{{version}} (referenceable)',
       versionServed: '{{version}} (served)',
       copied: 'Copied!',
+      copyFailed: 'Copy failed: clipboard unavailable',
       copyExampleYaml: 'Copy Example YAML',
       collapseAll: '− collapse all',
       expandAll: '+ expand all',

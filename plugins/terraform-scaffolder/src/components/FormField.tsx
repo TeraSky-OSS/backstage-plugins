@@ -25,6 +25,17 @@ export const validateTerraformModule = (
     validation.addError(
       getValidationMessage(context?.apiHolder, 'specRequired'),
     );
+    return;
+  }
+  if (!formData.module) {
+    validation.addError(
+      getValidationMessage(context?.apiHolder, 'moduleRequired'),
+    );
+  }
+  if (!formData.variables) {
+    validation.addError(
+      getValidationMessage(context?.apiHolder, 'variablesRequired'),
+    );
   }
 };
 

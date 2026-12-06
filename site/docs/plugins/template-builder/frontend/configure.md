@@ -153,6 +153,41 @@ const templateBuilderOverrides = TranslationBlueprint.make({
 Keys you leave out fall back to the English defaults. Messages use `{{name}}` placeholders, and
 counted messages use the `_one` / `_other` plural suffixes.
 
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { templateBuilderTranslationRef } from '@terasky/backstage-plugin-template-builder';
+
+export const templateBuilderWording = TranslationBlueprint.make({
+  name: 'template-builder-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: templateBuilderTranslationRef,
+      messages: {
+        'page.title': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```
+
 ## Best Practices
 
 1. **Field Extensions**

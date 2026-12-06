@@ -306,6 +306,7 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
   const [expandAll, setExpandAll] = useState(false);
   const [collapseAll, setCollapseAll] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState('');
 
   const parsed = useMemo(() => parseMRD(mrd), [mrd]);
@@ -345,7 +346,9 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
     } catch {
-      // Clipboard access denied or unavailable (e.g. an insecure context): nothing to fall back to.
+      // Clipboard access denied or unavailable (e.g. an insecure context).
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 3000);
     }
   };
 
@@ -417,7 +420,9 @@ export const MrdDefinitionWidget: React.FC<MrdDefinitionWidgetProps> = ({ mrd })
               iconStart={<RiFileCopyLine />}
               onPress={handleCopyExampleYAML}
             >
-              {copySuccess ? t('mrdDefinition.copied') : t('mrdDefinition.copyExampleYaml')}
+              {copySuccess && t('mrdDefinition.copied')}
+              {copyFailed && t('mrdDefinition.copyFailed')}
+              {!copySuccess && !copyFailed && t('mrdDefinition.copyExampleYaml')}
             </Button>
             <Flex gap="2">
               <Button

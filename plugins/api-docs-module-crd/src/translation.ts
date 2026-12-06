@@ -17,6 +17,7 @@ export const apiDocsModuleCrdTranslationRef = createTranslationRef({
       emptySchema: 'This CRD has an empty or unspecified schema.',
       copyExampleYaml: 'Copy Example YAML',
       copied: 'Copied!',
+      copyFailed: 'Copy failed: clipboard unavailable',
       collapseAll: '- collapse all',
       expandAll: '+ expand all',
       selectVersion: 'Select Version',

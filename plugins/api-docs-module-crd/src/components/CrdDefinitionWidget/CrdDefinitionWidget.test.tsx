@@ -298,8 +298,9 @@ Schema:
     await waitFor(() => {
       expect(mockWriteText).toHaveBeenCalled();
     });
-    expect(screen.getByText('Copy Example YAML')).toBeInTheDocument();
     expect(screen.queryByText('Copied!')).not.toBeInTheDocument();
+    // The failure is reported instead of being swallowed.
+    expect(screen.getByText('Copy failed: clipboard unavailable')).toBeInTheDocument();
   });
 
   it('should expand all properties when expand all is clicked', async () => {

@@ -57,7 +57,8 @@ const SubmenuHeading = ({ children }: { children: string }) => (
     as="p"
     variant="body-small"
     weight="bold"
-    style={{ padding: '32px 16px 16px 16px' }}
+    // The legacy submenu sets its own (dark) background and foreground colour.
+    style={{ padding: '32px 16px 16px 16px', color: 'inherit' }}
   >
     {children}
   </Text>

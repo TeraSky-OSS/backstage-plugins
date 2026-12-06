@@ -36,6 +36,25 @@ describe('terraformScaffolderTranslationRef', () => {
     expect(addError).toHaveBeenCalledWith('Spec fehlt');
   });
 
+  it('requires a module and its variables', () => {
+    const addError = jest.fn();
+    validateTerraformModule({} as any, { addError } as any, { apiHolder: apiHolderWith(undefined) } as any);
+    expect(addError.mock.calls).toEqual([
+      ['Module selection is required'],
+      ['Module variables are required'],
+    ]);
+  });
+
+  it('accepts a selected module with its variables', () => {
+    const addError = jest.fn();
+    validateTerraformModule(
+      { module: 'vpc', variables: {} } as any,
+      { addError } as any,
+      { apiHolder: apiHolderWith(undefined) } as any,
+    );
+    expect(addError).not.toHaveBeenCalled();
+  });
+
   it('falls back to the English validation message without a translation API', () => {
     const addError = jest.fn();
     validateTerraformModule(

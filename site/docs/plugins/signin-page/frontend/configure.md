@@ -439,6 +439,41 @@ in the app's `features`. Keys you leave out keep their English text. This packag
 list of keys and their default messages is in
 [`src/translation.ts`](https://github.com/TeraSky-OSS/backstage-plugins/blob/main/plugins/app-module-global-signin-page/src/translation.ts).
 
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { globalSigninPageTranslationRef } from '@terasky/backstage-plugin-app-module-global-signin-page';
+
+export const globalSigninPageWording = TranslationBlueprint.make({
+  name: 'global-signin-page-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: globalSigninPageTranslationRef,
+      messages: {
+        'signInPage.providerMessage': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```
+
 ## Best Practices
 
 ### 1. Security

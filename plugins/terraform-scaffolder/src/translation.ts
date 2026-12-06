@@ -6,6 +6,8 @@ import {
 
 const validationMessages = {
   specRequired: 'Spec is required',
+  moduleRequired: 'Module selection is required',
+  variablesRequired: 'Module variables are required',
 } as const;
 
 /** @public */

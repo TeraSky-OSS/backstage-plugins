@@ -127,6 +127,41 @@ const extensionsExplorerOverrides = TranslationBlueprint.make({
 
 Keys you leave out fall back to the English defaults.
 
+### Changing the English wording
+
+To change English text without adding a language, pass the messages straight to the blueprint. They replace the default English messages for the keys you list:
+
+```ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { frontendExtensionsExplorerTranslationRef } from '@terasky/backstage-plugin-frontend-extensions-explorer';
+
+export const frontendExtensionsExplorerWording = TranslationBlueprint.make({
+  name: 'frontend-extensions-explorer-en',
+  params: {
+    resource: createTranslationMessages({
+      ref: frontendExtensionsExplorerTranslationRef,
+      messages: {
+        'page.title': 'Your wording',
+      },
+    }),
+  },
+});
+```
+
+### Making a new language selectable
+
+Registering a translation does not add its language to the app. List every language the app offers, including `en`, on the `api:app/app-language` extension in `app-config.yaml`. The language picker in Settings appears once two or more languages are listed:
+
+```yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de]
+          defaultLanguage: en
+```
+
 ## Best Practices
 
 1. **Development / staging only** — Consider shipping this plugin enabled only in non-production environments to avoid exposing internal configuration structure to end users.

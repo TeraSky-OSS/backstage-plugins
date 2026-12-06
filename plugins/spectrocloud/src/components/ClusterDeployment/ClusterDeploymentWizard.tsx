@@ -75,7 +75,7 @@ const StepperHeader = ({
 
       return (
         <Flex
-          key={label}
+          key={index}
           direction="column"
           align="center"
           gap="0"

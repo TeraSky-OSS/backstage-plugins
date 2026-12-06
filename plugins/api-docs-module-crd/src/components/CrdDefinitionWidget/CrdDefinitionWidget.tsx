@@ -475,6 +475,7 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
   const [expandAll, setExpandAll] = useState(false);
   const [collapseAll, setCollapseAll] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const crdData = useMemo(() => {
     try {
@@ -538,7 +539,9 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
     } catch {
-      // Silently fail - the Clipboard API may be unavailable (e.g. insecure context) or denied
+      // The Clipboard API may be unavailable (e.g. an insecure context) or denied.
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 3000);
     }
   };
   
@@ -632,7 +635,9 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
               iconStart={<RiFileCopyLine />}
               onPress={handleCopyExampleYAML}
             >
-              {copySuccess ? t('widget.copied') : t('widget.copyExampleYaml')}
+              {copySuccess && t('widget.copied')}
+              {copyFailed && t('widget.copyFailed')}
+              {!copySuccess && !copyFailed && t('widget.copyExampleYaml')}
             </Button>
             <Flex gap="2">
               <Button onPress={handleCollapseAll} variant="secondary" size="small">

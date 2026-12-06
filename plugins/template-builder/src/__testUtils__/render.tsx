@@ -1,4 +1,4 @@
-import { ReactElement, ReactNode } from 'react';
+import { ReactNode } from 'react';
 import {
   render as rtlRender,
   RenderOptions,
@@ -20,7 +20,7 @@ export function TranslationTestProvider(props: { children?: ReactNode }) {
 
 /** Drop-in replacement for `render` from `@testing-library/react`. */
 export function render(
-  ui: ReactElement,
+  ui: ReactNode,
   options?: Omit<RenderOptions, 'wrapper'>,
 ): RenderResult {
   return rtlRender(ui, { wrapper: TranslationTestProvider, ...options });
