@@ -1,6 +1,7 @@
 import { Config } from '@backstage/config';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { DefaultKubernetesResourceFetcher } from '../services';
+import { ClusterFetchResult, isForbidden } from './fetchResult';
 
 export class CRDDataProvider {
   constructor(
@@ -10,6 +11,13 @@ export class CRDDataProvider {
   ) {}
 
   async fetchCRDObjects(): Promise<any[]> {
+    return (await this.fetchCRDObjectsWithStatus()).objects;
+  }
+
+  /** Like fetchCRDObjects, and reports whether every cluster was read. */
+  async fetchCRDObjectsWithStatus(): Promise<ClusterFetchResult> {
+    let complete = true;
+    const forbidden = new Set<string>();
     try {
       // Get allowed clusters from config or discover them
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
@@ -22,13 +30,13 @@ export class CRDDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return [];
+          return { objects: [], complete: false, forbiddenClusters: [] };
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found.');
-        return [];
+        return { objects: [], complete: false, forbiddenClusters: [] };
       }
 
       const crdTargets = this.config.getOptionalStringArray(
@@ -38,14 +46,14 @@ export class CRDDataProvider {
         'kubernetesIngestor.genericCRDTemplates.crdLabelSelector',
       );
       if (!crdTargets && !labelSelector) {
-        return [];
+        return { objects: [], complete: true, forbiddenClusters: [] };
       }
 
       if (crdTargets && labelSelector) {
         this.logger.warn(
           'Both CRD targets and label selector are configured. Only one should be used. Using CRD targets.',
         );
-        return [];
+        return { objects: [], complete: true, forbiddenClusters: [] };
       }
 
       const crdMap = new Map<string, any>();
@@ -132,12 +140,14 @@ export class CRDDataProvider {
             });
           }
         } catch (error) {
+          if (isForbidden(error)) forbidden.add(clusterName);
+          else complete = false;
           this.logger.error(
             `Failed to fetch CRD objects for cluster ${clusterName}: ${error}`,
           );
         }
       }
-      return Array.from(crdMap.values());
+      return { objects: Array.from(crdMap.values()), complete, forbiddenClusters: [...forbidden] };
     } catch (error) {
       this.logger.error('Error fetching CRD objects');
       throw error;

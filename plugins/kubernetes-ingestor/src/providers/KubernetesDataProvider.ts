@@ -7,6 +7,7 @@ import {
   KubernetesResourceFilterInput,
 } from '../types';
 import { XRDDataProvider } from './XRDDataProvider';
+import { isForbidden, isNotFound, type ClusterFetchResult } from './fetchResult';
 
 export interface WorkloadType {
   group: string;
@@ -83,6 +84,40 @@ export function passesResourceFilters(
   return resourceFilters.every(filter => filter(resource, context));
 }
 
+/** Whether `resource` is an instance of `rgd` (its schema's group and kind). */
+function isRgdInstance(rgd: any, resource: any): boolean {
+  const [resourceGroup] = (resource.apiVersion || '').toLowerCase().split('/');
+  return (
+    rgd.spec?.schema?.group?.toLowerCase() === resourceGroup &&
+    rgd.spec?.schema?.kind?.toLowerCase() === resource.kind?.toLowerCase()
+  );
+}
+
+/**
+ * Whether `resource` could be an RGD instance at all. Instances are served by
+ * CRDs that KRO generates, and a CRD group must contain a dot and cannot be a
+ * protected Kubernetes group (*.k8s.io, *.kubernetes.io) without API approval.
+ * So core and built-in kinds (Deployment, Ingress, ...) never are.
+ */
+function couldBeRgdInstance(resource: any): boolean {
+  const apiVersion: string = resource.apiVersion || '';
+  const group = apiVersion.includes('/') ? apiVersion.split('/')[0].toLowerCase() : '';
+  return (
+    group.includes('.') &&
+    !group.endsWith('.k8s.io') &&
+    !group.endsWith('.kubernetes.io') &&
+    group !== 'k8s.io' &&
+    group !== 'kubernetes.io'
+  );
+}
+
+function rememberRgds(known: Map<string, any> | undefined, clusterName: string, rgds: unknown[]): void {
+  if (!known) return;
+  for (const rgd of rgds as any[]) {
+    if (rgd?.metadata?.uid) known.set(`${clusterName}|${rgd.metadata.uid}`, rgd);
+  }
+}
+
 export class KubernetesDataProvider {
   constructor(
     private readonly resourceFetcher: DefaultKubernetesResourceFetcher,
@@ -97,6 +132,25 @@ export class KubernetesDataProvider {
    * Per-cluster dynamic types (claims, KRO, generic CRDs) are added only in fetchForCluster.
    */
   async buildBaseWorkloadTypes(): Promise<WorkloadType[]> {
+    return (await this.buildBaseWorkloadTypesWithStatus()).types;
+  }
+
+  /**
+   * Like buildBaseWorkloadTypes, and reports whether the XRD composite kinds
+   * were discovered from every cluster. When not, some composite kinds may be
+   * missing, so their entities must not be treated as deleted.
+   */
+  /**
+   * @param prefetchedXrds - the run's XRD read, so the workload types match the
+   *   composite-kind lookup built from the same data.
+   */
+  async buildBaseWorkloadTypesWithStatus(prefetchedXrds?: ClusterFetchResult): Promise<{
+    types: WorkloadType[];
+    complete: boolean;
+    forbiddenClusters: string[];
+  }> {
+    let complete = true;
+    let forbiddenClusters: string[] = [];
     const disableDefaultWorkloadTypes =
       this.config.getOptionalBoolean(
         'kubernetesIngestor.components.disableDefaultWorkloadTypes',
@@ -130,9 +184,12 @@ export class KubernetesDataProvider {
     // Add v2 XRD composite kinds to the base list once, before the per-cluster loop
     if (isCrossplaneEnabled) {
       try {
-        const xrdDataProvider = new XRDDataProvider(this.resourceFetcher, this.config, this.logger);
-        const xrdObjects = await xrdDataProvider.fetchXRDObjects();
-        for (const xrd of xrdObjects) {
+        const xrdResult =
+          prefetchedXrds ??
+          (await new XRDDataProvider(this.resourceFetcher, this.config, this.logger).fetchXRDObjectsWithStatus());
+        complete = xrdResult.complete;
+        forbiddenClusters = xrdResult.forbiddenClusters;
+        for (const xrd of xrdResult.objects) {
           const isV2 = !!xrd.spec?.scope;
           const scope = xrd.spec?.scope || (isV2 ? 'LegacyCluster' : 'Cluster');
           if (isV2 && scope !== 'LegacyCluster') {
@@ -146,11 +203,12 @@ export class KubernetesDataProvider {
           }
         }
       } catch (error) {
+        complete = false;
         this.logger.error('Failed to fetch XRD objects:', error as Error);
       }
     }
 
-    return baseWorkloadTypes;
+    return { types: baseWorkloadTypes, complete, forbiddenClusters };
   }
 
   /**
@@ -158,7 +216,12 @@ export class KubernetesDataProvider {
    * Per-cluster dynamic types (claims, KRO instances, generic CRDs) are appended to a
    * local copy of baseWorkloadTypes so they never accumulate across calls.
    */
-  async fetchForCluster(clusterName: string, baseWorkloadTypes: WorkloadType[]): Promise<any[]> {
+  async fetchForCluster(
+    clusterName: string,
+    baseWorkloadTypes: WorkloadType[],
+    status?: { rgdForbidden: boolean },
+    knownRgds?: Map<string, any>,
+  ): Promise<any[]> {
     const isCrossplaneEnabled = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.enabled') ?? true;
     const isKROEnabled = this.config.getOptionalBoolean('kubernetesIngestor.kro.enabled') ?? false;
     const passesBuiltInEligibility =
@@ -186,6 +249,7 @@ export class KubernetesDataProvider {
           clusterName,
           resourcePath: 'kro.run/v1alpha1/resourcegraphdefinitions',
         });
+        rememberRgds(knownRgds, clusterName, rgds);
 
         for (const rgd of rgds as any[]) {
           if (rgd.status?.state !== 'Active') {
@@ -214,7 +278,18 @@ export class KubernetesDataProvider {
           }
         }
       } catch (error) {
-        this.logger.warn(`Failed to fetch KRO RGDs for cluster ${clusterName}: ${error}`);
+        // 404: KRO is not installed here, so there are no instances. 403: the
+        // caller decides, across runs, whether that is a blip or the real
+        // state. Anything else means the instance kinds are unknown, so the
+        // cluster cannot be treated as read: absent instances would look deleted.
+        if (isForbidden(error)) {
+          if (status) status.rgdForbidden = true;
+          this.logger.warn(`Forbidden to list KRO RGDs in cluster ${clusterName}: ${error}`);
+        } else if (isNotFound(error)) {
+          this.logger.debug(`KRO RGDs not found in cluster ${clusterName}: ${error}`);
+        } else {
+          throw error;
+        }
       }
     }
 
@@ -333,22 +408,39 @@ export class KubernetesDataProvider {
 
       if (isKROEnabled && resource.metadata?.labels?.['kro.run/resource-graph-definition-id']) {
         const rgdId = resource.metadata.labels['kro.run/resource-graph-definition-id'];
-        const rgds = await this.resourceFetcher.fetchResources({
-          clusterName,
-          resourcePath: 'kro.run/v1alpha1/resourcegraphdefinitions',
-        });
+        let rgds: unknown[];
+        try {
+          rgds = await this.resourceFetcher.fetchResources({
+            clusterName,
+            resourcePath: 'kro.run/v1alpha1/resourcegraphdefinitions',
+          });
+        } catch (error) {
+          if (!isForbidden(error)) throw error;
+          if (status) status.rgdForbidden = true;
+          // KRO also labels the children it creates, so the label alone does
+          // not make this an instance. Classify with the RGD from the last
+          // successful read; without one, only a resource that cannot be an
+          // instance is kept as an ordinary workload.
+          const known = knownRgds?.get(`${clusterName}|${rgdId}`);
+          const ordinary = known
+            ? !isRgdInstance(known, resource)
+            : !couldBeRgdInstance(resource);
+          if (ordinary) {
+            return { ...resource, clusterName, clusterEndpoint: clusterName };
+          }
+          // A possible instance: without the RGD it would be translated as a
+          // plain workload, overwriting its KRO entity. Leave it out; the 403
+          // grace period keeps the existing entity until the 403 is accepted.
+          return undefined;
+        }
+        rememberRgds(knownRgds, clusterName, rgds);
 
         const rgd = (rgds as any[]).find((r: any) => r.metadata?.uid === rgdId);
         if (!rgd) {
           return { ...resource, clusterName, clusterEndpoint: clusterName };
         }
 
-        const [resourceGroup] = (resource.apiVersion || '').toLowerCase().split('/');
-        const isRGDInstance =
-          rgd.spec?.schema?.group?.toLowerCase() === resourceGroup &&
-          rgd.spec?.schema?.kind?.toLowerCase() === resource.kind?.toLowerCase();
-
-        if (isRGDInstance) {
+        if (isRgdInstance(rgd, resource)) {
           const crds = await this.resourceFetcher.fetchResources({
             clusterName,
             resourcePath: 'apiextensions.k8s.io/v1/customresourcedefinitions',
@@ -440,6 +532,26 @@ export class KubernetesDataProvider {
   }
 
   async fetchCRDMapping(): Promise<Record<string, string>> {
+    return (await this.fetchCRDMappingWithStatus()).mapping;
+  }
+
+  /**
+   * The CRD mapping plus whether every cluster's CRDs were read. Crossplane
+   * claims whose mapping is missing translate to nothing, so an incomplete
+   * mapping must not be used to remove (or full-sync away) their entities.
+   */
+  async fetchCRDMappingWithStatus(): Promise<{
+    mapping: Record<string, string>;
+    complete: boolean;
+    forbiddenClusters: string[];
+  }> {
+    const forbiddenClusters = new Set<string>();
+    let complete = true;
+    const incomplete = (mapping: Record<string, string>) => ({
+      mapping,
+      complete: false,
+      forbiddenClusters: [...forbiddenClusters],
+    });
     try {
       // Get allowed clusters from config or discover them
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
@@ -452,13 +564,13 @@ export class KubernetesDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return {};
+          return incomplete({});
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found for CRD mapping.');
-        return {};
+        return incomplete({});
       }
 
       const crdMapping: Record<string, string> = {};
@@ -479,6 +591,8 @@ export class KubernetesDataProvider {
             }
           });
         } catch (clusterError) {
+          if (isForbidden(clusterError)) forbiddenClusters.add(clusterName);
+          else complete = false;
           // A cluster whose credentials cannot read CRDs is not a failure of the ingest itself:
           // the mapping is optional and only used for Crossplane claims, so reporting it as an
           // error turns a healthy run into an error log (and alert) every task interval.
@@ -498,10 +612,10 @@ export class KubernetesDataProvider {
         }
       }
 
-      return crdMapping;
+      return { mapping: crdMapping, complete, forbiddenClusters: [...forbiddenClusters] };
     } catch (error) {
       this.logger.error('Error fetching Kubernetes objects:', error as Error);
-      return {};
+      return incomplete({});
     }
   }
 

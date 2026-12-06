@@ -7,6 +7,7 @@ import { Config } from '@backstage/config';
 import { CacheService, LoggerService, SchedulerServiceTaskRunner } from '@backstage/backend-plugin-api';
 import { DefaultKubernetesResourceFetcher } from '../services';
 import { RGDDataProvider } from './RGDDataProvider';
+import { ForbiddenClusterTracker, forbiddenGraceRuns } from './fetchResult';
 import { Logger } from 'winston';
 import yaml from 'js-yaml';
 
@@ -48,6 +49,34 @@ export class RGDTemplateEntityProvider implements EntityProvider {
   }
 
   private readonly rgdRefsKey = 'k8s-ingestor:rgd-refs';
+  /**
+   * Refs upserted by cold runs whose full sync was deferred. Kept apart from
+   * rgdRefsKey, which must stay missing until the full sync succeeds, so a
+   * later complete run can still remove these entities if they disappear.
+   */
+  private readonly rgdColdAcceptedKey = 'k8s-ingestor:rgd-refs:cold-accepted';
+  /** In-memory stand-ins for rgdRefsKey / rgdColdAcceptedKey when no cache is supplied. */
+  private rgdRefsInMemory: string[] | undefined;
+  private rgdColdAcceptedInMemory: string[] | undefined;
+  private rgdForbiddenTracker?: ForbiddenClusterTracker;
+
+  private async readRgdColdAccepted(): Promise<string[]> {
+    if (!this.cache) return this.rgdColdAcceptedInMemory ?? [];
+    return (await this.cache.get<string[]>(this.rgdColdAcceptedKey)) ?? [];
+  }
+  private async writeRgdColdAccepted(refs: Set<string>): Promise<void> {
+    if (refs.size === 0) {
+      await this.clearRgdColdAccepted();
+    } else if (this.cache) {
+      await this.cache.set(this.rgdColdAcceptedKey, [...refs]);
+    } else {
+      this.rgdColdAcceptedInMemory = [...refs];
+    }
+  }
+  private async clearRgdColdAccepted(): Promise<void> {
+    this.rgdColdAcceptedInMemory = undefined;
+    await this.cache?.delete(this.rgdColdAcceptedKey);
+  }
 
   private rgdToRef(entity: Entity): string {
     const ns = entity.metadata.namespace ?? 'default';
@@ -63,14 +92,24 @@ export class RGDTemplateEntityProvider implements EntityProvider {
     } as Entity;
   }
 
+  /** The stored refs, or undefined when there is no record of a previous run. */
+  private async readStoredRgdRefs(): Promise<string[] | undefined> {
+    if (!this.cache) return this.rgdRefsInMemory;
+    return this.cache.get<string[]>(this.rgdRefsKey);
+  }
   private async readRgdRefs(): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.rgdRefsKey);
+    const stored = await this.readStoredRgdRefs();
     return new Set(stored ?? []);
   }
   private async writeRgdRefs(refs: Set<string>): Promise<void> {
-    await this.cache?.set(this.rgdRefsKey, [...refs]);
+    if (!this.cache) {
+      this.rgdRefsInMemory = [...refs];
+      return;
+    }
+    await this.cache.set(this.rgdRefsKey, [...refs]);
   }
   private async clearRgdRefs(): Promise<void> {
+    this.rgdRefsInMemory = undefined;
     await this.cache?.delete(this.rgdRefsKey);
   }
 
@@ -118,12 +157,17 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       }));
 
       if (!isKROEnabled) {
-        // Remove all previously tracked entities
-        const prevRefs = await this.readRgdRefs();
+        // Remove all previously tracked entities, including those upserted by
+        // cold runs whose full sync was deferred.
+        const prevRefs = new Set([
+          ...(await this.readRgdRefs()),
+          ...(await this.readRgdColdAccepted()),
+        ]);
         if (prevRefs.size > 0) {
           const removed = [...prevRefs].map(r => this.rgdBuildStub(r));
           await this.connection.applyMutation({ type: 'delta', added: [], removed: wrap(removed) });
           await this.clearRgdRefs();
+          await this.clearRgdColdAccepted();
         }
         return;
       }
@@ -131,9 +175,22 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       const rgdDataProvider = new RGDDataProvider(this.resourceFetcher, this.config, this.logger);
 
       let allEntities: Entity[] = [];
+      let fetchComplete = true;
 
       if (this.config.getOptionalBoolean('kubernetesIngestor.kro.rgds.enabled')) {
-        const rgdData = await rgdDataProvider.fetchRGDObjects();
+        const rgdResult = await rgdDataProvider.fetchRGDObjectsWithStatus();
+        const rgdData = rgdResult.objects;
+        fetchComplete = rgdResult.complete;
+        // A 403 counts as unread until it has lasted for the grace period.
+        this.rgdForbiddenTracker ??= new ForbiddenClusterTracker(forbiddenGraceRuns(this.config));
+        const forbidden = this.rgdForbiddenTracker.record(rgdResult.forbiddenClusters);
+        if (forbidden.withinGrace.length > 0) fetchComplete = false;
+        for (const cluster of forbidden.accepted) {
+          this.logger.warn(
+            `Cluster ${cluster} has answered 403 for KRO reads for several runs; treating it as having none. ` +
+              'Grant read access to keep its templates and APIs.',
+          );
+        }
         const rgdIngestOnlyAsAPI = this.config.getOptionalBoolean('kubernetesIngestor.kro.rgds.ingestOnlyAsAPI') ?? false;
 
         if (!rgdIngestOnlyAsAPI) {
@@ -142,23 +199,73 @@ export class RGDTemplateEntityProvider implements EntityProvider {
         allEntities = allEntities.concat(rgdData.flatMap((rgd: any) => this.translateRGDToAPI(rgd)));
       }
 
-      const currentRefs = new Set(allEntities.map(e => this.rgdToRef(e)));
-      const prevRefs = await this.readRgdRefs();
+      const byRef = new Map<string, Entity>();
+      for (const e of allEntities) byRef.set(this.rgdToRef(e), e);
+      const entities = [...byRef.values()];
+      const currentRefs = new Set(byRef.keys());
 
-      const added = allEntities.filter(e => !prevRefs.has(this.rgdToRef(e)));
-      const removed = [...prevRefs]
-        .filter(r => !currentRefs.has(r))
-        .map(r => this.rgdBuildStub(r));
+      // A missing refs key (not an empty set) means there is no record of a
+      // previous run, e.g. after a restart with the in-memory cache. Apply a full
+      // mutation so the catalog removes whatever this provider no longer
+      // supplies. Skipped when a cluster could not be read or nothing was
+      // fetched, so a partial or silently empty fetch cannot wipe entities.
+      const storedRefs = await this.readStoredRgdRefs();
+      const coldCache = storedRefs === undefined;
+      if (coldCache && fetchComplete && entities.length > 0) {
+        await this.connection.applyMutation({
+          type: 'full',
+          entities: wrap(entities),
+        });
+        await this.writeRgdRefs(currentRefs);
+        await this.clearRgdColdAccepted();
+        this.logger.info(
+          `RGD full sync (no previous ref state): ${entities.length} entities`,
+        );
+        return;
+      }
+
+      // On a cold run the full sync was skipped: diff against what earlier
+      // cold runs upserted instead, so those entities can still be removed.
+      const prevRefs = new Set(
+        coldCache
+          ? await this.readRgdColdAccepted()
+          : storedRefs ?? [],
+      );
+      // Re-emit every current entity, not only the new refs: the catalog's delta
+      // upsert skips unchanged entities, and this is the only way changes to
+      // already-ingested resources reach the catalog.
+      const added = entities;
+      const newCount = [...currentRefs].filter(r => !prevRefs.has(r)).length;
+      // A partial fetch says nothing about the clusters it missed: remove
+      // nothing, and keep their refs so a later complete fetch can.
+      const removed = fetchComplete
+        ? [...prevRefs]
+            .filter(r => !currentRefs.has(r))
+            .map(r => this.rgdBuildStub(r))
+        : [];
 
       await this.connection.applyMutation({
         type: 'delta',
         added: wrap(added),
         removed: wrap(removed),
       });
-      await this.writeRgdRefs(currentRefs);
+      const nextRefs = fetchComplete
+        ? currentRefs
+        : new Set([...prevRefs, ...currentRefs]);
+      if (coldCache) {
+        // The full sync was skipped: leave the refs key missing so the next
+        // run retries it instead of treating the cache as warm, and record
+        // what this run upserted under its own key.
+        await this.writeRgdColdAccepted(nextRefs);
+        this.logger.info(
+          'RGD full sync deferred (incomplete or empty fetch); retrying on the next run',
+        );
+      } else {
+        await this.writeRgdRefs(nextRefs);
+      }
 
       this.logger.info(
-        `RGD delta sync: +${added.length} / -${removed.length} (total=${allEntities.length})`,
+        `RGD delta sync: upserted=${added.length} (new=${newCount}) / removed=${removed.length}`,
       );
     } catch (error) {
       this.logger.error(`Failed to run RGDTemplateEntityProvider: ${error}`);

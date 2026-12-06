@@ -1,6 +1,7 @@
 import { Config } from '@backstage/config';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { DefaultKubernetesResourceFetcher } from '../services';
+import { ClusterFetchResult, isForbidden } from './fetchResult';
 
 export class XRDDataProvider {
   constructor(
@@ -14,6 +15,13 @@ export class XRDDataProvider {
   }
 
   async fetchXRDObjects(): Promise<any[]> {
+    return (await this.fetchXRDObjectsWithStatus()).objects;
+  }
+
+  /** Like fetchXRDObjects, and reports whether every cluster was read. */
+  async fetchXRDObjectsWithStatus(): Promise<ClusterFetchResult> {
+    let complete = true;
+    const forbidden = new Set<string>();
     try {
       // Get allowed clusters from config or discover them
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
@@ -26,13 +34,13 @@ export class XRDDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return [];
+          return { objects: [], complete: false, forbiddenClusters: [] };
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found.');
-        return [];
+        return { objects: [], complete: false, forbiddenClusters: [] };
       }
 
       const ingestAllXRDs = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.ingestAllXRDs') ?? false;
@@ -60,6 +68,10 @@ export class XRDDataProvider {
             v1Available = true;
             this.logger.info(`Cluster ${clusterName} has Crossplane v1 API available`);
           } catch (error: any) {
+            // A missing API answers 404, which fetchResources returns as an
+            // empty list; anything else but a 403 is a failed read.
+            if (isForbidden(error)) forbidden.add(clusterName);
+            else complete = false;
             if (error?.message?.includes('403') || error?.message?.includes('Forbidden')) {
               this.logger.warn(`Cluster ${clusterName}: permission denied accessing Crossplane v1 API. Verify the service account has read access to apiextensions.crossplane.io resources.`);
             } else {
@@ -75,6 +87,10 @@ export class XRDDataProvider {
             v2Available = true;
             this.logger.info(`Cluster ${clusterName} has Crossplane v2 API available`);
           } catch (error: any) {
+            // A missing API answers 404, which fetchResources returns as an
+            // empty list; anything else but a 403 is a failed read.
+            if (isForbidden(error)) forbidden.add(clusterName);
+            else complete = false;
             if (error?.message?.includes('403') || error?.message?.includes('Forbidden')) {
               this.logger.warn(`Cluster ${clusterName}: permission denied accessing Crossplane v2 API. Verify the service account has read access to apiextensions.crossplane.io resources.`);
             } else {
@@ -158,6 +174,8 @@ export class XRDDataProvider {
           );
 
         } catch (error) {
+          if (isForbidden(error)) forbidden.add(clusterName);
+          else complete = false;
           this.logger.error(
             `Failed to fetch XRD objects for cluster ${clusterName}: ${error}`,
           );
@@ -206,16 +224,17 @@ export class XRDDataProvider {
         });
       }
 
-      return Array.from(xrdMap.values());
+      return { objects: Array.from(xrdMap.values()), complete, forbiddenClusters: [...forbidden] };
     } catch (error) {
       this.logger.error('Error fetching XRD objects:', error instanceof Error ? error : { error: String(error) });
-      return [];
+      return { objects: [], complete: false, forbiddenClusters: [] };
     }
   }
 
-  async buildClaimKindLookup(): Promise<Set<string>> {
+  /** @param prefetched - XRDs already fetched this run, to avoid another read. */
+  async buildClaimKindLookup(prefetched?: any[]): Promise<Set<string>> {
     try {
-      const xrdObjects = await this.fetchXRDObjects();
+      const xrdObjects = prefetched ?? (await this.fetchXRDObjects());
       const claimKinds = new Set<string>();
 
       for (const xrd of xrdObjects) {
@@ -234,9 +253,10 @@ export class XRDDataProvider {
     }
   }
 
-  async buildCompositeKindLookup(): Promise<{ [key: string]: any }> {
+  /** @param prefetched - XRDs already fetched this run, to avoid another read. */
+  async buildCompositeKindLookup(prefetched?: any[]): Promise<{ [key: string]: any }> {
     try {
-      const xrdObjects = await this.fetchXRDObjects();
+      const xrdObjects = prefetched ?? (await this.fetchXRDObjects());
       const lookup: { [key: string]: any } = {};
 
       for (const xrd of xrdObjects) {

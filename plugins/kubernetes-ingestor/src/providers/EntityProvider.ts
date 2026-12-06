@@ -12,12 +12,12 @@ import {
   getDisabledResourceType,
   KubernetesDataProvider,
   passesResourceFilters,
-  WorkloadType,
 } from './KubernetesDataProvider';
 import { Logger } from 'winston';
 import { CRDDataProvider } from './CRDDataProvider';
 import { XRDDataProvider } from './XRDDataProvider';
 import { RGDDataProvider } from './RGDDataProvider';
+import { ClusterFetchResult, ForbiddenClusterTracker, forbiddenGraceRuns } from './fetchResult';
 import yaml from 'js-yaml';
 import pluralize from 'pluralize';
 
@@ -122,6 +122,34 @@ export class XRDTemplateEntityProvider implements EntityProvider {
 
   private readonly logger: Logger;
   private readonly xrdRefsKey = 'k8s-ingestor:xrd-refs';
+  /**
+   * Refs upserted by cold runs whose full sync was deferred. Kept apart from
+   * xrdRefsKey, which must stay missing until the full sync succeeds, so a
+   * later complete run can still remove these entities if they disappear.
+   */
+  private readonly xrdColdAcceptedKey = 'k8s-ingestor:xrd-refs:cold-accepted';
+  /** In-memory stand-ins for xrdRefsKey / xrdColdAcceptedKey when no cache is supplied. */
+  private xrdRefsInMemory: string[] | undefined;
+  private xrdColdAcceptedInMemory: string[] | undefined;
+  private xrdForbiddenTracker?: ForbiddenClusterTracker;
+
+  private async readXrdColdAccepted(): Promise<string[]> {
+    if (!this.cache) return this.xrdColdAcceptedInMemory ?? [];
+    return (await this.cache.get<string[]>(this.xrdColdAcceptedKey)) ?? [];
+  }
+  private async writeXrdColdAccepted(refs: Set<string>): Promise<void> {
+    if (refs.size === 0) {
+      await this.clearXrdColdAccepted();
+    } else if (this.cache) {
+      await this.cache.set(this.xrdColdAcceptedKey, [...refs]);
+    } else {
+      this.xrdColdAcceptedInMemory = [...refs];
+    }
+  }
+  private async clearXrdColdAccepted(): Promise<void> {
+    this.xrdColdAcceptedInMemory = undefined;
+    await this.cache?.delete(this.xrdColdAcceptedKey);
+  }
 
   private xrdToRef(entity: Entity): string {
     const ns = entity.metadata.namespace ?? 'default';
@@ -137,14 +165,23 @@ export class XRDTemplateEntityProvider implements EntityProvider {
     } as Entity;
   }
 
+  /** The stored refs, or undefined when there is no record of a previous run. */
+  private async readStoredXrdRefs(): Promise<string[] | undefined> {
+    if (!this.cache) return this.xrdRefsInMemory;
+    return this.cache.get<string[]>(this.xrdRefsKey);
+  }
   private async readXrdRefs(): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.xrdRefsKey);
-    return new Set(stored ?? []);
+    return new Set((await this.readStoredXrdRefs()) ?? []);
   }
   private async writeXrdRefs(refs: Set<string>): Promise<void> {
-    await this.cache?.set(this.xrdRefsKey, [...refs]);
+    if (!this.cache) {
+      this.xrdRefsInMemory = [...refs];
+      return;
+    }
+    await this.cache.set(this.xrdRefsKey, [...refs]);
   }
   private async clearXrdRefs(): Promise<void> {
+    this.xrdRefsInMemory = undefined;
     await this.cache?.delete(this.xrdRefsKey);
   }
 
@@ -270,12 +307,17 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       }));
 
       if (!isCrossplaneEnabled) {
-        // Remove all previously tracked entities
-        const prevRefs = await this.readXrdRefs();
+        // Remove all previously tracked entities, including those upserted by
+        // cold runs whose full sync was deferred.
+        const prevRefs = new Set([
+          ...(await this.readXrdRefs()),
+          ...(await this.readXrdColdAccepted()),
+        ]);
         if (prevRefs.size > 0) {
           const removed = [...prevRefs].map(r => this.xrdBuildStub(r));
           await this.connection.applyMutation({ type: 'delta', added: [], removed: wrap(removed) });
           await this.clearXrdRefs();
+          await this.clearXrdColdAccepted();
         }
         return;
       }
@@ -285,10 +327,16 @@ export class XRDTemplateEntityProvider implements EntityProvider {
 
       let allEntities: Entity[] = [];
 
-      const crdData = await crdDataProvider.fetchCRDObjects();
+      const crdResult = await crdDataProvider.fetchCRDObjectsWithStatus();
+      const crdData = crdResult.objects;
+      let fetchComplete = crdResult.complete;
+      const forbiddenClusters = new Set(crdResult.forbiddenClusters);
 
       if (this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.enabled') !== false) {
-        const xrdData = await templateDataProvider.fetchXRDObjects();
+        const xrdResult = await templateDataProvider.fetchXRDObjectsWithStatus();
+        const xrdData = xrdResult.objects;
+        fetchComplete = fetchComplete && xrdResult.complete;
+        xrdResult.forbiddenClusters.forEach(c => forbiddenClusters.add(c));
         const xrdIngestOnlyAsAPI = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.ingestOnlyAsAPI') ?? false;
 
         if (!xrdIngestOnlyAsAPI) {
@@ -303,23 +351,84 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       }
       allEntities = allEntities.concat(crdData.flatMap(crd => this.translateCRDVersionsToAPI(crd)));
 
-      const currentRefs = new Set(allEntities.map(e => this.xrdToRef(e)));
-      const prevRefs = await this.readXrdRefs();
+      // A 403 counts as unread until it has lasted for the grace period.
+      this.xrdForbiddenTracker ??= new ForbiddenClusterTracker(forbiddenGraceRuns(this.config));
+      const forbidden = this.xrdForbiddenTracker.record(forbiddenClusters);
+      if (forbidden.withinGrace.length > 0) fetchComplete = false;
+      for (const cluster of forbidden.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for XRD/CRD reads for several runs; treating it as having none. ` +
+            'Grant read access to keep its templates and APIs.',
+        );
+      }
 
-      const added = allEntities.filter(e => !prevRefs.has(this.xrdToRef(e)));
-      const removed = [...prevRefs]
-        .filter(r => !currentRefs.has(r))
-        .map(r => this.xrdBuildStub(r));
+      const byRef = new Map<string, Entity>();
+      for (const e of allEntities) byRef.set(this.xrdToRef(e), e);
+      const entities = [...byRef.values()];
+      const currentRefs = new Set(byRef.keys());
+
+      // A missing refs key (not an empty set) means there is no record of a
+      // previous run, e.g. after a restart with the in-memory cache. Apply a full
+      // mutation so the catalog removes whatever this provider no longer
+      // supplies. Skipped when a cluster could not be read or nothing was
+      // fetched, so a partial or silently empty fetch cannot wipe entities.
+      const storedRefs = await this.readStoredXrdRefs();
+      const coldCache = storedRefs === undefined;
+      if (coldCache && fetchComplete && entities.length > 0) {
+        await this.connection.applyMutation({
+          type: 'full',
+          entities: wrap(entities),
+        });
+        await this.writeXrdRefs(currentRefs);
+        await this.clearXrdColdAccepted();
+        this.logger.info(
+          `XRD full sync (no previous ref state): ${entities.length} entities`,
+        );
+        return;
+      }
+
+      // On a cold run the full sync was skipped: diff against what earlier
+      // cold runs upserted instead, so those entities can still be removed.
+      const prevRefs = new Set(
+        coldCache
+          ? await this.readXrdColdAccepted()
+          : storedRefs ?? [],
+      );
+      // Re-emit every current entity, not only the new refs: the catalog's delta
+      // upsert skips unchanged entities, and this is the only way changes to
+      // already-ingested resources reach the catalog.
+      const added = entities;
+      const newCount = [...currentRefs].filter(r => !prevRefs.has(r)).length;
+      // A partial fetch says nothing about the clusters it missed: remove
+      // nothing, and keep their refs so a later complete fetch can.
+      const removed = fetchComplete
+        ? [...prevRefs]
+            .filter(r => !currentRefs.has(r))
+            .map(r => this.xrdBuildStub(r))
+        : [];
 
       await this.connection.applyMutation({
         type: 'delta',
         added: wrap(added),
         removed: wrap(removed),
       });
-      await this.writeXrdRefs(currentRefs);
+      const nextRefs = fetchComplete
+        ? currentRefs
+        : new Set([...prevRefs, ...currentRefs]);
+      if (coldCache) {
+        // The full sync was skipped: leave the refs key missing so the next
+        // run retries it instead of treating the cache as warm, and record
+        // what this run upserted under its own key.
+        await this.writeXrdColdAccepted(nextRefs);
+        this.logger.info(
+          'XRD full sync deferred (incomplete or empty fetch); retrying on the next run',
+        );
+      } else {
+        await this.writeXrdRefs(nextRefs);
+      }
 
       this.logger.info(
-        `XRD delta sync: +${added.length} / -${removed.length} (total=${allEntities.length})`,
+        `XRD delta sync: upserted=${added.length} (new=${newCount}) / removed=${removed.length}`,
       );
     } catch (error) {
       this.logger.error(`Failed to run TemplateEntityProvider: ${error}`);
@@ -2536,6 +2645,29 @@ export class KubernetesEntityProvider implements EntityProvider {
   private cachedClaimKindLookup: Set<string> = new Set();
   private mutationMutex: Promise<void> = Promise.resolve();
   private fullSyncCompleted = false;
+  /**
+   * Set when the ref cache was cold (no record of a previous run) but a full
+   * mutation could not be applied yet, e.g. because a cluster fetch failed.
+   * The next run already sees a warm cache, so the retry is tracked here and,
+   * when a cache is available, persisted under pendingFullSyncKey so it also
+   * survives a restart with a persistent cache.
+   */
+  private pendingFullSync = false;
+  /**
+   * Event-bus updates applied while a run was fetching. The run's snapshot
+   * (per-cluster deltas and any full mutation) is older than these, so they
+   * are re-applied after the snapshot is written. Null outside a run.
+   */
+  private eventsDuringRun: DeltaEvent[] | null = null;
+  private readonly forbiddenTracker: ForbiddenClusterTracker;
+  private readonly rgdInstanceForbiddenTracker: ForbiddenClusterTracker;
+  private readonly crdMappingForbiddenTracker: ForbiddenClusterTracker;
+  // RGDs from the last successful read, by `${cluster}|${uid}`: lets a run
+  // whose RGD read answers 403 still tell RGD instances from labeled children.
+  private readonly knownRgds = new Map<string, any>();
+  // Kind lookups from the last run whose XRD / RGD read reached every cluster.
+  private lastCompleteCompositeKindLookup: { [key: string]: any } = {};
+  private lastCompleteRgdLookup: { [key: string]: any } = {};
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2550,6 +2682,9 @@ export class KubernetesEntityProvider implements EntityProvider {
     this.orphanGraceRuns = config.getOptionalNumber(
       'kubernetesIngestor.orphanProtection.gracePeriodRuns',
     ) ?? 3;
+    this.forbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
+    this.rgdInstanceForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
+    this.crdMappingForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.logger = {
       silent: true,
       format: undefined,
@@ -2585,30 +2720,107 @@ export class KubernetesEntityProvider implements EntityProvider {
     return `k8s-ingestor:misses:${cluster}`;
   }
   private readonly knownClustersKey = 'k8s-ingestor:known-clusters';
+  private readonly pendingFullSyncKey = 'k8s-ingestor:full-sync-pending';
+  // Written once the ref state is trustworthy: after a full sync, or once a
+  // deferred full sync is recorded. Kept apart from known-clusters so the
+  // discovery history (orphan grace periods) can be saved even while the
+  // cache must stay cold.
+  private readonly refStateKey = 'k8s-ingestor:ref-state';
+
+  // Without a CacheService the state lives in memory, so it survives between
+  // runs (orphan grace periods, deltas) but not across restarts.
+  private readonly stateInMemory = new Map<string, unknown>();
+  private async stateGet<T>(key: string): Promise<T | undefined> {
+    if (this.cache) return (await this.cache.get(key)) as T | undefined;
+    return this.stateInMemory.get(key) as T | undefined;
+  }
+  private async stateSet(key: string, value: unknown): Promise<void> {
+    if (this.cache) await this.cache.set(key, value as any);
+    else this.stateInMemory.set(key, value);
+  }
+  private async stateDelete(key: string): Promise<void> {
+    if (this.cache) await this.cache.delete(key);
+    else this.stateInMemory.delete(key);
+  }
 
   private async readClusterRefs(cluster: string): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.clusterRefsKey(cluster));
+    const stored = await this.stateGet<string[]>(this.clusterRefsKey(cluster));
     return new Set(stored ?? []);
   }
   private async writeClusterRefs(cluster: string, refs: Set<string>): Promise<void> {
-    await this.cache?.set(this.clusterRefsKey(cluster), [...refs]);
+    await this.stateSet(this.clusterRefsKey(cluster), [...refs]);
   }
   private async readMisses(cluster: string): Promise<number> {
-    return (await this.cache?.get<number>(this.clusterMissesKey(cluster))) ?? 0;
+    return (await this.stateGet<number>(this.clusterMissesKey(cluster))) ?? 0;
   }
   private async writeMisses(cluster: string, n: number): Promise<void> {
-    await this.cache?.set(this.clusterMissesKey(cluster), n);
+    await this.stateSet(this.clusterMissesKey(cluster), n);
   }
   private async clearCluster(cluster: string): Promise<void> {
-    await this.cache?.delete(this.clusterRefsKey(cluster));
-    await this.cache?.delete(this.clusterMissesKey(cluster));
+    await this.stateDelete(this.clusterRefsKey(cluster));
+    await this.stateDelete(this.clusterMissesKey(cluster));
   }
   private async readKnownClusters(): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.knownClustersKey);
+    const stored = await this.stateGet<string[]>(this.knownClustersKey);
     return new Set(stored ?? []);
   }
+  /**
+   * The ref cache is cold when it holds no record of a previous run at all
+   * (missing key, not an empty set): the provider has lost its state, for
+   * example after a restart with the in-memory cache, so deletions that
+   * happened meanwhile cannot be computed as a delta.
+   */
+  private async isRefCacheCold(): Promise<boolean> {
+    return (await this.stateGet<boolean>(this.refStateKey)) === undefined;
+  }
+  private async markRefStateWarm(): Promise<void> {
+    await this.stateSet(this.refStateKey, true);
+  }
+  private async isFullSyncPersistedAsPending(): Promise<boolean> {
+    return (await this.stateGet<boolean>(this.pendingFullSyncKey)) === true;
+  }
+  /**
+   * Never throws: the in-memory flag is authoritative for this process, and a
+   * failed write only loses the marker for other replicas or a restart. The
+   * run must carry on (event replay, orphan checks) whatever the cache does.
+   * Returns whether the marker was persisted.
+   */
+  private async setFullSyncPending(pending: boolean): Promise<boolean> {
+    this.pendingFullSync = pending;
+    try {
+      if (pending) await this.stateSet(this.pendingFullSyncKey, true);
+      else await this.stateDelete(this.pendingFullSyncKey);
+      return true;
+    } catch (error) {
+      this.logger.warn(`Failed to persist the pending full sync marker: ${error}`);
+      return false;
+    }
+  }
   private async writeKnownClusters(clusters: Set<string>): Promise<void> {
-    await this.cache?.set(this.knownClustersKey, [...clusters]);
+    await this.stateSet(this.knownClustersKey, [...clusters]);
+  }
+
+  /**
+   * The resource fetcher for one run, with cluster discovery done once: every
+   * read in the run (XRDs, RGDs, CRD mapping, the cluster list) then covers the
+   * same clusters, so a cluster added mid-run cannot be active but missing
+   * from discovery, which would make its entities look deleted.
+   */
+  private runScopedFetcher(): DefaultKubernetesResourceFetcher {
+    const target = this.resourceFetcher;
+    let clusters: Promise<string[]> | undefined;
+    return new Proxy(target, {
+      get(t, prop) {
+        if (prop === 'getClusters') {
+          return () => {
+            clusters ??= t.getClusters();
+            return clusters;
+          };
+        }
+        const value = Reflect.get(t, prop, t);
+        return typeof value === 'function' ? value.bind(t) : value;
+      },
+    });
   }
 
   private validateEntityName(entity: Entity): boolean {
@@ -2745,6 +2957,12 @@ export class KubernetesEntityProvider implements EntityProvider {
     return `${entity.kind.toLowerCase()}:${ns}/${entity.metadata.name}`;
   }
 
+  private dedupeByRef(entities: Entity[]): Entity[] {
+    const byRef = new Map<string, Entity>();
+    for (const entity of entities) byRef.set(this.toRef(entity), entity);
+    return [...byRef.values()];
+  }
+
   private buildStub(ref: string): Entity {
     const parsed = parseEntityRef(ref, { defaultKind: 'Component', defaultNamespace: 'default' });
     return {
@@ -2802,12 +3020,14 @@ export class KubernetesEntityProvider implements EntityProvider {
           }
         }
         await this.writeKnownClusters(new Set());
+        await this.markRefStateWarm(); // nothing is tracked, so nothing can be stale
         this.fullSyncCompleted = true;
         return;
       }
 
+      const fetcher = this.runScopedFetcher();
       const kubernetesDataProvider = new KubernetesDataProvider(
-        this.resourceFetcher,
+        fetcher,
         this.config,
         this.logger,
         this.resourceFilters,
@@ -2815,29 +3035,59 @@ export class KubernetesEntityProvider implements EntityProvider {
 
       let compositeKindLookup: { [key: string]: any } = {};
       let rgdLookup: { [key: string]: any } = {};
+      let compositeLookupComplete = true;
+      let rgdLookupComplete = true;
       let claimKindLookup: Set<string> = new Set();
+      // One XRD read per run feeds the composite/claim lookups and the workload
+      // types, so they cannot disagree (e.g. an XR listed as a workload but
+      // missing from the lookup would be translated as a plain Component).
+      let xrdResult: ClusterFetchResult | undefined;
 
       if (isCrossplaneEnabled) {
         const xrdDataProvider = new XRDDataProvider(
-          this.resourceFetcher,
+          fetcher,
           this.config,
           this.logger,
         );
-        compositeKindLookup = await xrdDataProvider.buildCompositeKindLookup();
-        claimKindLookup = await xrdDataProvider.buildClaimKindLookup();
+        xrdResult = await xrdDataProvider.fetchXRDObjectsWithStatus();
+        compositeKindLookup = await xrdDataProvider.buildCompositeKindLookup(xrdResult.objects);
+        // A partial XRD read misses the kinds that exist only on an unread
+        // cluster. Keep the kinds from the last complete read, so resources
+        // already classified as XRs are not re-emitted as plain workloads.
+        compositeLookupComplete = xrdResult.complete && xrdResult.forbiddenClusters.length === 0;
+        if (compositeLookupComplete) {
+          this.lastCompleteCompositeKindLookup = compositeKindLookup;
+        } else {
+          compositeKindLookup = { ...this.lastCompleteCompositeKindLookup, ...compositeKindLookup };
+        }
+        claimKindLookup = await xrdDataProvider.buildClaimKindLookup(xrdResult.objects);
       }
 
       if (isKROEnabled) {
         const rgdDataProvider = new RGDDataProvider(
-          this.resourceFetcher,
+          fetcher,
           this.config,
           this.logger,
         );
-        rgdLookup = await rgdDataProvider.buildRGDLookup();
+        const rgdLookupResult = await rgdDataProvider.buildRGDLookupWithStatus();
+        // Same as the composite lookup: keep the kinds of the last complete read.
+        // A 403 hides that cluster's RGD kinds too, as for the XRD lookup.
+        rgdLookupComplete =
+          rgdLookupResult.complete && rgdLookupResult.forbiddenClusters.length === 0;
+        if (rgdLookupComplete) {
+          this.lastCompleteRgdLookup = rgdLookupResult.lookup;
+          rgdLookup = rgdLookupResult.lookup;
+        } else {
+          rgdLookup = { ...this.lastCompleteRgdLookup, ...rgdLookupResult.lookup };
+        }
       }
 
       // Build base workload types and CRD mapping once, shared across all clusters
-      const baseWorkloadTypes: WorkloadType[] = await kubernetesDataProvider.buildBaseWorkloadTypes();
+      // When XRD discovery missed a cluster, composite kinds may be absent from
+      // this list: their entities would look deleted, so this run removes
+      // nothing and does not full-sync.
+      const workloadTypes = await kubernetesDataProvider.buildBaseWorkloadTypesWithStatus(xrdResult);
+      const baseWorkloadTypes = workloadTypes.types;
       // The mapping feeds Crossplane claim translation and the plural fallback in
       // buildKubernetesApiPath, which the delta-update subscriber uses for every kind once
       // kubernetesIngestor.events.topic is configured. It is only dead weight when neither is
@@ -2845,10 +3095,36 @@ export class KubernetesEntityProvider implements EntityProvider {
       // credentials cannot read apiextensions.k8s.io (for example EKS access entries with
       // AmazonEKSViewPolicy).
       const deltaEventsEnabled = !!this.config.getOptionalString('kubernetesIngestor.events.topic');
-      const crdMapping =
+      const crdMappingResult =
         isCrossplaneEnabled || deltaEventsEnabled
-          ? await kubernetesDataProvider.fetchCRDMapping()
-          : {};
+          ? await kubernetesDataProvider.fetchCRDMappingWithStatus()
+          : { mapping: {}, complete: true, forbiddenClusters: [] as string[] };
+      const crdMapping = crdMappingResult.mapping;
+      // Claims whose CRD mapping is missing translate to nothing, so a mapping
+      // that missed a cluster makes their entities look deleted. That only
+      // matters when claims are translated (Crossplane enabled).
+      const mappingForbidden = isCrossplaneEnabled ? crdMappingResult.forbiddenClusters : [];
+      const mappingComplete = !isCrossplaneEnabled || crdMappingResult.complete;
+
+      // A 403 counts as unread until it has lasted for the grace period. Each
+      // read has its own streak, so one read's 403s cannot use up another's.
+      const forbidden = this.forbiddenTracker.record(workloadTypes.forbiddenClusters);
+      const mappingDenied = this.crdMappingForbiddenTracker.record(mappingForbidden);
+      for (const cluster of forbidden.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for XRD reads for several runs; treating it as having none.`,
+        );
+      }
+      for (const cluster of mappingDenied.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for the CRD mapping read for several runs; treating it as having none.`,
+        );
+      }
+      const workloadTypesComplete =
+        workloadTypes.complete &&
+        mappingComplete &&
+        forbidden.withinGrace.length === 0 &&
+        mappingDenied.withinGrace.length === 0;
 
       // Cache lookups for delta (event-bus) updates
       this.cachedCompositeKindLookup = compositeKindLookup;
@@ -2859,70 +3135,241 @@ export class KubernetesEntityProvider implements EntityProvider {
       // Discover active clusters
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
       let activeClusters: string[];
+      let clusterDiscoveryFailed = false;
       if (allowedClusters) {
         activeClusters = allowedClusters;
       } else {
         try {
-          activeClusters = await this.resourceFetcher.getClusters();
+          activeClusters = await fetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters', error instanceof Error ? error : { error: String(error) });
           activeClusters = [];
+          clusterDiscoveryFailed = true;
         }
       }
 
       const activeClusterSet = new Set(activeClusters);
+      // A cluster not discovered this run is not read, which breaks its RGD 403
+      // streak (its per-cluster callback below never runs).
+      this.rgdInstanceForbiddenTracker.retainOnly(activeClusterSet);
 
-      // Fetch + translate + delta-mutate per cluster in parallel
-      await Promise.allSettled(activeClusters.map(async clusterName => {
+      // Decide before any cluster writes its refs: a cold ref cache means the
+      // provider lost its state (e.g. a restart with the in-memory cache).
+      const coldAtStart = await this.isRefCacheCold();
+      const needsFullSync =
+        this.pendingFullSync ||
+        coldAtStart ||
+        (await this.isFullSyncPersistedAsPending());
+      // Whether a deferred full sync is recorded in the cache. If not, a cold
+      // cache must stay cold: marking it warm would leave a restart with no
+      // pending marker, and the full sync that removes pre-restart entities
+      // would never happen.
+      let deferralDurable = true;
+      const knownClusters = await this.readKnownClusters();
+      this.eventsDuringRun = [];
+
+      // Fetch, translate and apply a delta per cluster in parallel, so each
+      // cluster's entities reach the catalog as soon as that cluster is done
+      // instead of waiting for the slowest one.
+      const clusterResults = await Promise.all(activeClusters.map(async clusterName => {
+        let entities: Entity[];
+        const counts = { k8s: 0, claims: 0, composites: 0, kro: 0 };
+        // Whether this cluster's own reads were complete (see the KRO 403 below).
+        let clusterComplete = workloadTypesComplete;
+        const fetchStatus = { rgdForbidden: false };
+        // A 403 listing RGDs hides that cluster's KRO instance kinds; give it
+        // the same grace period as the other 403s before accepting it. Recorded
+        // whether or not the rest of the fetch succeeds: a run that read RGDs
+        // fine, or never got to them, breaks the streak of 403s.
+        const recordRgdOutcome = () => {
+          const rgdState = this.rgdInstanceForbiddenTracker.recordCluster(
+            clusterName, fetchStatus.rgdForbidden,
+          );
+          if (rgdState === 'withinGrace') clusterComplete = false;
+          if (rgdState === 'accepted') {
+            this.logger.warn(
+              `Cluster ${clusterName} has answered 403 for KRO RGD reads for several runs; treating it as having none.`,
+            );
+          }
+        };
         try {
-          const resources = await kubernetesDataProvider.fetchForCluster(clusterName, baseWorkloadTypes);
-
-          const entities: Entity[] = [];
-          let claimCount = 0; let compositeCount = 0; let k8sCount = 0; let kroCount = 0;
+          let resources: any[];
+          try {
+            resources = await kubernetesDataProvider.fetchForCluster(
+              clusterName, baseWorkloadTypes, fetchStatus, this.knownRgds,
+            );
+          } finally {
+            recordRgdOutcome();
+          }
+          const translatedEntities: Entity[] = [];
+          let uncertain = 0;
           for (const k8s of resources) {
             if (!k8s) continue;
             const { entities: translated, resourceType } = await this.classifyAndTranslateResource(
               k8s, isCrossplaneEnabled, isKROEnabled, compositeKindLookup, rgdLookup, crdMapping,
+              { composite: compositeLookupComplete, rgd: rgdLookupComplete },
             );
-            if (resourceType === 'claim' && translated.length > 0) claimCount++;
-            else if (resourceType === 'composite' && translated.length > 0) compositeCount++;
-            else if (resourceType === 'kro') kroCount++;
-            else if (resourceType === 'k8s') k8sCount++;
-            entities.push(...translated);
+            if (resourceType === 'uncertain') uncertain++;
+            if (resourceType === 'claim' && translated.length > 0) counts.claims++;
+            else if (resourceType === 'composite' && translated.length > 0) counts.composites++;
+            else if (resourceType === 'kro') counts.kro++;
+            else if (resourceType === 'k8s') counts.k8s++;
+            translatedEntities.push(...translated);
           }
+          entities = this.dedupeByRef(translatedEntities);
+          if (uncertain > 0) {
+            // Their entities are not in this delta: keep them (no removals)
+            // until a complete kind lookup can translate them again.
+            clusterComplete = false;
+            this.logger.warn(
+              `Cluster ${clusterName}: ${uncertain} XR/KRO resource(s) skipped because their kind is missing from an incomplete lookup`,
+            );
+          }
+        } catch (error) {
+          this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
+          return { clusterName, ok: false as const };
+        }
 
-          const currentRefs = new Set(entities.map(e => this.toRef(e)));
-          const prevRefs = await this.readClusterRefs(clusterName);
+        const currentRefs = new Set(entities.map(e => this.toRef(e)));
+        let prevRefs: Set<string>;
+        try {
+          prevRefs = await this.readClusterRefs(clusterName);
+        } catch (error) {
+          this.logger.error(`Failed to read cached refs for cluster ${clusterName}: ${error}`);
+          return { clusterName, ok: false as const };
+        }
 
-          const added = entities.filter(e => !prevRefs.has(this.toRef(e)));
-          const removed = [...prevRefs]
-            .filter(r => !currentRefs.has(r))
-            .map(r => this.buildStub(r));
+        // Re-emit every current entity, not only the new refs: the catalog's
+        // delta upsert skips entities whose content is unchanged, and this is
+        // the only way changes to already-ingested resources reach the catalog.
+        const newCount = [...currentRefs].filter(ref => !prevRefs.has(ref)).length;
+        const removed = clusterComplete
+          ? [...prevRefs]
+              .filter(ref => !currentRefs.has(ref))
+              .map(ref => this.buildStub(ref))
+          : [];
+        // Keep refs a partial view missed, so a later complete run removes them.
+        const nextRefs = clusterComplete
+          ? currentRefs
+          : new Set([...prevRefs, ...currentRefs]);
 
+        const lock = this.acquireMutationLock();
+        await lock.promise;
+        try {
+          await this.applyDeltaMutation(entities, removed);
+          await this.writeClusterRefs(clusterName, nextRefs);
+          await this.writeMisses(clusterName, 0);
+        } catch (error) {
+          this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
+          return { clusterName, ok: false as const };
+        } finally {
+          lock.release();
+        }
+
+        this.logger.info(
+          `Delta sync for cluster ${clusterName}: upserted=${entities.length} (new=${newCount}) / removed=${removed.length} ` +
+          `(k8s=${counts.k8s} claims=${counts.claims} composites=${counts.composites} kro=${counts.kro})`,
+        );
+        return { clusterName, ok: true as const, entities, complete: clusterComplete };
+      }));
+
+      if (needsFullSync) {
+        const okResults = clusterResults.filter(
+          (r): r is Extract<typeof r, { ok: true }> => r.ok,
+        );
+        // A known cluster missing from discovery is still inside its orphan
+        // grace period (the loop below removes it once that expires). A full
+        // mutation now would drop its entities early, so wait for it to come
+        // back or age out.
+        const absentKnownClusters = [...knownClusters].filter(c => !activeClusterSet.has(c));
+        const canFullSync =
+          !clusterDiscoveryFailed &&
+          workloadTypesComplete &&
+          activeClusters.length > 0 &&
+          okResults.length === activeClusters.length &&
+          okResults.every(r => r.complete) &&
+          absentKnownClusters.length === 0;
+
+        if (canFullSync) {
+          // The deltas above could not remove entities whose refs were lost
+          // with the cache. One full mutation with everything just ingested
+          // makes the catalog drop every entity this provider no longer
+          // supplies. Only done when every cluster synced, so a transient
+          // failure cannot wipe live entities.
+          const allEntities = this.dedupeByRef(okResults.flatMap(r => r.entities));
           const lock = this.acquireMutationLock();
           await lock.promise;
           try {
-            await this.applyDeltaMutation(added, removed);
-            await this.writeClusterRefs(clusterName, currentRefs);
-            await this.writeMisses(clusterName, 0);
+            await this.connection.applyMutation({
+              type: 'full',
+              entities: allEntities.map(entity => ({
+                entity,
+                locationKey: `provider:${this.getProviderName()}`,
+              })),
+            });
+            await this.setFullSyncPending(false);
+          } catch (error) {
+            deferralDurable = await this.setFullSyncPending(true);
+            this.logger.error(`Full sync failed, retrying on the next run: ${error}`);
           } finally {
             lock.release();
           }
-
-          this.logger.info(
-            `Delta sync for cluster ${clusterName}: +${added.length} / -${removed.length} ` +
-            `(k8s=${k8sCount} claims=${claimCount} composites=${compositeCount} kro=${kroCount})`,
+          if (!this.pendingFullSync) {
+            this.logger.info(
+              `Full sync (no previous ref state) across ${okResults.length} cluster(s): ${allEntities.length} entities; stale entities removed`,
+            );
+          }
+        } else {
+          deferralDurable = await this.setFullSyncPending(true);
+          let reason: string;
+          if (!workloadTypesComplete) {
+            reason = 'XRD or CRD discovery did not reach every cluster';
+          } else if (absentKnownClusters.length > 0) {
+            reason = `cluster(s) ${absentKnownClusters.join(', ')} are absent within their grace period`;
+          } else if (okResults.some(r => !r.complete)) {
+            reason = "a cluster's KRO RGD read answered 403 within its grace period, or XR/KRO kinds were missing from an incomplete lookup";
+          } else {
+            reason = 'the ref cache had no previous state and not every cluster synced';
+          }
+          this.logger.warn(
+            `Full sync deferred: ${reason}; stale entities will be removed by a later full sync`,
           );
-        } catch (error) {
-          this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
         }
-      }));
+      }
+
+      // Event updates applied while this run was fetching are newer than its
+      // snapshot; re-apply them so the snapshot writes above do not undo them.
+      // Re-applying re-reads the resource (or removes it again), so replaying
+      // an event that landed after a write is harmless.
+      // The buffer is taken under the lock: an event still waiting for the lock
+      // (e.g. queued behind the full mutation) runs first and is recorded, so
+      // the replay keeps every event in order and cannot undo a newer one.
+      {
+        const lock = this.acquireMutationLock();
+        await lock.promise;
+        const events = this.eventsDuringRun ?? [];
+        this.eventsDuringRun = null;
+        try {
+          for (const event of events) {
+            try {
+              await this.deltaUpdateInner(event);
+            } catch (error) {
+              // The next scheduled sync of this cluster reconciles it: its delta
+              // re-emits current entities and removes refs that are gone.
+              this.logger.warn(`Failed to re-apply event update after sync: ${error}`);
+            }
+          }
+        } finally {
+          lock.release();
+        }
+      }
 
       // Grace-period orphan check: handle clusters that disappeared from getClusters()
-      const knownClusters = await this.readKnownClusters();
       const updatedKnownClusters = new Set([...knownClusters, ...activeClusters]);
 
-      for (const cluster of knownClusters) {
+      // A failed discovery says nothing about which clusters are gone: only
+      // count absences when discovery succeeded and omitted a known cluster.
+      for (const cluster of clusterDiscoveryFailed ? [] : knownClusters) {
         if (activeClusterSet.has(cluster)) continue; // already synced above
 
         const misses = (await this.readMisses(cluster)) + 1;
@@ -2951,11 +3398,23 @@ export class KubernetesEntityProvider implements EntityProvider {
         }
       }
 
+      // Discovery history is always saved, so a cluster absent next run gets
+      // its orphan grace period.
       await this.writeKnownClusters(updatedKnownClusters);
+      if (coldAtStart && this.pendingFullSync && !deferralDurable) {
+        this.logger.warn(
+          'The deferred full sync could not be persisted; the ref cache stays cold so the full sync is retried',
+        );
+      } else {
+        await this.markRefStateWarm();
+      }
+
       this.fullSyncCompleted = true;
     } catch (error) {
       this.fullSyncCompleted = false;
       this.logger.error(`Failed to run KubernetesEntityProvider: ${error}`);
+    } finally {
+      this.eventsDuringRun = null;
     }
   }
 
@@ -2966,7 +3425,8 @@ export class KubernetesEntityProvider implements EntityProvider {
     compositeKindLookup: { [key: string]: any },
     rgdLookup: { [key: string]: any },
     crdMapping: Record<string, string>,
-  ): Promise<{ entities: Entity[]; resourceType: 'claim' | 'composite' | 'kro' | 'k8s' }> {
+    lookupsComplete: { composite: boolean; rgd: boolean } = { composite: true, rgd: true },
+  ): Promise<{ entities: Entity[]; resourceType: 'claim' | 'composite' | 'kro' | 'k8s' | 'uncertain' }> {
     // KRO instance — check before the Crossplane short-circuit so that
     // KRO-managed resources are classified correctly even when Crossplane is disabled.
     if (isKROEnabled && resource?.metadata?.labels?.['kro.run/resource-graph-definition-id']) {
@@ -2977,6 +3437,12 @@ export class KubernetesEntityProvider implements EntityProvider {
         if (rgdLookup[lookupKey]) {
           const entities = await this.translateKROInstanceToEntity(resource, resource.clusterName, rgdLookup);
           return { entities, resourceType: 'kro' };
+        }
+        // A confirmed instance (the cluster's own RGD read matched it) whose
+        // kind an incomplete lookup missed: a plain translation would
+        // overwrite its KRO entity, so translate nothing this run.
+        if (resource.kroData && !lookupsComplete.rgd) {
+          return { entities: [], resourceType: 'uncertain' };
         }
       }
     }
@@ -3005,6 +3471,11 @@ export class KubernetesEntityProvider implements EntityProvider {
         if (compositeKindLookup[lookupKey]) {
           const entities = await this.translateCrossplaneCompositeToEntity(resource, resource.clusterName, compositeKindLookup);
           return { entities, resourceType: 'composite' };
+        }
+        // An XR whose kind an incomplete XRD read missed: a plain translation
+        // would overwrite its XR entity, so translate nothing this run.
+        if (!lookupsComplete.composite) {
+          return { entities: [], resourceType: 'uncertain' };
         }
       }
     }
@@ -3037,6 +3508,7 @@ export class KubernetesEntityProvider implements EntityProvider {
     await lock.promise;
     try {
       await this.deltaUpdateInner(event);
+      this.eventsDuringRun?.push(event);
     } finally {
       lock.release();
     }
