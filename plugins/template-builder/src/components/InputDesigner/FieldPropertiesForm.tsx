@@ -317,8 +317,8 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
             <Box width="100%">
               <Select
                 label="Widget"
-                selectedKey={field.uiWidget || ''}
-                onSelectionChange={key => onUpdate({ uiWidget: key as string })}
+                value={field.uiWidget || ''}
+                onChange={key => onUpdate({ uiWidget: key as string })}
                 options={WIDGET_OPTIONS}
               />
 
@@ -537,8 +537,8 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                     <Box mt="1">
                       <Select
                         label="Type"
-                        selectedKey={field.properties[editingNestedField].type}
-                        onSelectionChange={key => handleUpdateNestedProperty(editingNestedField, { type: key as string })}
+                        value={field.properties[editingNestedField].type}
+                        onChange={key => handleUpdateNestedProperty(editingNestedField, { type: key as string })}
                         options={NESTED_TYPE_OPTIONS}
                       />
                     </Box>
@@ -604,8 +604,8 @@ export function FieldPropertiesForm(props: FieldPropertiesFormProps) {
                 <Box mt="1">
                   <Select
                     label="Item Type"
-                    selectedKey={field.items?.type || 'string'}
-                    onSelectionChange={key => handleUpdateArrayItems({ type: key as string })}
+                    value={field.items?.type || 'string'}
+                    onChange={key => handleUpdateArrayItems({ type: key as string })}
                     options={ITEM_TYPE_OPTIONS}
                   />
                 </Box>

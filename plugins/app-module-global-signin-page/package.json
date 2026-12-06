@@ -34,7 +34,6 @@
   },
   "dependencies": {
     "@backstage/core-components": "^0.18.16",
-    "@backstage/core-plugin-api": "^1.13.0",
     "@backstage/frontend-plugin-api": "^1.0.0",
     "@backstage/plugin-app-react": "^0.3.0",
     "@terasky/backstage-plugin-spectrocloud-auth": "^0.15.0",

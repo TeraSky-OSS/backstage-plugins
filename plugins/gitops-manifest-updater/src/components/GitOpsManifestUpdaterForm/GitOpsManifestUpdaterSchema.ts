@@ -1,12 +1,12 @@
 import { makeFieldSchema } from '@backstage/plugin-scaffolder-react';
 
-/** @alpha - Schema for the alpha API (createFormField) */
+/** @public - Schema for the form field (createFormField) */
 export const GitOpsManifestUpdaterFieldSchema = makeFieldSchema({
   output: z => z.object({}),
   uiOptions: z => z.object({}),
 });
 
-/** @alpha - Schema for the legacy API (createScaffolderFieldExtension) */
+/** @public - Field schema with UI options type (makeFieldSchema) */
 export const GitOpsManifestUpdaterSchema = {
   uiSchema: {
     'ui:field': 'GitOpsManifestUpdater',

@@ -1,2 +1,7 @@
-export { scaleopsPlugin, ScaleopsCard, ScaleOpsDashboard } from './plugin';
-export { isScaleopsAvailable } from './components/ScaleopsCard'
+export {
+  default,
+  scaleopsPlugin,
+  scaleopsCard,
+  scaleopsContent,
+} from './plugin';
+export { isScaleopsAvailable } from './components/isScaleopsAvailable';

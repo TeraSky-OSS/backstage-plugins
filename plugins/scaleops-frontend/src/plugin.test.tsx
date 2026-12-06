@@ -1,6 +1,6 @@
 import { Entity } from '@backstage/catalog-model';
 
-describe('scaleops-frontend alpha exports', () => {
+describe('scaleops-frontend plugin exports', () => {
   describe('entity filters', () => {
     describe('isScaleopsAvailable', () => {
       it('should return true when entity has kubernetes-label-selector annotation', () => {
@@ -42,18 +42,18 @@ describe('scaleops-frontend alpha exports', () => {
 
   describe('plugin exports', () => {
     it('should export scaleopsPlugin as default', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.default).toBeDefined();
       expect(alpha.scaleopsPlugin).toBeDefined();
     });
 
     it('should export scaleopsCard', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.scaleopsCard).toBeDefined();
     });
 
     it('should export scaleopsContent', async () => {
-      const alpha = await import('./alpha');
+      const alpha = await import('./plugin');
       expect(alpha.scaleopsContent).toBeDefined();
     });
   });

@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { SpringInitializerForm } from './SpringInitializerForm';
-import { TestApiProvider } from '@backstage/test-utils';
-import { configApiRef, fetchApiRef, discoveryApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 
 describe('SpringInitializerForm', () => {
   it('should render without crashing', () => {
@@ -60,9 +60,9 @@ describe('SpringInitializerForm', () => {
     const { container } = render(
       <TestApiProvider
         apis={[
-          [fetchApiRef, mockFetchApi],
-          [configApiRef, mockConfigApi],
-          [discoveryApiRef, mockDiscoveryApi],
+          [coreApis.fetch, mockFetchApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.discovery, mockDiscoveryApi],
         ]}
       >
         <SpringInitializerForm {...mockProps} />

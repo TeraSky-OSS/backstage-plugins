@@ -12,10 +12,11 @@ import {
   bitbucketAuthApiRef,
   bitbucketServerAuthApiRef,
   vmwareCloudAuthApiRef,
+  coreApis,
+  useApi,
 } from '@backstage/frontend-plugin-api';
 import { SignInPageBlueprint } from '@backstage/plugin-app-react';
 import { SignInPage } from '@backstage/core-components';
-import { useApi, configApiRef } from '@backstage/core-plugin-api';
 import { spectroCloudAuthApiRef } from '@terasky/backstage-plugin-spectrocloud-auth';
 import { vcfSsoAuthApiRef } from '@terasky/backstage-plugin-vcfsso-auth';
 // Define default configurations for each provider
@@ -102,7 +103,7 @@ const providerDefaults = {
 
 // Wrapper component that reads config and builds providers
 const ConfigurableSignInPage = (props: any) => {
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   
   const providers = useMemo(() => {
     const providersList: any[] = [];

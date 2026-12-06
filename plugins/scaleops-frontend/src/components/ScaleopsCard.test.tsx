@@ -1,8 +1,8 @@
 import { render, waitFor } from '@testing-library/react';
 import { isScaleopsAvailable, ScaleopsCard } from './ScaleopsCard';
 import { Entity } from '@backstage/catalog-model';
-import { TestApiProvider } from '@backstage/test-utils';
-import { configApiRef, identityApiRef, errorApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 
 // Mock dependencies
 jest.mock('@backstage/plugin-catalog-react', () => ({
@@ -18,7 +18,6 @@ jest.mock('@backstage/core-components', () => ({
       <span>Columns: {columns?.length || 0}</span>
     </div>
   ),
-  Link: ({ children, to }: any) => <a href={to}>{children}</a>,
 }));
 
 const mockConfigApi = {
@@ -157,9 +156,9 @@ describe('ScaleopsCard', () => {
   it('should render without crashing when wrapped with providers', async () => {
     const { container } = render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -173,9 +172,9 @@ describe('ScaleopsCard', () => {
   it('should render the table component', async () => {
     const { getByTestId } = render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -197,9 +196,9 @@ describe('ScaleopsCard', () => {
 
     const { container } = render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -217,9 +216,9 @@ describe('ScaleopsCard', () => {
 
     const { container } = render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -247,9 +246,9 @@ describe('ScaleopsCard', () => {
 
     render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -270,9 +269,9 @@ describe('ScaleopsCard', () => {
 
     const { container } = render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>
@@ -312,9 +311,9 @@ describe('ScaleopsCard', () => {
 
     const { getByTestId } = render(
       <TestApiProvider apis={[
-        [configApiRef, mockConfigApi],
-        [identityApiRef, mockIdentityApi],
-        [errorApiRef, mockErrorApi],
+        [coreApis.config, mockConfigApi],
+        [coreApis.identity, mockIdentityApi],
+        [coreApis.error, mockErrorApi],
       ]}>
         <ScaleopsCard />
       </TestApiProvider>

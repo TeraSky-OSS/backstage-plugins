@@ -18,7 +18,24 @@ This guide will help you install and set up the Spring Initializer frontend plug
 yarn --cwd packages/app add @terasky/backstage-plugin-spring-initializer
 ```
 
-2. The plugin uses the new Frontend System and auto-discovers field extensions, so no additional registration is needed in your `App.tsx`.
+2. The plugin supports the new frontend system only. If your app uses feature discovery, no additional registration is needed. Otherwise add it to the features of your app in `packages/app/src/App.tsx`:
+
+```typescript
+import { createApp } from '@backstage/frontend-defaults';
+import springInitializerPlugin from '@terasky/backstage-plugin-spring-initializer';
+
+export default createApp({
+  features: [
+    // ... other features
+    springInitializerPlugin,
+  ],
+});
+```
+
+The plugin registers the `SpringInitializer` scaffolder form field through a `FormFieldBlueprint` extension.
+
+!!! warning "Legacy frontend system no longer supported"
+    The legacy frontend system export (the `scaffolderPlugin.provide(...)` field extension previously exported as `springInitializerPlugin` and as the default export) was removed; the default export is now the new frontend system plugin. This is a breaking change. The `/alpha` entry point still re-exports the plugin so existing imports keep working.
 
 3. Configure the proxy in your `app-config.yaml` to avoid CORS issues:
 

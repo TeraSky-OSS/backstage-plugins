@@ -1,13 +1,11 @@
 import { useState, useMemo, useCallback } from 'react';
 import {
   useApi,
-  appTreeApiRef,
+  coreApis,
   AppTree,
   Extension,
 } from '@backstage/frontend-plugin-api';
 import {
-  Content,
-  Page,
   Table as BackstageTable,
   TableColumn,
 } from '@backstage/core-components';
@@ -17,6 +15,7 @@ import {
   ButtonIcon,
   Card,
   CardBody,
+  Container,
   Flex,
   Select,
   Text,
@@ -43,8 +42,7 @@ import {
   RiTableLine,
 } from '@remixicon/react';
 import styles from './FrontendExtensionsExplorerPage.module.css';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-import { Drawer } from '@material-ui/core';
+import { SidePanel } from '../SidePanel/SidePanel';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -242,14 +240,9 @@ function ExtensionDetailDrawer({
   onClose: () => void;
 }) {
   return (
-    <Drawer
-      anchor="right"
-      open={!!ext}
-      onClose={onClose}
-      PaperProps={{ className: styles.drawerPaper }}
-    >
+    <SidePanel open={!!ext} onClose={onClose} aria-label="Extension details">
       {ext && (
-        <>
+        <div className={styles.drawerPaper}>
           <div className={styles.drawerHeader}>
             <Text as="h6" className={styles.drawerTitle}>
               {ext.id}
@@ -329,9 +322,9 @@ function ExtensionDetailDrawer({
               </Text>
             )}
           </div>
-        </>
+        </div>
       )}
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -572,7 +565,7 @@ function ExtensionTable({
 // ---------------------------------------------------------------------------
 
 export function FrontendExtensionsExplorerPage() {
-  const appTreeApi = useApi(appTreeApiRef);
+  const appTreeApi = useApi(coreApis.appTree);
   const { tree } = appTreeApi.getTree();
 
   const allExtensions = useMemo(() => buildExtensions(tree), [tree]);
@@ -640,8 +633,7 @@ export function FrontendExtensionsExplorerPage() {
   };
 
   return (
-    <Page themeId="tool">
-      <Content>
+    <Container>
         <Text style={{ color: 'var(--bui-fg-secondary)', marginBottom: 'var(--bui-space-4)' }}>
           Inspect all New Frontend System extensions loaded in this app
         </Text>
@@ -663,8 +655,8 @@ export function FrontendExtensionsExplorerPage() {
             className={styles.filterSelect}
             size="small"
             label="Type"
-            selectedKey={filterType}
-            onSelectionChange={key => setFilterType(String(key))}
+            value={filterType}
+            onChange={key => setFilterType(String(key))}
             options={[
               { id: 'all', label: 'All Types' },
               ...allTypes.map(t => ({ id: t, label: t })),
@@ -675,8 +667,8 @@ export function FrontendExtensionsExplorerPage() {
             className={styles.filterSelect}
             size="small"
             label="Plugin"
-            selectedKey={filterPlugin}
-            onSelectionChange={key => setFilterPlugin(String(key))}
+            value={filterPlugin}
+            onChange={key => setFilterPlugin(String(key))}
             options={[
               { id: 'all', label: 'All Plugins' },
               ...allPlugins.map(p => ({ id: p, label: p })),
@@ -687,8 +679,8 @@ export function FrontendExtensionsExplorerPage() {
             className={styles.filterSelect}
             size="small"
             label="Status"
-            selectedKey={filterStatus}
-            onSelectionChange={key => setFilterStatus(String(key))}
+            value={filterStatus}
+            onChange={key => setFilterStatus(String(key))}
             options={[
               { id: 'all', label: 'All Statuses' },
               { id: 'enabled', label: 'Enabled' },
@@ -773,7 +765,6 @@ export function FrontendExtensionsExplorerPage() {
           ext={selectedExt}
           onClose={() => setSelectedExt(null)}
         />
-      </Content>
-    </Page>
+    </Container>
   );
 }

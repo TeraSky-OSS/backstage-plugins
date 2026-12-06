@@ -2,7 +2,8 @@ import { createApiRef, DiscoveryApi, FetchApi } from '@backstage/frontend-plugin
 import { CatalogApi } from '@backstage/plugin-catalog-react';
 import type { ScaffolderAction, FieldType, FieldExtension, ValidationResult } from './types';
 
-export const templateBuilderApiRef = createApiRef<TemplateBuilderApi>({
+/** @public */
+export const templateBuilderApiRef = createApiRef<TemplateBuilderApi>().with({
   id: 'plugin.template-builder.api',
 });
 

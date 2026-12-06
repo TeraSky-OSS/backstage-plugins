@@ -7,7 +7,7 @@ interface FieldValidation {
   addError: (message: string) => void;
 }
 
-/** @alpha */
+/** @public */
 export const gitopsManifestUpdaterField = createFormField({
   name: 'GitOpsManifestUpdater',
   component: GitOpsManifestUpdaterForm,

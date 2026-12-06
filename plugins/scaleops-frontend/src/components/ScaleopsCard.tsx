@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useApi, configApiRef, identityApiRef } from '@backstage/core-plugin-api';
-import { Table, TableColumn, Link } from '@backstage/core-components';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import { Table, TableColumn } from '@backstage/core-components';
+import { Link } from '@backstage/ui';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { Entity } from '@backstage/catalog-model';
 
 interface Workload {
   clusterName: string;
@@ -40,8 +40,8 @@ const columns: TableColumn<Workload>[] = [
 ];
 
 export const ScaleopsCard = () => {
-  const configApi = useApi(configApiRef);
-  const identityApi = useApi(identityApiRef);
+  const configApi = useApi(coreApis.config);
+  const identityApi = useApi(coreApis.identity);
   const { entity } = useEntity();
   const [workloads, setWorkloads] = useState<Workload[]>([]);
   const [linkToDashboard, setLinkToDashboard] = useState(false);
@@ -126,12 +126,12 @@ export const ScaleopsCard = () => {
         data={workloads}
       />
       {linkToDashboard && dashboardUrl && (
-        <Link to={dashboardUrl}>View In ScaleOps</Link>
+        <Link href={dashboardUrl} target="_blank" rel="noopener noreferrer">
+          View In ScaleOps
+        </Link>
       )}
     </>
   );
 };
 
-export const isScaleopsAvailable = (entity: Entity): boolean => {
-  return Boolean(entity.metadata.annotations?.['backstage.io/kubernetes-label-selector']);
-};
+export { isScaleopsAvailable } from './isScaleopsAvailable';

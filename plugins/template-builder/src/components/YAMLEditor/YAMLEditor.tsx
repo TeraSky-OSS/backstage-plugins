@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import { Alert, Badge, Box, Flex, Text } from '@backstage/ui';
-// BUI-EXCEPTION: Monaco's `theme` prop requires a literal JS string ('vs-dark'/'vs-light'), which
-// cannot be derived from a CSS custom property. `useTheme` is kept narrowly for this one boolean.
-import { useTheme } from '@material-ui/core';
+// Monaco's `theme` prop requires a literal JS string ('vs-dark'/'vs-light'), which cannot be
+// derived from a CSS custom property, so the theme mode is read as a JS value.
+import { useThemeMode } from '../../hooks/useThemeMode';
 import { parseYAML, isValidTemplateYAML } from '../../utils/yamlParser';
 import type { AvailableAction } from '../../types';
 import { MonacoErrorBoundary } from './MonacoErrorBoundary';
@@ -21,7 +21,7 @@ export interface YAMLEditorProps {
 
 export function YAMLEditor(props: YAMLEditorProps) {
   const { value, onChange, onValidationChange, readOnly = false, availableActions = [], fieldExtensions = [] } = props;
-  const theme = useTheme();
+  const isDark = useThemeMode() === 'dark';
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<any>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -44,8 +44,8 @@ export function YAMLEditor(props: YAMLEditorProps) {
     }
   }, []);
 
-  // Determine Monaco theme based on MUI theme
-  const monacoTheme = theme.palette.type === 'dark' ? 'vs-dark' : 'vs-light';
+  // Determine Monaco theme based on the app theme's variant
+  const monacoTheme = isDark ? 'vs-dark' : 'vs-light';
 
   const handleEditorDidMount = useCallback(
     (editor: any, monaco: any) => {

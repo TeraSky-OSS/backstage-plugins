@@ -36,8 +36,8 @@ The GitOps Manifest Updater frontend plugin provides a dynamic form component th
 
 ## Components
 
-### GitOpsManifestUpdaterExtension
-The main component that provides:
+### GitOpsManifestUpdater form field
+The plugin's main extension is the `GitOpsManifestUpdater` scaffolder form field, registered through a `FormFieldBlueprint` (`gitopsManifestUpdaterExtension`). It provides:
 
 - Form generation and handling
 - Git repository integration
@@ -46,10 +46,15 @@ The main component that provides:
 
 Example usage:
 ```typescript
-<ScaffolderFieldExtensions>
-  <GitOpsManifestUpdaterExtension />
-</ScaffolderFieldExtensions>
+import { createApp } from '@backstage/frontend-defaults';
+import gitopsManifestUpdaterPlugin from '@terasky/backstage-plugin-gitops-manifest-updater';
+
+export default createApp({
+  features: [gitopsManifestUpdaterPlugin],
+});
 ```
+
+The plugin supports the new frontend system only; the legacy frontend system is no longer supported (breaking change).
 
 ### Form Generation
 The plugin generates forms based on:
@@ -77,8 +82,8 @@ Handles repository operations:
 
 ### Component Props
 
-#### GitOpsManifestUpdaterExtension
-- Integrates with scaffolder field extensions
+#### GitOpsManifestUpdater form field
+- Integrates with the scaffolder through a `FormFieldBlueprint` extension
 - Handles form state management
 - Processes manifest updates
 - Creates pull requests
@@ -111,32 +116,8 @@ Handles repository operations:
 
 ## Example Integrations
 
-### Entity Page Integration
-```typescript
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/scaffolder" title="Entity Scaffolder">
-      <EntityScaffolderContent
-        templateGroupFilters={[
-          {
-            title: 'Management Templates',
-            filter: (entity, template) =>
-              template.metadata?.labels?.target === 'component',
-          },
-        ]}
-        buildInitialState={entity => ({
-          entity: stringifyEntityRef(entity)
-        })}
-        ScaffolderFieldExtensions={
-          <ScaffolderFieldExtensions>
-            <GitOpsManifestUpdaterExtension />
-          </ScaffolderFieldExtensions>
-        }
-      />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
+### Entity Scaffolder Integration
+The form field is registered app-wide, so it is also available in templates run from the entity scaffolder; no `ScaffolderFieldExtensions` wiring is needed.
 
 ### Template Integration
 ```yaml

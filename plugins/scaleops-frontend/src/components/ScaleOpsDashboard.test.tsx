@@ -1,7 +1,7 @@
 import { render, waitFor, cleanup } from '@testing-library/react';
 import { ScaleOpsDashboard } from './ScaleOpsDashboard';
-import { TestApiProvider } from '@backstage/test-utils';
-import { configApiRef, identityApiRef, errorApiRef } from '@backstage/core-plugin-api';
+import { TestApiProvider } from '@backstage/frontend-test-utils';
+import { coreApis } from '@backstage/frontend-plugin-api';
 import { Entity } from '@backstage/catalog-model';
 
 // Mock dependencies
@@ -109,9 +109,9 @@ describe('ScaleOpsDashboard', () => {
     const { container } = render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />
@@ -127,9 +127,9 @@ describe('ScaleOpsDashboard', () => {
     const { getAllByTestId } = render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />
@@ -154,9 +154,9 @@ describe('ScaleOpsDashboard', () => {
     const { container } = render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />
@@ -176,9 +176,9 @@ describe('ScaleOpsDashboard', () => {
     const { container } = render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />
@@ -197,9 +197,9 @@ describe('ScaleOpsDashboard', () => {
     render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />
@@ -224,9 +224,9 @@ describe('ScaleOpsDashboard', () => {
     const { container } = render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />
@@ -309,9 +309,9 @@ describe('ScaleOpsDashboard', () => {
     const { getAllByTestId } = render(
       <TestApiProvider
         apis={[
-          [configApiRef, mockConfigApi],
-          [identityApiRef, mockIdentityApi],
-          [errorApiRef, mockErrorApi],
+          [coreApis.config, mockConfigApi],
+          [coreApis.identity, mockIdentityApi],
+          [coreApis.error, mockErrorApi],
         ]}
       >
         <ScaleOpsDashboard />

@@ -17,3 +17,12 @@ export interface TerraformVariable {
   sensitive?: boolean;
   originalDefinition?: string;
 }
+
+/** Value produced by the TerraformModule scaffolder form field. */
+export type TerraformModuleData = {
+  module?: string;
+  moduleUrl?: string;
+  moduleRef?: string;
+  variables?: Record<string, unknown>;
+  variableDefinitions?: string;
+};

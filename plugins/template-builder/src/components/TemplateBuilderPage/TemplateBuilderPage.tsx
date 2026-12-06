@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { Alert, Box } from '@backstage/ui';
 import { templateBuilderApiRef } from '../../api';
 import { EditorLayout } from './EditorLayout';

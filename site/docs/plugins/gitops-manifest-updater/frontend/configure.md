@@ -2,9 +2,9 @@
 
 This guide covers the configuration options available for the GitOps Manifest Updater frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## New Frontend System Configuration
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults. The plugin will be automatically integrated into the appropriate locations without requiring manual route configuration.
+The plugin supports the new frontend system only (the legacy frontend system is no longer supported). It is configured automatically with sensible defaults: its `GitOpsManifestUpdater` form field is registered with the scaffolder through a `FormFieldBlueprint` extension, without requiring manual route configuration.
 
 ## API Entity Type Support
 
@@ -398,27 +398,9 @@ The api-docs-module-crd plugin is required for:
 
 The GitOps Manifest Updater plugin itself works with both API types without additional configuration.
 
-### Integration Examples
+### Integration
 
-#### Basic Integration
-```react
-<ScaffolderFieldExtensions>
-  <GitOpsManifestUpdaterExtension />
-</ScaffolderFieldExtensions>
-```
-
-#### Advanced Integration
-```react
-<ScaffolderFieldExtensions>
-  <GitOpsManifestUpdaterExtension
-    defaultBranch="develop"
-    defaultPath="k8s/"
-    schemaValidator={customValidator}
-    pullRequestCreator={customPRCreator}
-  />
-</ScaffolderFieldExtensions>
-```
-
+Add the plugin to the `features` of `createApp` (see the installation guide). The `GitOpsManifestUpdater` field then becomes available to every scaffolder template through `ui:field: GitOpsManifestUpdater`.
 
 ## Best Practices
 

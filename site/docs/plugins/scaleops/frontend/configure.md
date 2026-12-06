@@ -45,55 +45,24 @@ backstage.io/kubernetes-label-selector: 'app=my-service,env=prod,tier=backend'
 
 ## Component Placement
 
-### Dashboard Tab
-
-Add to entity pages in `packages/app/src/components/catalog/EntityPage.tsx`:
+The plugin supports the new frontend system only (the legacy frontend system is no longer supported). It is configured automatically:
 
 ```typescript
-import { ScaleOpsDashboard, isScaleopsAvailable } from '@terasky/backstage-plugin-scaleops-frontend';
-
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/scaleops" 
-      if={isScaleopsAvailable}
-      title="ScaleOps"
-    >
-      <ScaleOpsDashboard />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
-```
-
-### Summary Card (Optional)
-
-Add to overview page:
-
-```typescript
-import { ScaleopsCard } from '@terasky/backstage-plugin-scaleops-frontend';
-
-const overviewContent = (
-  <Grid container spacing={3}>
-    <Grid item md={6}>
-      <ScaleopsCard />
-    </Grid>
-  </Grid>
-);
-```
-
-## New Frontend System Configuration (Alpha)
-
-When using the new frontend system, the plugin is configured automatically:
-
-```typescript
-import { scaleopsPlugin } from '@terasky/backstage-plugin-scaleops-frontend/alpha';
+import { createApp } from '@backstage/frontend-defaults';
+import scaleopsPlugin from '@terasky/backstage-plugin-scaleops-frontend';
 
 export default createApp({
   features: [
+    // ... other features
     scaleopsPlugin,
   ],
 });
 ```
+
+The plugin provides two extensions, both shown only for entities with the `backstage.io/kubernetes-label-selector` annotation (`isScaleopsAvailable`):
+
+- `entity-content:scaleops/scaleops.dashboard` - the "ScaleOps Dashboard" tab at `/scaleops`
+- `entity-card:scaleops/scaleops.overview` - the ScaleOps summary card on the entity overview page
 
 No manual route configuration needed - the plugin automatically appears on entities with the correct annotation.
 
@@ -101,16 +70,22 @@ No manual route configuration needed - the plugin automatically appears on entit
 
 ### Tab Title
 
-Customize the tab title:
+Customize the tab title (or path) in `app-config.yaml`:
 
-```typescript
-<EntityLayout.Route 
-  path="/scaleops" 
-  if={isScaleopsAvailable}
-  title="Cost Optimization"  // Custom title
->
-  <ScaleOpsDashboard />
-</EntityLayout.Route>
+```yaml
+app:
+  extensions:
+    - entity-content:scaleops/scaleops.dashboard:
+        config:
+          title: Cost Optimization # Custom title
+```
+
+The summary card can be disabled the same way:
+
+```yaml
+app:
+  extensions:
+    - entity-card:scaleops/scaleops.overview: false
 ```
 
 ### Conditional Display
@@ -139,9 +114,9 @@ The `isScaleopsAvailable` function checks for the `kubernetes-label-selector` an
    - Consider your team's workflow
 
 2. **Component Selection**
-   - Use dashboard for detailed analysis
-   - Use card for quick overview
-   - Consider both on important services
+   - Use the dashboard tab for detailed analysis
+   - Use the card for a quick overview
+   - Disable either extension in `app-config.yaml` if you only want one
 
 ## Troubleshooting
 

@@ -2,13 +2,13 @@
 
 This guide covers the configuration options for the Template Builder frontend plugin.
 
-## New Frontend System Configuration (Alpha)
+## New Frontend System Configuration
 
-When using the new frontend system through the `/alpha` export, the plugin is configured automatically with sensible defaults:
+The plugin supports the new frontend system only (the legacy frontend system is no longer supported) and is configured automatically with sensible defaults:
 
 ```typescript
 import { createApp } from '@backstage/frontend-defaults';
-import { templateBuilderPlugin } from '@terasky/backstage-plugin-template-builder/alpha';
+import templateBuilderPlugin from '@terasky/backstage-plugin-template-builder';
 
 export default createApp({
   features: [

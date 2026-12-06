@@ -40,8 +40,8 @@ export function VariablePicker(props: VariablePickerProps) {
       options={options}
       label={label}
       placeholder={placeholder}
-      selectedKey={value ?? null}
-      onSelectionChange={(key: Key | null) => {
+      value={value ?? null}
+      onChange={(key: Key | null) => {
         if (key !== null) {
           onChange(String(key));
         }

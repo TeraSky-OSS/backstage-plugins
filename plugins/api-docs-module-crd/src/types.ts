@@ -16,7 +16,7 @@
 
 import { ReactElement } from 'react';
 import { ApiEntity } from '@backstage/catalog-model';
-import { createApiRef } from '@backstage/core-plugin-api';
+import { createApiRef } from '@backstage/frontend-plugin-api';
 
 /**
  * @public
@@ -40,6 +40,6 @@ export interface ApiDocsConfig {
 /**
  * @public
  */
-export const apiDocsConfigRef = createApiRef<ApiDocsConfig>({
+export const apiDocsConfigRef = createApiRef<ApiDocsConfig>().with({
   id: 'plugin.api-docs.config',
 });

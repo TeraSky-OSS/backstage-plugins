@@ -21,62 +21,28 @@ Install the plugin package using yarn:
 yarn --cwd packages/app add @terasky/backstage-plugin-gitops-manifest-updater
 ```
 
-### 2. Add to Scaffolder Route
+### 2. Add the Plugin to Your App
 
-Modify your app routes in `packages/app/src/App.tsx`:
-
-```typescript
-import { GitOpsManifestUpdaterExtension } from '@terasky/backstage-plugin-gitops-manifest-updater';
-import { ScaffolderFieldExtensions } from '@backstage/plugin-scaffolder-react';
-
-const routes = (
-  <FlatRoutes>
-    {/* ... other routes ... */}
-    <Route path="/create" element={<ScaffolderPage />}>
-      <ScaffolderFieldExtensions>
-        <GitOpsManifestUpdaterExtension />
-      </ScaffolderFieldExtensions>
-    </Route>
-  </FlatRoutes>
-);
-```
-
-### 3. Add to Entity Pages
-
-Add the plugin to your entity pages in `packages/app/src/components/catalog/EntityPage.tsx`:
+The plugin supports the new frontend system only. Add it to the features of your app in `packages/app/src/App.tsx`:
 
 ```typescript
-import { GitOpsManifestUpdaterExtension } from '@terasky/backstage-plugin-gitops-manifest-updater';
-import { ScaffolderFieldExtensions } from '@backstage/plugin-scaffolder-react';
+import { createApp } from '@backstage/frontend-defaults';
+import gitopsManifestUpdaterPlugin from '@terasky/backstage-plugin-gitops-manifest-updater';
 
-const serviceEntityPage = (
-  <EntityLayout>
-    <EntityLayout.Route path="/scaffolder" title="Entity Scaffolder">
-      <EntityScaffolderContent
-        templateGroupFilters={[
-          {
-            title: 'Management Templates',
-            filter: (entity, template) =>
-              template.metadata?.labels?.target === 'component',
-          },
-        ]}
-        buildInitialState={entity => ({
-          entity: stringifyEntityRef(entity)
-        })}
-        ScaffolderFieldExtensions={
-          <ScaffolderFieldExtensions>
-            <RepoUrlPickerFieldExtension />
-            <EntityPickerFieldExtension />
-            <GitOpsManifestUpdaterExtension />
-          </ScaffolderFieldExtensions>
-        }
-      />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+export default createApp({
+  features: [
+    // ... other features
+    gitopsManifestUpdaterPlugin,
+  ],
+});
 ```
 
-### 4. Add Example Template
+The plugin registers the `GitOpsManifestUpdater` scaffolder form field through a `FormFieldBlueprint` extension, so it is available in every scaffolder form (including the entity scaffolder) without any manual route or `ScaffolderFieldExtensions` configuration. If your app uses feature discovery, installing the package is enough.
+
+!!! warning "Legacy frontend system no longer supported"
+    The legacy frontend system (`createPlugin`, `GitOpsManifestUpdaterExtension` with `<ScaffolderFieldExtensions>`) is no longer supported. This is a breaking change. The `/alpha` entry point still re-exports the plugin so existing imports keep working, but new code should import from the main entry point.
+
+### 3. Add Example Template
 
 Add the example template to your templates directory:
 
@@ -254,25 +220,6 @@ spec:
         url: data:application/yaml;charset=utf-8,${{ steps['write-updated'].output.serialized }}
 ```
 
-## New Frontend System Support (Alpha)
-
-The plugin now supports the new frontend system available in the `/alpha` export. To use this:
-
-```typescript
-import { createApp } from '@backstage/frontend-defaults';
-import { gitopsManifestUpdaterPlugin } from '@terasky/backstage-plugin-gitops-manifest-updater/alpha';
-
-export default createApp({
-  features: [
-    ...
-    gitopsManifestUpdaterPlugin,
-    ...
-  ],
-});
-```
-
-This replaces the need for manual route configuration in `App.tsx` and other files. The plugin will be automatically integrated into the appropriate locations.
-
 ## Verification
 
 After installation, verify that:
@@ -287,8 +234,8 @@ After installation, verify that:
 Common issues and solutions:
 
 1. **Field Not Available**
-    - Verify scaffolder field extension registration
-    - Check component imports
+    - Verify the plugin is included in the `features` of `createApp` (or discovered)
+    - Check that the `gitops-manifest-updater` form field extension is not disabled in `app-config.yaml`
     - Ensure template configuration is correct
 
 2. **Schema Loading Issues**

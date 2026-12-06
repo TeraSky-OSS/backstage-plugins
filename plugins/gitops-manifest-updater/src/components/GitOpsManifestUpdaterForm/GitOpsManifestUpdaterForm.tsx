@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useApi, fetchApiRef, githubAuthApiRef, gitlabAuthApiRef, bitbucketAuthApiRef, configApiRef } from '@backstage/core-plugin-api';
+import { useApi, githubAuthApiRef, gitlabAuthApiRef, bitbucketAuthApiRef, coreApis } from '@backstage/frontend-plugin-api';
 import {
   Progress,
   ResponseErrorPanel,
@@ -406,8 +406,8 @@ const RenderField = ({
         <Text style={{ minWidth: 150 }}>{label}:</Text>
         <Box style={{ flexGrow: 1 }}>
           <Select
-            selectedKey={value === undefined ? '' : value}
-            onSelectionChange={key => onChange(fullPath, key === '' ? undefined : key)}
+            value={value === undefined ? '' : value}
+            onChange={key => onChange(fullPath, key === '' || key === null ? undefined : key)}
             options={[
               { id: '', label: 'None' },
               ...prop.enum.map(option => ({ id: option, label: option })),
@@ -669,13 +669,13 @@ export const GitOpsManifestUpdaterForm = ({
   const [metadataLabels, setMetadataLabels] = useState<Record<string, string>>({});
   const [metadataAnnotations, setMetadataAnnotations] = useState<Record<string, string>>({});
 
-  const fetchApi = useApi(fetchApiRef);
+  const fetchApi = useApi(coreApis.fetch);
   const catalogApi = useApi(catalogApiRef);
   const scmIntegrations = useApi(scmIntegrationsApiRef);
   const githubAuth = useApi(githubAuthApiRef);
   const gitlabAuth = useApi(gitlabAuthApiRef);
   const bitbucketAuth = useApi(bitbucketAuthApiRef);
-  const config = useApi(configApiRef);
+  const config = useApi(coreApis.config);
   const annotationPrefix = config.getOptionalString('kubernetesIngestor.annotationPrefix') || 'terasky.backstage.io';
 
   const getEntityFromRef = useCallback(async (entityRef: string) => {

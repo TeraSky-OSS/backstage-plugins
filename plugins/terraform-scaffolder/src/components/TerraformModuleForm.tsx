@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/frontend-plugin-api';
 import { Progress } from '@backstage/core-components';
 import { Alert, Flex, Select } from '@backstage/ui';
 import { FieldExtensionComponentProps } from '@backstage/plugin-scaffolder-react';
 import { terraformScaffolderApiRef } from '../api/TerraformScaffolderApi';
-import { TerraformModuleReference, TerraformVariable } from '../types';
-import { TerraformModuleData } from '../plugin';
+import { TerraformModuleData, TerraformModuleReference, TerraformVariable } from '../types';
 import { RJSFSchema } from '@rjsf/utils';
 import { withTheme } from '@rjsf/core';
 
@@ -304,16 +303,16 @@ export const TerraformModuleForm = ({
     <Flex direction="column" gap="4" mt="4">
       <Select
         label="Terraform Module"
-        selectedKey={formData?.module || null}
-        onSelectionChange={key => handleModuleChange(key as string)}
+        value={formData?.module || null}
+        onChange={key => handleModuleChange(key as string)}
         options={modules.map(module => ({ id: module.name, label: module.name }))}
       />
 
       {formData?.module && availableVersions.length > 0 && (
         <Select
           label="Version"
-          selectedKey={selectedVersion || null}
-          onSelectionChange={key => handleVersionChange(key as string)}
+          value={selectedVersion || null}
+          onChange={key => handleVersionChange(key as string)}
           options={availableVersions.map(version => ({ id: version, label: version }))}
         />
       )}

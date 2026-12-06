@@ -111,8 +111,8 @@ export function ActionConfigPanel(props: ActionConfigPanelProps) {
                       <Select
                         label="Quick Select Variable"
                         placeholder="Select a variable..."
-                        selectedKey={null}
-                        onSelectionChange={key => key && handleInputChange(inputName, key as string)}
+                        value={null}
+                        onChange={key => key && handleInputChange(inputName, key as string)}
                         size="small"
                         options={availableVariables.map(variable => ({
                           id: variable.value,

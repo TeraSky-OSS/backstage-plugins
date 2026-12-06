@@ -278,9 +278,9 @@ Schema:
     });
   });
 
-  it('should handle clipboard fallback for older browsers', async () => {
+  it('should not report success when the clipboard write fails', async () => {
     const user = userEvent.setup();
-    // Simulate clipboard API not available
+    // Simulate the Clipboard API rejecting the write (e.g. permission denied)
     const mockWriteText = jest.fn().mockRejectedValue(new Error('Not supported'));
     Object.defineProperty(navigator, 'clipboard', {
       value: {
@@ -290,18 +290,16 @@ Schema:
       configurable: true,
     });
 
-    // Mock document.execCommand
-    const mockExecCommand = jest.fn().mockReturnValue(true);
-    document.execCommand = mockExecCommand;
-
     await renderInTestApp(<CrdDefinitionWidget definition={mockCrdDefinition} />);
-    
+
     const copyButton = screen.getByText('Copy Example YAML');
     await user.click(copyButton);
-    
+
     await waitFor(() => {
-      expect(mockExecCommand).toHaveBeenCalledWith('copy');
+      expect(mockWriteText).toHaveBeenCalled();
     });
+    expect(screen.getByText('Copy Example YAML')).toBeInTheDocument();
+    expect(screen.queryByText('Copied!')).not.toBeInTheDocument();
   });
 
   it('should expand all properties when expand all is clicked', async () => {

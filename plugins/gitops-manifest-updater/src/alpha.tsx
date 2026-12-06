@@ -1,21 +1,3 @@
-import { createFrontendPlugin } from '@backstage/frontend-plugin-api';
-import { FormFieldBlueprint } from '@backstage/plugin-scaffolder-react/alpha';
-
-/** @alpha */
-export const gitopsManifestUpdaterExtension = FormFieldBlueprint.make({
-  name: 'GitOpsManifestUpdater',
-  params: {
-    field: () =>
-      import('./components/GitOpsManifestUpdaterField').then(
-        m => m.gitopsManifestUpdaterField,
-      ),
-  },
-});
-
-/** @alpha */
-export const gitopsManifestUpdaterPlugin = createFrontendPlugin({
-  pluginId: 'gitops-manifest-updater',
-  extensions: [gitopsManifestUpdaterExtension],
-});
-
-export default gitopsManifestUpdaterPlugin;
+// Kept so existing '/alpha' imports keep working; the plugin now lives in the main entry point.
+export * from './index';
+export { default } from './index';

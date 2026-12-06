@@ -125,8 +125,8 @@ export function FieldTypeSelector(props: FieldTypeSelectorProps) {
     <Box>
       <Select
         label="Field Type"
-        selectedKey={displayValue}
-        onSelectionChange={key => handleChange(key as string)}
+        value={displayValue}
+        onChange={key => handleChange(key as string)}
         options={options}
       />
       {isCustom && (

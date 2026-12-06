@@ -6,7 +6,7 @@ interface FieldValidation {
   addError: (message: string) => void;
 }
 
-/** @alpha */
+/** @public */
 export const springInitializerField = createFormField({
   name: 'SpringInitializer',
   component: SpringInitializerForm,

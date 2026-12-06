@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useApi, configApiRef, identityApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { Table, TableColumn } from '@backstage/core-components';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { Box, Card, CardBody, Flex, Grid, Text } from '@backstage/ui';
@@ -190,8 +190,8 @@ const NetworkUsageTable = ({ networkUsage }: { networkUsage: NetworkUsage[] }) =
 );
 
 export const ScaleOpsDashboard = () => {
-  const configApi = useApi(configApiRef);
-  const identityApi = useApi(identityApiRef);
+  const configApi = useApi(coreApis.config);
+  const identityApi = useApi(coreApis.identity);
   const { entity } = useEntity();
   const [workloads, setWorkloads] = useState<Workload[]>([]);
   const [selectedWorkload, setSelectedWorkload] = useState<Workload | null>(null);

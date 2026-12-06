@@ -144,7 +144,7 @@ The form outputs a complete Spring Boot configuration object:
 
 The plugin integrates with Backstage's Software Templates system through:
 
-1. Custom field extension (`SpringInitializer`)
+1. Custom form field (`SpringInitializer`, registered with `FormFieldBlueprint` in the new frontend system; the legacy frontend system is no longer supported)
 2. Form validation and state management
 3. Configuration API for endpoint customization
 4. Discovery API for proxy URL resolution

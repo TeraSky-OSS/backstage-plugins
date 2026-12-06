@@ -31,40 +31,32 @@ The ScaleOps frontend plugin provides a comprehensive UI for viewing and analyzi
 
 ## Components
 
-### ScaleOpsDashboard
-The main component that displays comprehensive workload data including:
+### ScaleOps Dashboard (entity content)
+The main entity tab (`entity-content:scaleops/scaleops.dashboard`, title "ScaleOps Dashboard", path `/scaleops`) displays comprehensive workload data including:
 - Cost optimization metrics
 - Resource recommendations
 - Savings analysis
 - Workload configuration
 - Policy information
 
-Example usage:
-```typescript
-import { ScaleOpsDashboard, isScaleopsAvailable } from '@terasky/backstage-plugin-scaleops-frontend';
+### ScaleOps Card (entity card)
+A summary card for the entity overview page (`entity-card:scaleops/scaleops.overview`).
 
-const entityPage = (
-  <EntityLayout>
-    <EntityLayout.Route 
-      path="/scaleops" 
-      if={isScaleopsAvailable}
-      title="ScaleOps"
-    >
-      <ScaleOpsDashboard />
-    </EntityLayout.Route>
-  </EntityLayout>
-);
+Both extensions are added automatically when the plugin is installed, and only appear for entities with the `backstage.io/kubernetes-label-selector` annotation:
+
+```typescript
+import { createApp } from '@backstage/frontend-defaults';
+import scaleopsPlugin from '@terasky/backstage-plugin-scaleops-frontend';
+
+export default createApp({
+  features: [
+    // ... other features
+    scaleopsPlugin,
+  ],
+});
 ```
 
-### ScaleopsCard
-A summary card component for the overview page:
-```typescript
-import { ScaleopsCard } from '@terasky/backstage-plugin-scaleops-frontend';
-
-<Grid item md={6}>
-  <ScaleopsCard />
-</Grid>
-```
+The plugin supports the new frontend system only; the legacy frontend system is no longer supported (breaking change).
 
 ## Technical Details
 

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { useApi, fetchApiRef, configApiRef, discoveryApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import {
   Progress,
   ResponseErrorPanel,
@@ -93,9 +93,9 @@ export const SpringInitializerForm = ({
   const [packaging, setPackaging] = useState('');
   const [javaVersion, setJavaVersion] = useState('');
 
-  const fetchApi = useApi(fetchApiRef);
-  const config = useApi(configApiRef);
-  const discoveryApi = useApi(discoveryApiRef);
+  const fetchApi = useApi(coreApis.fetch);
+  const config = useApi(coreApis.config);
+  const discoveryApi = useApi(coreApis.discovery);
   
   // Read admin configuration (memoized to prevent recreation on every render)
   // Using completely flat structure
@@ -381,8 +381,8 @@ export const SpringInitializerForm = ({
       {/* Project Type */}
       <Select
         label={`Project Type${configDefaults.type.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={projectType || null}
-        onSelectionChange={key => setProjectType(key as string)}
+        value={projectType || null}
+        onChange={key => setProjectType(key as string)}
         isDisabled={configDefaults.type.readOnly}
         options={(metadata.type?.values || []).map(type => ({ id: type.id, label: type.name }))}
       />
@@ -390,8 +390,8 @@ export const SpringInitializerForm = ({
       {/* Language */}
       <Select
         label={`Language${configDefaults.language.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={language || null}
-        onSelectionChange={key => setLanguage(key as string)}
+        value={language || null}
+        onChange={key => setLanguage(key as string)}
         isDisabled={configDefaults.language.readOnly}
         options={(metadata.language?.values || []).map(lang => ({ id: lang.id, label: lang.name }))}
       />
@@ -399,8 +399,8 @@ export const SpringInitializerForm = ({
       {/* Spring Boot Version */}
       <Select
         label={`Spring Boot Version${configDefaults.bootVersion.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={bootVersion || null}
-        onSelectionChange={key => setBootVersion(key as string)}
+        value={bootVersion || null}
+        onChange={key => setBootVersion(key as string)}
         isDisabled={configDefaults.bootVersion.readOnly}
         options={(metadata.bootVersion?.values || []).map(ver => ({ id: ver.id, label: ver.name }))}
       />
@@ -456,8 +456,8 @@ export const SpringInitializerForm = ({
       {/* Packaging */}
       <Select
         label={`Packaging${configDefaults.packaging.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={packaging || null}
-        onSelectionChange={key => setPackaging(key as string)}
+        value={packaging || null}
+        onChange={key => setPackaging(key as string)}
         isDisabled={configDefaults.packaging.readOnly}
         options={(metadata.packaging?.values || []).map(pack => ({ id: pack.id, label: pack.name }))}
       />
@@ -465,8 +465,8 @@ export const SpringInitializerForm = ({
       {/* Java Version */}
       <Select
         label={`Java Version${configDefaults.javaVersion.readOnly ? ' (Read-only)' : ''}`}
-        selectedKey={javaVersion || null}
-        onSelectionChange={key => setJavaVersion(key as string)}
+        value={javaVersion || null}
+        onChange={key => setJavaVersion(key as string)}
         isDisabled={configDefaults.javaVersion.readOnly}
         options={(metadata.javaVersion?.values || []).map(jv => ({ id: jv.id, label: jv.name }))}
       />

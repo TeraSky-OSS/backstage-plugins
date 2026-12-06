@@ -531,22 +531,8 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
       await navigator.clipboard.writeText(exampleYAML);
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
-    } catch (err) {
-      // Fallback for older browsers
-      const textArea = document.createElement('textarea');
-      textArea.value = exampleYAML;
-      textArea.style.position = 'fixed';
-      textArea.style.left = '-999999px';
-      document.body.appendChild(textArea);
-      textArea.select();
-      try {
-        document.execCommand('copy');
-        setCopySuccess(true);
-        setTimeout(() => setCopySuccess(false), 2000);
-      } catch (fallbackErr) {
-        // Silently fail - clipboard operations may not be supported
-      }
-      document.body.removeChild(textArea);
+    } catch {
+      // Silently fail - the Clipboard API may be unavailable (e.g. insecure context) or denied
     }
   };
   
@@ -592,8 +578,8 @@ export const CrdDefinitionWidget: React.FC<CrdDefinitionWidgetProps> = ({
           <Box mb="4" style={{ maxWidth: 300 }}>
             <Select
               label="Select Version"
-              selectedKey={selectedVersion || crdData.Version}
-              onSelectionChange={key => setSelectedVersion(key as string)}
+              value={selectedVersion || crdData.Version}
+              onChange={key => setSelectedVersion(key as string)}
               options={versions.map(v => {
                 let suffix = '';
                 if (v.storage) {
