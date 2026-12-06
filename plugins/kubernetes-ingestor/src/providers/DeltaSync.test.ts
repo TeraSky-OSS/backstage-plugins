@@ -104,21 +104,49 @@ describe('KubernetesEntityProvider delta sync', () => {
     };
   });
 
-  it('applies one full mutation with every cluster when the ref cache is cold (#221)', async () => {
+  it('ingests each cluster with a delta, then prunes with one full mutation when the ref cache is cold (#221)', async () => {
     const cache = makeCache();
     const { provider, connection } = makeProvider(cache);
     await provider.connect(connection as any);
     await provider.run();
 
-    expect(connection.applyMutation).toHaveBeenCalledTimes(1);
-    const mutation = connection.applyMutation.mock.calls[0][0];
-    expect(mutation.type).toBe('full');
-    expect(mutation.entities.map((e: any) => e.entity.metadata.name).sort()).toEqual([
+    const types = connection.applyMutation.mock.calls.map(c => c[0].type);
+    expect(types).toEqual(['delta', 'delta', 'full']);
+    const full = connection.applyMutation.mock.calls[2][0];
+    expect(full.entities.map((e: any) => e.entity.metadata.name).sort()).toEqual([
       'demo',
       'other',
     ]);
     expect(cache.store.get('k8s-ingestor:refs:c1')).toEqual(['component:default/demo']);
     expect(cache.store.get('k8s-ingestor:known-clusters')).toEqual(['c1', 'c2']);
+  });
+
+  it('does not hold back a fast cluster while a slow cluster is still being fetched', async () => {
+    let releaseC2!: () => void;
+    const c2Gate = new Promise<void>(resolve => {
+      releaseC2 = resolve;
+    });
+    const { provider, connection } = makeProvider(makeCache());
+    const fetchSpy = jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster');
+    const original = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (clusterName: string, ...rest: any[]) => {
+      if (clusterName === 'c2') await c2Gate;
+      return (original as any)(clusterName, ...rest);
+    });
+    await provider.connect(connection as any);
+    const running = provider.run();
+
+    // Let c1 finish while c2 is still blocked.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const early = connection.applyMutation.mock.calls.map(c => c[0]);
+    expect(early).toHaveLength(1);
+    expect(early[0].type).toBe('delta');
+    expect(early[0].added.map((a: any) => a.entity.metadata.name)).toEqual(['demo']);
+
+    releaseC2();
+    await running;
+    const types = connection.applyMutation.mock.calls.map(c => c[0].type);
+    expect(types).toEqual(['delta', 'delta', 'full']);
   });
 
   it('switches to delta mutations once the ref cache is warm', async () => {
@@ -182,7 +210,7 @@ describe('KubernetesEntityProvider delta sync', () => {
     await provider.run();
 
     const secondTypes = connection.applyMutation.mock.calls.map(c => c[0].type);
-    expect(secondTypes).toEqual(['full']);
+    expect(secondTypes).toEqual(['delta', 'delta', 'full']);
   });
 
   it('never applies a full mutation when cluster discovery fails', async () => {
@@ -209,8 +237,8 @@ describe('KubernetesEntityProvider delta sync', () => {
     await provider.connect(connection as any);
     await provider.run();
 
-    const mutation = connection.applyMutation.mock.calls[0][0];
-    expect(mutation.type).toBe('full');
+    const mutation = connection.applyMutation.mock.calls.map(c => c[0]).find(m => m.type === 'full');
+    expect(mutation).toBeDefined();
     expect(mutation.entities).toHaveLength(1);
   });
 });
