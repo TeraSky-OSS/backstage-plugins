@@ -7,6 +7,7 @@ import { Config } from '@backstage/config';
 import { CacheService, LoggerService, SchedulerServiceTaskRunner } from '@backstage/backend-plugin-api';
 import { DefaultKubernetesResourceFetcher } from '../services';
 import { RGDDataProvider } from './RGDDataProvider';
+import { ForbiddenClusterTracker, forbiddenGraceRuns } from './fetchResult';
 import { Logger } from 'winston';
 import yaml from 'js-yaml';
 
@@ -54,8 +55,10 @@ export class RGDTemplateEntityProvider implements EntityProvider {
    * later complete run can still remove these entities if they disappear.
    */
   private readonly rgdColdAcceptedKey = 'k8s-ingestor:rgd-refs:cold-accepted';
-  /** In-memory stand-in for rgdColdAcceptedKey when no cache is supplied. */
+  /** In-memory stand-ins for rgdRefsKey / rgdColdAcceptedKey when no cache is supplied. */
+  private rgdRefsInMemory: string[] | undefined;
   private rgdColdAcceptedInMemory: string[] | undefined;
+  private rgdForbiddenTracker?: ForbiddenClusterTracker;
 
   private async readRgdColdAccepted(): Promise<string[]> {
     if (!this.cache) return this.rgdColdAcceptedInMemory ?? [];
@@ -89,14 +92,24 @@ export class RGDTemplateEntityProvider implements EntityProvider {
     } as Entity;
   }
 
+  /** The stored refs, or undefined when there is no record of a previous run. */
+  private async readStoredRgdRefs(): Promise<string[] | undefined> {
+    if (!this.cache) return this.rgdRefsInMemory;
+    return this.cache.get<string[]>(this.rgdRefsKey);
+  }
   private async readRgdRefs(): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.rgdRefsKey);
+    const stored = await this.readStoredRgdRefs();
     return new Set(stored ?? []);
   }
   private async writeRgdRefs(refs: Set<string>): Promise<void> {
-    await this.cache?.set(this.rgdRefsKey, [...refs]);
+    if (!this.cache) {
+      this.rgdRefsInMemory = [...refs];
+      return;
+    }
+    await this.cache.set(this.rgdRefsKey, [...refs]);
   }
   private async clearRgdRefs(): Promise<void> {
+    this.rgdRefsInMemory = undefined;
     await this.cache?.delete(this.rgdRefsKey);
   }
 
@@ -168,6 +181,16 @@ export class RGDTemplateEntityProvider implements EntityProvider {
         const rgdResult = await rgdDataProvider.fetchRGDObjectsWithStatus();
         const rgdData = rgdResult.objects;
         fetchComplete = rgdResult.complete;
+        // A 403 counts as unread until it has lasted for the grace period.
+        this.rgdForbiddenTracker ??= new ForbiddenClusterTracker(forbiddenGraceRuns(this.config));
+        const forbidden = this.rgdForbiddenTracker.record(rgdResult.forbiddenClusters);
+        if (forbidden.withinGrace.length > 0) fetchComplete = false;
+        for (const cluster of forbidden.accepted) {
+          this.logger.warn(
+            `Cluster ${cluster} has answered 403 for KRO reads for several runs; treating it as having none. ` +
+              'Grant read access to keep its templates and APIs.',
+          );
+        }
         const rgdIngestOnlyAsAPI = this.config.getOptionalBoolean('kubernetesIngestor.kro.rgds.ingestOnlyAsAPI') ?? false;
 
         if (!rgdIngestOnlyAsAPI) {
@@ -186,9 +209,7 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       // mutation so the catalog removes whatever this provider no longer
       // supplies. Skipped when a cluster could not be read or nothing was
       // fetched, so a partial or silently empty fetch cannot wipe entities.
-      const storedRefs = this.cache
-        ? await this.cache.get<string[]>(this.rgdRefsKey)
-        : undefined;
+      const storedRefs = await this.readStoredRgdRefs();
       const coldCache = storedRefs === undefined;
       if (coldCache && fetchComplete && entities.length > 0) {
         await this.connection.applyMutation({

@@ -17,6 +17,7 @@ import { Logger } from 'winston';
 import { CRDDataProvider } from './CRDDataProvider';
 import { XRDDataProvider } from './XRDDataProvider';
 import { RGDDataProvider } from './RGDDataProvider';
+import { ForbiddenClusterTracker, forbiddenGraceRuns } from './fetchResult';
 import yaml from 'js-yaml';
 import pluralize from 'pluralize';
 
@@ -127,8 +128,10 @@ export class XRDTemplateEntityProvider implements EntityProvider {
    * later complete run can still remove these entities if they disappear.
    */
   private readonly xrdColdAcceptedKey = 'k8s-ingestor:xrd-refs:cold-accepted';
-  /** In-memory stand-in for xrdColdAcceptedKey when no cache is supplied. */
+  /** In-memory stand-ins for xrdRefsKey / xrdColdAcceptedKey when no cache is supplied. */
+  private xrdRefsInMemory: string[] | undefined;
   private xrdColdAcceptedInMemory: string[] | undefined;
+  private xrdForbiddenTracker?: ForbiddenClusterTracker;
 
   private async readXrdColdAccepted(): Promise<string[]> {
     if (!this.cache) return this.xrdColdAcceptedInMemory ?? [];
@@ -162,12 +165,20 @@ export class XRDTemplateEntityProvider implements EntityProvider {
     } as Entity;
   }
 
+  /** The stored refs, or undefined when there is no record of a previous run. */
+  private async readStoredXrdRefs(): Promise<string[] | undefined> {
+    if (!this.cache) return this.xrdRefsInMemory;
+    return this.cache.get<string[]>(this.xrdRefsKey);
+  }
   private async readXrdRefs(): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.xrdRefsKey);
-    return new Set(stored ?? []);
+    return new Set((await this.readStoredXrdRefs()) ?? []);
   }
   private async writeXrdRefs(refs: Set<string>): Promise<void> {
-    await this.cache?.set(this.xrdRefsKey, [...refs]);
+    if (!this.cache) {
+      this.xrdRefsInMemory = [...refs];
+      return;
+    }
+    await this.cache.set(this.xrdRefsKey, [...refs]);
   }
   private async clearXrdRefs(): Promise<void> {
     await this.cache?.delete(this.xrdRefsKey);
@@ -313,11 +324,13 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       const crdResult = await crdDataProvider.fetchCRDObjectsWithStatus();
       const crdData = crdResult.objects;
       let fetchComplete = crdResult.complete;
+      const forbiddenClusters = new Set(crdResult.forbiddenClusters);
 
       if (this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.enabled') !== false) {
         const xrdResult = await templateDataProvider.fetchXRDObjectsWithStatus();
         const xrdData = xrdResult.objects;
         fetchComplete = fetchComplete && xrdResult.complete;
+        xrdResult.forbiddenClusters.forEach(c => forbiddenClusters.add(c));
         const xrdIngestOnlyAsAPI = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.ingestOnlyAsAPI') ?? false;
 
         if (!xrdIngestOnlyAsAPI) {
@@ -332,6 +345,17 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       }
       allEntities = allEntities.concat(crdData.flatMap(crd => this.translateCRDVersionsToAPI(crd)));
 
+      // A 403 counts as unread until it has lasted for the grace period.
+      this.xrdForbiddenTracker ??= new ForbiddenClusterTracker(forbiddenGraceRuns(this.config));
+      const forbidden = this.xrdForbiddenTracker.record(forbiddenClusters);
+      if (forbidden.withinGrace.length > 0) fetchComplete = false;
+      for (const cluster of forbidden.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for XRD/CRD reads for several runs; treating it as having none. ` +
+            'Grant read access to keep its templates and APIs.',
+        );
+      }
+
       const byRef = new Map<string, Entity>();
       for (const e of allEntities) byRef.set(this.xrdToRef(e), e);
       const entities = [...byRef.values()];
@@ -342,9 +366,7 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       // mutation so the catalog removes whatever this provider no longer
       // supplies. Skipped when a cluster could not be read or nothing was
       // fetched, so a partial or silently empty fetch cannot wipe entities.
-      const storedRefs = this.cache
-        ? await this.cache.get<string[]>(this.xrdRefsKey)
-        : undefined;
+      const storedRefs = await this.readStoredXrdRefs();
       const coldCache = storedRefs === undefined;
       if (coldCache && fetchComplete && entities.length > 0) {
         await this.connection.applyMutation({
@@ -2632,6 +2654,10 @@ export class KubernetesEntityProvider implements EntityProvider {
    * full mutation is planned.
    */
   private eventsDuringFullSyncRun: DeltaEvent[] | null = null;
+  /** Re-applications that failed after a full mutation, retried on later runs. */
+  private failedReplays: Array<{ event: DeltaEvent; attempts: number }> = [];
+  private static readonly MAX_REPLAY_ATTEMPTS = 3;
+  private readonly forbiddenTracker: ForbiddenClusterTracker;
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2646,6 +2672,7 @@ export class KubernetesEntityProvider implements EntityProvider {
     this.orphanGraceRuns = config.getOptionalNumber(
       'kubernetesIngestor.orphanProtection.gracePeriodRuns',
     ) ?? 3;
+    this.forbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.logger = {
       silent: true,
       format: undefined,
@@ -2962,8 +2989,17 @@ export class KubernetesEntityProvider implements EntityProvider {
       // When XRD discovery missed a cluster, composite kinds may be absent from
       // this list: their entities would look deleted, so this run removes
       // nothing and does not full-sync.
-      const { types: baseWorkloadTypes, complete: workloadTypesComplete } =
-        await kubernetesDataProvider.buildBaseWorkloadTypesWithStatus();
+      const workloadTypes = await kubernetesDataProvider.buildBaseWorkloadTypesWithStatus();
+      const baseWorkloadTypes = workloadTypes.types;
+      // A 403 counts as unread until it has lasted for the grace period.
+      const forbidden = this.forbiddenTracker.record(workloadTypes.forbiddenClusters);
+      for (const cluster of forbidden.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for XRD reads for several runs; treating it as having none.`,
+        );
+      }
+      const workloadTypesComplete =
+        workloadTypes.complete && forbidden.withinGrace.length === 0;
       // The mapping feeds Crossplane claim translation and the plural fallback in
       // buildKubernetesApiPath, which the delta-update subscriber uses for every kind once
       // kubernetesIngestor.events.topic is configured. It is only dead weight when neither is
@@ -3008,6 +3044,8 @@ export class KubernetesEntityProvider implements EntityProvider {
         (await this.isFullSyncPersistedAsPending());
       const knownClusters = await this.readKnownClusters();
       this.eventsDuringFullSyncRun = needsFullSync ? [] : null;
+      // Replays that failed on earlier runs; ones failing in this run wait for the next.
+      const carriedReplayCount = this.failedReplays.length;
 
       // Fetch, translate and apply a delta per cluster in parallel, so each
       // cluster's entities reach the catalog as soon as that cluster is done
@@ -3110,13 +3148,7 @@ export class KubernetesEntityProvider implements EntityProvider {
             // its snapshot; re-apply them so the full mutation does not undo them.
             const events = this.eventsDuringFullSyncRun ?? [];
             this.eventsDuringFullSyncRun = null;
-            for (const event of events) {
-              try {
-                await this.deltaUpdateInner(event);
-              } catch (error) {
-                this.logger.warn(`Failed to re-apply event update after full sync: ${error}`);
-              }
-            }
+            await this.replayEvents(events.map(event => ({ event, attempts: 0 })));
           } catch (error) {
             await this.setFullSyncPending(true);
             this.logger.error(`Full sync failed, retrying on the next run: ${error}`);
@@ -3177,6 +3209,18 @@ export class KubernetesEntityProvider implements EntityProvider {
       }
 
       await this.writeKnownClusters(updatedKnownClusters);
+
+      // Retry event re-applications that failed after an earlier full mutation.
+      if (carriedReplayCount > 0) {
+        const retry = this.failedReplays.splice(0, carriedReplayCount);
+        const lock = this.acquireMutationLock();
+        await lock.promise;
+        try {
+          await this.replayEvents(retry);
+        } finally {
+          lock.release();
+        }
+      }
       this.fullSyncCompleted = true;
     } catch (error) {
       this.fullSyncCompleted = false;
@@ -3270,6 +3314,31 @@ export class KubernetesEntityProvider implements EntityProvider {
     }
   }
 
+  /**
+   * Re-applies event updates (caller holds the mutation lock). Failures are
+   * kept for a retry on the next run, up to MAX_REPLAY_ATTEMPTS, so a failed
+   * re-application does not leave the full mutation's older snapshot in place.
+   */
+  private async replayEvents(
+    items: Array<{ event: DeltaEvent; attempts: number }>,
+  ): Promise<void> {
+    for (const item of items) {
+      try {
+        await this.deltaUpdateInner(item.event, true);
+      } catch (error) {
+        const attempts = item.attempts + 1;
+        if (attempts < KubernetesEntityProvider.MAX_REPLAY_ATTEMPTS) {
+          this.failedReplays.push({ event: item.event, attempts });
+          this.logger.warn(`Failed to re-apply event update after full sync, retrying on the next run: ${error}`);
+        } else {
+          this.logger.error(
+            `Giving up re-applying event update after ${attempts} attempts; the next sync of its cluster reconciles it: ${error}`,
+          );
+        }
+      }
+    }
+  }
+
   private applyDeltaMutation(added: Entity[], removed: Entity[]): Promise<void> {
     const wrap = (entities: Entity[]) => entities.map(entity => ({
       entity,
@@ -3282,7 +3351,11 @@ export class KubernetesEntityProvider implements EntityProvider {
     });
   }
 
-  private async deltaUpdateInner(event: DeltaEvent): Promise<void> {
+  /**
+   * @param rethrowFetchErrors - set for replays: a failed re-fetch is raised
+   *   so the replay is retried, instead of only being logged.
+   */
+  private async deltaUpdateInner(event: DeltaEvent, rethrowFetchErrors = false): Promise<void> {
     const { action, apiVersion, kind, name, namespace, clusterName, entityNames } = event;
 
     // For deletes with explicit entityNames, use them directly to avoid
@@ -3326,6 +3399,7 @@ export class KubernetesEntityProvider implements EntityProvider {
         resource = await this.resourceFetcher.proxyKubernetesRequest(clusterName, { path });
       } catch (error) {
         this.logger.error(`Delta upsert failed: could not fetch ${kind}/${name} from cluster ${clusterName}: ${error}`);
+        if (rethrowFetchErrors) throw error;
         return;
       }
       resource.clusterName = clusterName;

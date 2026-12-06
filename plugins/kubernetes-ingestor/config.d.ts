@@ -494,6 +494,9 @@ export interface Config {
       /**
        * Number of consecutive scheduled runs a cluster must be absent from
        * getClusters() before its entities are removed from the catalog.
+       * Also the number of consecutive runs a cluster must answer 403 to
+       * XRD/CRD/RGD reads before the 403 is accepted (until then the cluster
+       * counts as unread, so nothing it held is removed and no full sync runs).
        * Defaults to 3. Set to 0 to disable grace period (immediate removal).
        * Increase for environments where cluster registration is slow.
        * @default 3

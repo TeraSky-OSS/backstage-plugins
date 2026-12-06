@@ -84,6 +84,8 @@ Every scheduled run uses `type: delta` mutations exclusively — the catalog is 
 #### Orphan protection
 Clusters that disappear from `getClusters()` accumulate a miss counter in the cache. Their entities are only removed from the catalog after `orphanProtection.gracePeriodRuns` consecutive absences (default: 3). This prevents spurious deletions when a dynamic cluster provider takes time to register all clusters on startup or during rolling restarts.
 
+The same grace period applies to permission errors: a cluster that answers 403 when the ingestor reads XRDs, CRDs or KRO RGDs counts as unread (nothing it held is removed) until it has done so for `gracePeriodRuns` consecutive runs. After that the 403 is treated as the real state, a warning is logged, and its templates and APIs are removed.
+
 #### Event-driven delta updates
 The entity provider also supports real-time incremental updates via the `deltaUpdate` method, allowing individual resources to be added, updated, or removed from the catalog without waiting for the next scheduled cycle. This is useful for event-driven architectures where a Kubernetes controller or webhook can push change events to the plugin.
 

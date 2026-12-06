@@ -105,8 +105,13 @@ export class KubernetesDataProvider {
    * were discovered from every cluster. When not, some composite kinds may be
    * missing, so their entities must not be treated as deleted.
    */
-  async buildBaseWorkloadTypesWithStatus(): Promise<{ types: WorkloadType[]; complete: boolean }> {
+  async buildBaseWorkloadTypesWithStatus(): Promise<{
+    types: WorkloadType[];
+    complete: boolean;
+    forbiddenClusters: string[];
+  }> {
     let complete = true;
+    let forbiddenClusters: string[] = [];
     const disableDefaultWorkloadTypes =
       this.config.getOptionalBoolean(
         'kubernetesIngestor.components.disableDefaultWorkloadTypes',
@@ -143,6 +148,7 @@ export class KubernetesDataProvider {
         const xrdDataProvider = new XRDDataProvider(this.resourceFetcher, this.config, this.logger);
         const xrdResult = await xrdDataProvider.fetchXRDObjectsWithStatus();
         complete = xrdResult.complete;
+        forbiddenClusters = xrdResult.forbiddenClusters;
         for (const xrd of xrdResult.objects) {
           const isV2 = !!xrd.spec?.scope;
           const scope = xrd.spec?.scope || (isV2 ? 'LegacyCluster' : 'Cluster');
@@ -162,7 +168,7 @@ export class KubernetesDataProvider {
       }
     }
 
-    return { types: baseWorkloadTypes, complete };
+    return { types: baseWorkloadTypes, complete, forbiddenClusters };
   }
 
   /**

@@ -46,12 +46,13 @@ export class RGDDataProvider {
   /** Like fetchRGDObjects, and reports whether every cluster was read. */
   async fetchRGDObjectsWithStatus(): Promise<ClusterFetchResult> {
     let complete = true;
+    const forbidden = new Set<string>();
     try {
       // Check if KRO is enabled
       const isKROEnabled = this.config.getOptionalBoolean('kubernetesIngestor.kro.enabled') ?? false;
       if (!isKROEnabled) {
         this.logger.debug('KRO integration is disabled');
-        return { objects: [], complete: true };
+        return { objects: [], complete: true, forbiddenClusters: [] };
       }
 
       // Get allowed clusters from config or discover them
@@ -65,13 +66,13 @@ export class RGDDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return { objects: [], complete: false };
+          return { objects: [], complete: false, forbiddenClusters: [] };
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found.');
-        return { objects: [], complete: false };
+        return { objects: [], complete: false, forbiddenClusters: [] };
       }
 
       const allFetchedObjects: any[] = [];
@@ -123,7 +124,8 @@ export class RGDDataProvider {
         } catch (error: any) {
           // Covers both the RGD list and the per-RGD CRD lookups: a failure in
           // either leaves this cluster's RGDs partially read.
-          if (!isForbidden(error)) complete = false;
+          if (isForbidden(error)) forbidden.add(clusterName);
+          else complete = false;
           if (error?.message?.includes('403') || error?.message?.includes('Forbidden')) {
             this.logger.warn(`Cluster ${clusterName}: permission denied accessing KRO APIs. Verify the service account has read access to kro.run resources.`);
           } else {
@@ -150,10 +152,10 @@ export class RGDDataProvider {
         }
       });
 
-      return { objects: Array.from(rgdMap.values()), complete };
+      return { objects: Array.from(rgdMap.values()), complete, forbiddenClusters: [...forbidden] };
     } catch (error) {
       this.logger.error('Error fetching RGD objects:', error as Error);
-      return { objects: [], complete: false };
+      return { objects: [], complete: false, forbiddenClusters: [] };
     }
   }
 

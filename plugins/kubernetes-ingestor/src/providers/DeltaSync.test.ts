@@ -7,6 +7,7 @@ import { KubernetesDataProvider } from './KubernetesDataProvider';
 import { XRDDataProvider } from './XRDDataProvider';
 import { CRDDataProvider } from './CRDDataProvider';
 import { RGDDataProvider } from './RGDDataProvider';
+import { ForbiddenClusterTracker } from './fetchResult';
 
 /**
  * Regression tests for the cache-backed delta sync:
@@ -71,7 +72,7 @@ describe('KubernetesEntityProvider delta sync', () => {
     };
     jest
       .spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypesWithStatus')
-      .mockImplementation(async () => ({ types: [], complete: workloadTypesComplete }));
+      .mockImplementation(async () => ({ types: [], complete: workloadTypesComplete, forbiddenClusters: [] }));
     jest
       .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
       .mockImplementation(async (clusterName: string) => {
@@ -344,6 +345,46 @@ describe('KubernetesEntityProvider delta sync', () => {
     expect(inner).toHaveBeenCalledTimes(2);
     expect(order).toEqual(['delta', 'event', 'delta', 'full', 'event']);
   });
+
+  it('retries a failed event replay on the next run', async () => {
+    const cache = makeCache();
+    clusterResources.c2 = new Error('transient 503');
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // full sync pending; event updates now accepted
+
+    clusterResources.c2 = [{ name: 'other', owner: 'team-x' }];
+    const calls: Array<{ replay: boolean }> = [];
+    let failReplay = true;
+    jest
+      .spyOn(provider as any, 'deltaUpdateInner')
+      .mockImplementation(async (_event: unknown, replay?: unknown) => {
+        calls.push({ replay: replay === true });
+        if (replay === true && failReplay) throw new Error('refetch failed');
+      });
+
+    // An event lands while the run is fetching: record it via the public path.
+    const fetchSpy = jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster');
+    const original = fetchSpy.getMockImplementation()!;
+    let sent = false;
+    fetchSpy.mockImplementation(async (clusterName: string, ...rest: any[]) => {
+      if (!sent) {
+        sent = true;
+        await provider.deltaUpdate({ action: 'delete', apiVersion: 'apps/v1', kind: 'Deployment', name: 'demo', namespace: 'default', clusterName: 'c1' } as any);
+      }
+      return (original as any)(clusterName, ...rest);
+    });
+
+    await provider.run(); // full mutation, replay fails and is kept
+    expect(calls).toEqual([{ replay: false }, { replay: true }]);
+
+    failReplay = false;
+    await provider.run(); // retried at the end of the next run
+    expect(calls).toEqual([{ replay: false }, { replay: true }, { replay: true }]);
+
+    await provider.run(); // nothing left to retry
+    expect(calls).toHaveLength(3);
+  });
 });
 
 describe('XRDTemplateEntityProvider delta sync', () => {
@@ -352,14 +393,15 @@ describe('XRDTemplateEntityProvider delta sync', () => {
   });
   let templates: Entity[];
   let complete: boolean;
+  let forbidden: string[];
 
   function makeProvider(cache: ReturnType<typeof makeCache> | undefined) {
     jest
       .spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
-      .mockImplementation(async () => ({ objects: [{}], complete }));
+      .mockImplementation(async () => ({ objects: [{}], complete, forbiddenClusters: forbidden }));
     jest
       .spyOn(CRDDataProvider.prototype, 'fetchCRDObjectsWithStatus')
-      .mockResolvedValue({ objects: [], complete: true });
+      .mockResolvedValue({ objects: [], complete: true, forbiddenClusters: [] });
     const provider = new XRDTemplateEntityProvider(
       { run: jest.fn() } as any,
       logger,
@@ -376,6 +418,7 @@ describe('XRDTemplateEntityProvider delta sync', () => {
   beforeEach(() => {
     templates = [component('tmpl', 'team-a')];
     complete = true;
+    forbidden = [];
   });
 
   it('applies a full mutation when the refs key is missing, then deltas that re-emit everything', async () => {
@@ -432,6 +475,47 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(false);
   });
 
+  it('treats a 403 as unread for the grace period, then accepts it', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    forbidden = ['bad'];
+    await provider.run(); // 403 run 1: within grace, full sync deferred
+    await provider.run(); // 403 run 2: within grace
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta']);
+    await provider.run(); // 403 run 3: accepted
+    expect(connection.applyMutation.mock.calls[2][0].type).toBe('full');
+  });
+
+  it('removes nothing while a 403 is within its grace period on a warm cache', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: full sync
+
+    forbidden = ['bad'];
+    templates = []; // looks deleted, but the cluster is only forbidden
+    await provider.run();
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].removed).toEqual([]);
+    expect(connection.applyMutation.mock.calls[2][0].removed).toEqual([]);
+
+    await provider.run(); // 403 accepted: now removed
+    const removed = connection.applyMutation.mock.calls[3][0].removed;
+    expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+  });
+
+  it('removes entities after a full sync and an empty fetch when no cache is supplied', async () => {
+    const { provider, connection } = makeProvider(undefined);
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('full');
+
+    templates = [];
+    await provider.run();
+    const delta = connection.applyMutation.mock.calls[1][0];
+    expect(delta.type).toBe('delta');
+    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+  });
+
   it('also removes them when no cache is supplied', async () => {
     complete = false;
     const { provider, connection } = makeProvider(undefined);
@@ -469,11 +553,12 @@ describe('RGDTemplateEntityProvider delta sync', () => {
   });
   let templates: Entity[];
   let complete: boolean;
+  let forbidden: string[];
 
   function makeProvider(cache: ReturnType<typeof makeCache> | undefined) {
     jest
       .spyOn(RGDDataProvider.prototype, 'fetchRGDObjectsWithStatus')
-      .mockImplementation(async () => ({ objects: [{}], complete }));
+      .mockImplementation(async () => ({ objects: [{}], complete, forbiddenClusters: forbidden }));
     const provider = new RGDTemplateEntityProvider(
       { run: jest.fn() } as any,
       logger as any,
@@ -490,6 +575,7 @@ describe('RGDTemplateEntityProvider delta sync', () => {
   beforeEach(() => {
     templates = [component('rgd-tmpl', 'team-a')];
     complete = true;
+    forbidden = [];
   });
 
   it('applies a full mutation when the refs key is missing, then deltas that re-emit everything', async () => {
@@ -546,6 +632,47 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(false);
   });
 
+  it('treats a 403 as unread for the grace period, then accepts it', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    forbidden = ['bad'];
+    await provider.run(); // 403 run 1: within grace, full sync deferred
+    await provider.run(); // 403 run 2: within grace
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta']);
+    await provider.run(); // 403 run 3: accepted
+    expect(connection.applyMutation.mock.calls[2][0].type).toBe('full');
+  });
+
+  it('removes nothing while a 403 is within its grace period on a warm cache', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: full sync
+
+    forbidden = ['bad'];
+    templates = []; // looks deleted, but the cluster is only forbidden
+    await provider.run();
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].removed).toEqual([]);
+    expect(connection.applyMutation.mock.calls[2][0].removed).toEqual([]);
+
+    await provider.run(); // 403 accepted: now removed
+    const removed = connection.applyMutation.mock.calls[3][0].removed;
+    expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
+  });
+
+  it('removes entities after a full sync and an empty fetch when no cache is supplied', async () => {
+    const { provider, connection } = makeProvider(undefined);
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('full');
+
+    templates = [];
+    await provider.run();
+    const delta = connection.applyMutation.mock.calls[1][0];
+    expect(delta.type).toBe('delta');
+    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
+  });
+
   it('also removes them when no cache is supplied', async () => {
     complete = false;
     const { provider, connection } = makeProvider(undefined);
@@ -593,7 +720,19 @@ describe('fetch completeness reporting', () => {
     ['XRD', () => new XRDDataProvider(fetcherFailing(403) as any, xrdConfig, logger).fetchXRDObjectsWithStatus()],
     ['RGD', () => new RGDDataProvider(fetcherFailing(403) as any, rgdConfig, logger as any).fetchRGDObjectsWithStatus()],
     ['CRD', () => new CRDDataProvider(fetcherFailing(403) as any, crdConfig, logger).fetchCRDObjectsWithStatus()],
-  ])('%s: a forbidden cluster still counts as read', async (_kind, fetch) => {
-    expect((await fetch()).complete).toBe(true);
+  ])('%s: a forbidden cluster is reported, not counted as a failed read', async (_kind, fetch) => {
+    const result = await fetch();
+    expect(result.complete).toBe(true);
+    expect(result.forbiddenClusters).toEqual(['bad']);
+  });
+
+  it('ForbiddenClusterTracker accepts a 403 only after the grace period and resets on recovery', () => {
+    const tracker = new ForbiddenClusterTracker(3);
+    expect(tracker.record(['a'])).toEqual({ withinGrace: ['a'], accepted: [] });
+    expect(tracker.record(['a'])).toEqual({ withinGrace: ['a'], accepted: [] });
+    expect(tracker.record(['a'])).toEqual({ withinGrace: [], accepted: ['a'] });
+    expect(tracker.record(['a'])).toEqual({ withinGrace: [], accepted: [] });
+    expect(tracker.record([])).toEqual({ withinGrace: [], accepted: [] }); // recovered
+    expect(tracker.record(['a'])).toEqual({ withinGrace: ['a'], accepted: [] }); // grace restarts
   });
 });
