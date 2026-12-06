@@ -1,6 +1,7 @@
 import { Config } from '@backstage/config';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { DefaultKubernetesResourceFetcher } from '../services';
+import { ClusterFetchResult, isForbidden } from './fetchResult';
 
 export class XRDDataProvider {
   constructor(
@@ -14,6 +15,12 @@ export class XRDDataProvider {
   }
 
   async fetchXRDObjects(): Promise<any[]> {
+    return (await this.fetchXRDObjectsWithStatus()).objects;
+  }
+
+  /** Like fetchXRDObjects, and reports whether every cluster was read. */
+  async fetchXRDObjectsWithStatus(): Promise<ClusterFetchResult> {
+    let complete = true;
     try {
       // Get allowed clusters from config or discover them
       const allowedClusters = this.config.getOptionalStringArray('kubernetesIngestor.allowedClusterNames');
@@ -26,13 +33,13 @@ export class XRDDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return [];
+          return { objects: [], complete: false };
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found.');
-        return [];
+        return { objects: [], complete: false };
       }
 
       const ingestAllXRDs = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.ingestAllXRDs') ?? false;
@@ -60,6 +67,9 @@ export class XRDDataProvider {
             v1Available = true;
             this.logger.info(`Cluster ${clusterName} has Crossplane v1 API available`);
           } catch (error: any) {
+            // A missing API answers 404, which fetchResources returns as an
+            // empty list; anything else but a 403 is a failed read.
+            if (!isForbidden(error)) complete = false;
             if (error?.message?.includes('403') || error?.message?.includes('Forbidden')) {
               this.logger.warn(`Cluster ${clusterName}: permission denied accessing Crossplane v1 API. Verify the service account has read access to apiextensions.crossplane.io resources.`);
             } else {
@@ -75,6 +85,9 @@ export class XRDDataProvider {
             v2Available = true;
             this.logger.info(`Cluster ${clusterName} has Crossplane v2 API available`);
           } catch (error: any) {
+            // A missing API answers 404, which fetchResources returns as an
+            // empty list; anything else but a 403 is a failed read.
+            if (!isForbidden(error)) complete = false;
             if (error?.message?.includes('403') || error?.message?.includes('Forbidden')) {
               this.logger.warn(`Cluster ${clusterName}: permission denied accessing Crossplane v2 API. Verify the service account has read access to apiextensions.crossplane.io resources.`);
             } else {
@@ -158,6 +171,7 @@ export class XRDDataProvider {
           );
 
         } catch (error) {
+          if (!isForbidden(error)) complete = false;
           this.logger.error(
             `Failed to fetch XRD objects for cluster ${clusterName}: ${error}`,
           );
@@ -206,10 +220,10 @@ export class XRDDataProvider {
         });
       }
 
-      return Array.from(xrdMap.values());
+      return { objects: Array.from(xrdMap.values()), complete };
     } catch (error) {
       this.logger.error('Error fetching XRD objects:', error instanceof Error ? error : { error: String(error) });
-      return [];
+      return { objects: [], complete: false };
     }
   }
 

@@ -1,6 +1,7 @@
 import { Config } from '@backstage/config';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { DefaultKubernetesResourceFetcher } from '../services';
+import { ClusterFetchResult, isForbidden } from './fetchResult';
 import { Logger } from 'winston';
 
 export class RGDDataProvider {
@@ -39,12 +40,18 @@ export class RGDDataProvider {
 
 
   async fetchRGDObjects(): Promise<any[]> {
+    return (await this.fetchRGDObjectsWithStatus()).objects;
+  }
+
+  /** Like fetchRGDObjects, and reports whether every cluster was read. */
+  async fetchRGDObjectsWithStatus(): Promise<ClusterFetchResult> {
+    let complete = true;
     try {
       // Check if KRO is enabled
       const isKROEnabled = this.config.getOptionalBoolean('kubernetesIngestor.kro.enabled') ?? false;
       if (!isKROEnabled) {
         this.logger.debug('KRO integration is disabled');
-        return [];
+        return { objects: [], complete: true };
       }
 
       // Get allowed clusters from config or discover them
@@ -58,13 +65,13 @@ export class RGDDataProvider {
           clusters = await this.resourceFetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters:', error instanceof Error ? error : { error: String(error) });
-          return [];
+          return { objects: [], complete: false };
         }
       }
 
       if (clusters.length === 0) {
         this.logger.warn('No clusters found.');
-        return [];
+        return { objects: [], complete: false };
       }
 
       const allFetchedObjects: any[] = [];
@@ -114,6 +121,9 @@ export class RGDDataProvider {
             allFetchedObjects.push(enrichedRGD);
           }
         } catch (error: any) {
+          // Covers both the RGD list and the per-RGD CRD lookups: a failure in
+          // either leaves this cluster's RGDs partially read.
+          if (!isForbidden(error)) complete = false;
           if (error?.message?.includes('403') || error?.message?.includes('Forbidden')) {
             this.logger.warn(`Cluster ${clusterName}: permission denied accessing KRO APIs. Verify the service account has read access to kro.run resources.`);
           } else {
@@ -140,10 +150,10 @@ export class RGDDataProvider {
         }
       });
 
-      return Array.from(rgdMap.values());
+      return { objects: Array.from(rgdMap.values()), complete };
     } catch (error) {
       this.logger.error('Error fetching RGD objects:', error as Error);
-      return [];
+      return { objects: [], complete: false };
     }
   }
 

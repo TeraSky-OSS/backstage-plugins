@@ -241,6 +241,19 @@ describe('KubernetesEntityProvider delta sync', () => {
     expect(mutation).toBeDefined();
     expect(mutation.entities).toHaveLength(1);
   });
+  it('defers a pending full sync while a known cluster is absent within its grace period', async () => {
+    const cache = makeCache();
+    clusterResources.c2 = new Error('transient 503');
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // cold, c2 fails: full sync pending, both clusters known
+
+    connection.applyMutation.mockClear();
+    clusters = ['c1']; // c2 drops out of discovery
+    await provider.run();
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta']);
+    expect(cache.store.get('k8s-ingestor:refs:c2')).toBeUndefined();
+  });
 });
 
 describe('XRDTemplateEntityProvider delta sync', () => {
@@ -248,10 +261,15 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     kubernetesIngestor: { crossplane: { enabled: true } },
   });
   let templates: Entity[];
+  let complete: boolean;
 
   function makeProvider(cache: ReturnType<typeof makeCache>) {
-    jest.spyOn(XRDDataProvider.prototype, 'fetchXRDObjects').mockResolvedValue([{}] as any);
-    jest.spyOn(CRDDataProvider.prototype, 'fetchCRDObjects').mockResolvedValue([]);
+    jest
+      .spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
+      .mockImplementation(async () => ({ objects: [{}], complete }));
+    jest
+      .spyOn(CRDDataProvider.prototype, 'fetchCRDObjectsWithStatus')
+      .mockResolvedValue({ objects: [], complete: true });
     const provider = new XRDTemplateEntityProvider(
       { run: jest.fn() } as any,
       logger,
@@ -267,6 +285,7 @@ describe('XRDTemplateEntityProvider delta sync', () => {
 
   beforeEach(() => {
     templates = [component('tmpl', 'team-a')];
+    complete = true;
   });
 
   it('applies a full mutation when the refs key is missing, then deltas that re-emit everything', async () => {
@@ -283,12 +302,44 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     expect(delta.added[0].entity.spec.owner).toBe('team-b');
   });
 
-  it('does not apply a full mutation for an empty fetch on a cold cache', async () => {
+  it('keeps the full sync pending after an empty fetch on a cold cache', async () => {
     templates = [];
     const { provider, connection } = makeProvider(makeCache());
     await provider.connect(connection as any);
     await provider.run();
     expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+
+    templates = [component('tmpl', 'team-a')];
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+  });
+
+  it('does not apply a full mutation while a cluster cannot be read, and retries it', async () => {
+    complete = false;
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+
+    complete = true;
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+  });
+
+  it('removes nothing on a warm run with a partial fetch', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run();
+
+    complete = false;
+    templates = [];
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].removed).toEqual([]);
+
+    complete = true;
+    await provider.run();
+    const removed = connection.applyMutation.mock.calls[2][0].removed;
+    expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
   });
 });
 
@@ -297,9 +348,12 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     kubernetesIngestor: { kro: { enabled: true, rgds: { enabled: true } } },
   });
   let templates: Entity[];
+  let complete: boolean;
 
   function makeProvider(cache: ReturnType<typeof makeCache>) {
-    jest.spyOn(RGDDataProvider.prototype, 'fetchRGDObjects').mockResolvedValue([{}] as any);
+    jest
+      .spyOn(RGDDataProvider.prototype, 'fetchRGDObjectsWithStatus')
+      .mockImplementation(async () => ({ objects: [{}], complete }));
     const provider = new RGDTemplateEntityProvider(
       { run: jest.fn() } as any,
       logger as any,
@@ -315,6 +369,7 @@ describe('RGDTemplateEntityProvider delta sync', () => {
 
   beforeEach(() => {
     templates = [component('rgd-tmpl', 'team-a')];
+    complete = true;
   });
 
   it('applies a full mutation when the refs key is missing, then deltas that re-emit everything', async () => {
@@ -329,5 +384,66 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     const delta = connection.applyMutation.mock.calls[1][0];
     expect(delta.type).toBe('delta');
     expect(delta.added[0].entity.spec.owner).toBe('team-b');
+  });
+
+  it('keeps the full sync pending after an empty fetch on a cold cache', async () => {
+    templates = [];
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+
+    templates = [component('rgd-tmpl', 'team-a')];
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+  });
+
+  it('does not apply a full mutation while a cluster cannot be read, and retries it', async () => {
+    complete = false;
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+
+    complete = true;
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+  });
+});
+
+describe('fetch completeness reporting', () => {
+  // One cluster answers, the other fails with the given HTTP status.
+  function fetcherFailing(status: number) {
+    return {
+      getClusters: jest.fn(async () => ['ok', 'bad']),
+      fetchResources: jest.fn(async ({ clusterName }: { clusterName: string }) => {
+        if (clusterName === 'bad') {
+          throw Object.assign(new Error(`status ${status}`), { statusCode: status });
+        }
+        return [];
+      }),
+    };
+  }
+
+  const xrdConfig = new ConfigReader({ kubernetesIngestor: {} });
+  const rgdConfig = new ConfigReader({ kubernetesIngestor: { kro: { enabled: true } } });
+  const crdConfig = new ConfigReader({
+    kubernetesIngestor: { genericCRDTemplates: { crds: ['widgets.example.com'] } },
+  });
+
+  it.each([
+    ['XRD', () => new XRDDataProvider(fetcherFailing(503) as any, xrdConfig, logger).fetchXRDObjectsWithStatus()],
+    ['RGD', () => new RGDDataProvider(fetcherFailing(503) as any, rgdConfig, logger as any).fetchRGDObjectsWithStatus()],
+    ['CRD', () => new CRDDataProvider(fetcherFailing(503) as any, crdConfig, logger).fetchCRDObjectsWithStatus()],
+  ])('%s: a transient cluster failure makes the result incomplete', async (_kind, fetch) => {
+    expect((await fetch()).complete).toBe(false);
+  });
+
+  it.each([
+    ['XRD', () => new XRDDataProvider(fetcherFailing(403) as any, xrdConfig, logger).fetchXRDObjectsWithStatus()],
+    ['RGD', () => new RGDDataProvider(fetcherFailing(403) as any, rgdConfig, logger as any).fetchRGDObjectsWithStatus()],
+    ['CRD', () => new CRDDataProvider(fetcherFailing(403) as any, crdConfig, logger).fetchCRDObjectsWithStatus()],
+  ])('%s: a forbidden cluster still counts as read', async (_kind, fetch) => {
+    expect((await fetch()).complete).toBe(true);
   });
 });

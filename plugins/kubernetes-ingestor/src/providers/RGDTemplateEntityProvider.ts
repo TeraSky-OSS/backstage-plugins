@@ -131,9 +131,12 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       const rgdDataProvider = new RGDDataProvider(this.resourceFetcher, this.config, this.logger);
 
       let allEntities: Entity[] = [];
+      let fetchComplete = true;
 
       if (this.config.getOptionalBoolean('kubernetesIngestor.kro.rgds.enabled')) {
-        const rgdData = await rgdDataProvider.fetchRGDObjects();
+        const rgdResult = await rgdDataProvider.fetchRGDObjectsWithStatus();
+        const rgdData = rgdResult.objects;
+        fetchComplete = rgdResult.complete;
         const rgdIngestOnlyAsAPI = this.config.getOptionalBoolean('kubernetesIngestor.kro.rgds.ingestOnlyAsAPI') ?? false;
 
         if (!rgdIngestOnlyAsAPI) {
@@ -150,12 +153,13 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       // A missing refs key (not an empty set) means there is no record of a
       // previous run, e.g. after a restart with the in-memory cache. Apply a full
       // mutation so the catalog removes whatever this provider no longer
-      // supplies. Skipped when nothing was fetched, so a silently empty fetch
-      // cannot wipe every entity.
+      // supplies. Skipped when a cluster could not be read or nothing was
+      // fetched, so a partial or silently empty fetch cannot wipe entities.
       const storedRefs = this.cache
         ? await this.cache.get<string[]>(this.rgdRefsKey)
         : undefined;
-      if (storedRefs === undefined && entities.length > 0) {
+      const coldCache = storedRefs === undefined;
+      if (coldCache && fetchComplete && entities.length > 0) {
         await this.connection.applyMutation({
           type: 'full',
           entities: wrap(entities),
@@ -173,16 +177,30 @@ export class RGDTemplateEntityProvider implements EntityProvider {
       // already-ingested resources reach the catalog.
       const added = entities;
       const newCount = [...currentRefs].filter(r => !prevRefs.has(r)).length;
-      const removed = [...prevRefs]
-        .filter(r => !currentRefs.has(r))
-        .map(r => this.rgdBuildStub(r));
+      // A partial fetch says nothing about the clusters it missed: remove
+      // nothing, and keep their refs so a later complete fetch can.
+      const removed = fetchComplete
+        ? [...prevRefs]
+            .filter(r => !currentRefs.has(r))
+            .map(r => this.rgdBuildStub(r))
+        : [];
 
       await this.connection.applyMutation({
         type: 'delta',
         added: wrap(added),
         removed: wrap(removed),
       });
-      await this.writeRgdRefs(currentRefs);
+      if (coldCache) {
+        // The full sync was skipped: leave the refs key missing so the next
+        // run retries it instead of treating the cache as warm.
+        this.logger.info(
+          'RGD full sync deferred (incomplete or empty fetch); retrying on the next run',
+        );
+      } else {
+        await this.writeRgdRefs(
+          fetchComplete ? currentRefs : new Set([...prevRefs, ...currentRefs]),
+        );
+      }
 
       this.logger.info(
         `RGD delta sync: upserted=${added.length} (new=${newCount}) / removed=${removed.length}`,

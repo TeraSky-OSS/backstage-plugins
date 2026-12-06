@@ -285,10 +285,14 @@ export class XRDTemplateEntityProvider implements EntityProvider {
 
       let allEntities: Entity[] = [];
 
-      const crdData = await crdDataProvider.fetchCRDObjects();
+      const crdResult = await crdDataProvider.fetchCRDObjectsWithStatus();
+      const crdData = crdResult.objects;
+      let fetchComplete = crdResult.complete;
 
       if (this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.enabled') !== false) {
-        const xrdData = await templateDataProvider.fetchXRDObjects();
+        const xrdResult = await templateDataProvider.fetchXRDObjectsWithStatus();
+        const xrdData = xrdResult.objects;
+        fetchComplete = fetchComplete && xrdResult.complete;
         const xrdIngestOnlyAsAPI = this.config.getOptionalBoolean('kubernetesIngestor.crossplane.xrds.ingestOnlyAsAPI') ?? false;
 
         if (!xrdIngestOnlyAsAPI) {
@@ -311,12 +315,13 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       // A missing refs key (not an empty set) means there is no record of a
       // previous run, e.g. after a restart with the in-memory cache. Apply a full
       // mutation so the catalog removes whatever this provider no longer
-      // supplies. Skipped when nothing was fetched, so a silently empty fetch
-      // cannot wipe every entity.
+      // supplies. Skipped when a cluster could not be read or nothing was
+      // fetched, so a partial or silently empty fetch cannot wipe entities.
       const storedRefs = this.cache
         ? await this.cache.get<string[]>(this.xrdRefsKey)
         : undefined;
-      if (storedRefs === undefined && entities.length > 0) {
+      const coldCache = storedRefs === undefined;
+      if (coldCache && fetchComplete && entities.length > 0) {
         await this.connection.applyMutation({
           type: 'full',
           entities: wrap(entities),
@@ -334,16 +339,30 @@ export class XRDTemplateEntityProvider implements EntityProvider {
       // already-ingested resources reach the catalog.
       const added = entities;
       const newCount = [...currentRefs].filter(r => !prevRefs.has(r)).length;
-      const removed = [...prevRefs]
-        .filter(r => !currentRefs.has(r))
-        .map(r => this.xrdBuildStub(r));
+      // A partial fetch says nothing about the clusters it missed: remove
+      // nothing, and keep their refs so a later complete fetch can.
+      const removed = fetchComplete
+        ? [...prevRefs]
+            .filter(r => !currentRefs.has(r))
+            .map(r => this.xrdBuildStub(r))
+        : [];
 
       await this.connection.applyMutation({
         type: 'delta',
         added: wrap(added),
         removed: wrap(removed),
       });
-      await this.writeXrdRefs(currentRefs);
+      if (coldCache) {
+        // The full sync was skipped: leave the refs key missing so the next
+        // run retries it instead of treating the cache as warm.
+        this.logger.info(
+          'XRD full sync deferred (incomplete or empty fetch); retrying on the next run',
+        );
+      } else {
+        await this.writeXrdRefs(
+          fetchComplete ? currentRefs : new Set([...prevRefs, ...currentRefs]),
+        );
+      }
 
       this.logger.info(
         `XRD delta sync: upserted=${added.length} (new=${newCount}) / removed=${removed.length}`,
@@ -2927,6 +2946,7 @@ export class KubernetesEntityProvider implements EntityProvider {
       // Decide before any cluster writes its refs: a cold ref cache means the
       // provider lost its state (e.g. a restart with the in-memory cache).
       const needsFullSync = this.pendingFullSync || (await this.isRefCacheCold());
+      const knownClusters = await this.readKnownClusters();
 
       // Fetch, translate and apply a delta per cluster in parallel, so each
       // cluster's entities reach the catalog as soon as that cluster is done
@@ -2989,10 +3009,16 @@ export class KubernetesEntityProvider implements EntityProvider {
         const okResults = clusterResults.filter(
           (r): r is Extract<typeof r, { ok: true }> => r.ok,
         );
+        // A known cluster missing from discovery is still inside its orphan
+        // grace period (the loop below removes it once that expires). A full
+        // mutation now would drop its entities early, so wait for it to come
+        // back or age out.
+        const absentKnownClusters = [...knownClusters].filter(c => !activeClusterSet.has(c));
         const canFullSync =
           !clusterDiscoveryFailed &&
           activeClusters.length > 0 &&
-          okResults.length === activeClusters.length;
+          okResults.length === activeClusters.length &&
+          absentKnownClusters.length === 0;
 
         if (canFullSync) {
           // The deltas above could not remove entities whose refs were lost
@@ -3026,14 +3052,16 @@ export class KubernetesEntityProvider implements EntityProvider {
         } else {
           this.pendingFullSync = true;
           this.logger.warn(
-            'Ref cache had no previous state but not every cluster synced; ' +
-            'stale entities will be removed by a full sync on the next run',
+            absentKnownClusters.length > 0
+              ? `Full sync deferred while cluster(s) ${absentKnownClusters.join(', ')} are absent ` +
+                  'within their grace period; stale entities will be removed by a later full sync'
+              : 'Ref cache had no previous state but not every cluster synced; ' +
+                  'stale entities will be removed by a full sync on the next run',
           );
         }
       }
 
       // Grace-period orphan check: handle clusters that disappeared from getClusters()
-      const knownClusters = await this.readKnownClusters();
       const updatedKnownClusters = new Set([...knownClusters, ...activeClusters]);
 
       for (const cluster of knownClusters) {
