@@ -231,9 +231,10 @@ export class XRDDataProvider {
     }
   }
 
-  async buildClaimKindLookup(): Promise<Set<string>> {
+  /** @param prefetched - XRDs already fetched this run, to avoid another read. */
+  async buildClaimKindLookup(prefetched?: any[]): Promise<Set<string>> {
     try {
-      const xrdObjects = await this.fetchXRDObjects();
+      const xrdObjects = prefetched ?? (await this.fetchXRDObjects());
       const claimKinds = new Set<string>();
 
       for (const xrd of xrdObjects) {
@@ -252,9 +253,10 @@ export class XRDDataProvider {
     }
   }
 
-  async buildCompositeKindLookup(): Promise<{ [key: string]: any }> {
+  /** @param prefetched - XRDs already fetched this run, to avoid another read. */
+  async buildCompositeKindLookup(prefetched?: any[]): Promise<{ [key: string]: any }> {
     try {
-      const xrdObjects = await this.fetchXRDObjects();
+      const xrdObjects = prefetched ?? (await this.fetchXRDObjects());
       const lookup: { [key: string]: any } = {};
 
       for (const xrd of xrdObjects) {

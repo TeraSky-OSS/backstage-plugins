@@ -346,44 +346,103 @@ describe('KubernetesEntityProvider delta sync', () => {
     expect(order).toEqual(['delta', 'event', 'delta', 'full', 'event']);
   });
 
-  it('retries a failed event replay on the next run', async () => {
-    const cache = makeCache();
-    clusterResources.c2 = new Error('transient 503');
-    const { provider, connection } = makeProvider(cache);
-    await provider.connect(connection as any);
-    await provider.run(); // full sync pending; event updates now accepted
-
-    clusterResources.c2 = [{ name: 'other', owner: 'team-x' }];
-    const calls: Array<{ replay: boolean }> = [];
-    let failReplay = true;
-    jest
-      .spyOn(provider as any, 'deltaUpdateInner')
-      .mockImplementation(async (_event: unknown, replay?: unknown) => {
-        calls.push({ replay: replay === true });
-        if (replay === true && failReplay) throw new Error('refetch failed');
-      });
-
-    // An event lands while the run is fetching: record it via the public path.
+  // Runs the provider once with c2's fetch held until `during` has run.
+  async function runWithEventDuringFetch(
+    provider: any,
+    during: () => Promise<void>,
+  ): Promise<void> {
+    let releaseC2!: () => void;
+    const c2Gate = new Promise<void>(resolve => {
+      releaseC2 = resolve;
+    });
     const fetchSpy = jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster');
     const original = fetchSpy.getMockImplementation()!;
-    let sent = false;
     fetchSpy.mockImplementation(async (clusterName: string, ...rest: any[]) => {
-      if (!sent) {
-        sent = true;
-        await provider.deltaUpdate({ action: 'delete', apiVersion: 'apps/v1', kind: 'Deployment', name: 'demo', namespace: 'default', clusterName: 'c1' } as any);
-      }
+      if (clusterName === 'c2') await c2Gate;
       return (original as any)(clusterName, ...rest);
     });
+    const running = provider.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await during();
+    releaseC2();
+    await running;
+    fetchSpy.mockImplementation(original as any);
+  }
 
-    await provider.run(); // full mutation, replay fails and is kept
-    expect(calls).toEqual([{ replay: false }, { replay: true }]);
+  const deleteDemo = { action: 'delete', apiVersion: 'apps/v1', kind: 'Deployment', name: 'demo', namespace: 'default', clusterName: 'c1' };
 
-    failReplay = false;
-    await provider.run(); // retried at the end of the next run
-    expect(calls).toEqual([{ replay: false }, { replay: true }, { replay: true }]);
+  it('re-applies event updates after the snapshot deltas of a warm run', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run(); // cold: deltas + full; event updates now accepted
+    connection.applyMutation.mockClear();
 
-    await provider.run(); // nothing left to retry
-    expect(calls).toHaveLength(3);
+    const order: string[] = [];
+    connection.applyMutation.mockImplementation(async (m: any) => {
+      order.push(m.type);
+    });
+    jest.spyOn(provider as any, 'deltaUpdateInner').mockImplementation(async () => {
+      order.push('event');
+    });
+    await runWithEventDuringFetch(provider, () => provider.deltaUpdate(deleteDemo as any));
+
+    // c1's snapshot delta, the live event, c2's delta, then the replay.
+    expect(order).toEqual(['delta', 'event', 'delta', 'event']);
+  });
+
+  it('re-applies event updates even when the full sync is deferred', async () => {
+    clusterResources.c2 = new Error('transient 503');
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run(); // cold, c2 fails: full sync pending
+    connection.applyMutation.mockClear();
+
+    const order: string[] = [];
+    connection.applyMutation.mockImplementation(async (m: any) => {
+      order.push(m.type);
+    });
+    jest.spyOn(provider as any, 'deltaUpdateInner').mockImplementation(async () => {
+      order.push('event');
+    });
+    // c2 keeps failing, so this run defers the full sync again.
+    await runWithEventDuringFetch(provider, () => provider.deltaUpdate(deleteDemo as any));
+
+    expect(order).toEqual(['delta', 'event', 'event']);
+  });
+
+  it('does not carry a failed replay into later runs, where it could undo newer state', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    await provider.connect(connection as any);
+    await provider.run();
+
+    const inner = jest.spyOn(provider as any, 'deltaUpdateInner');
+    let calls = 0;
+    inner.mockImplementation(async () => {
+      calls++;
+      if (calls === 2) throw new Error('re-fetch failed'); // the replay fails
+    });
+    await runWithEventDuringFetch(provider, () => provider.deltaUpdate(deleteDemo as any));
+    expect(calls).toBe(2);
+
+    await provider.run(); // no stale replay is re-applied
+    expect(calls).toBe(2);
+  });
+
+  it('marks only the affected cluster as failed when its cached refs cannot be read', async () => {
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    connection.applyMutation.mockClear();
+
+    const get = cache.get.getMockImplementation()!;
+    cache.get.mockImplementation(async (key: string) => {
+      if (key === 'k8s-ingestor:refs:c1') throw new Error('cache down');
+      return get(key);
+    });
+    await expect(provider.run()).resolves.toBeUndefined();
+    const added = connection.applyMutation.mock.calls.flatMap(c => c[0].added ?? []);
+    expect(added.map((a: any) => a.entity.metadata.name)).toEqual(['other']);
   });
 });
 
@@ -514,6 +573,27 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     const delta = connection.applyMutation.mock.calls[1][0];
     expect(delta.type).toBe('delta');
     expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+  });
+
+  it('removes cold-accepted entities when Crossplane is disabled', async () => {
+    const cache = makeCache();
+    complete = false;
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run(); // cold, incomplete: tmpl is only in the cold-accepted record
+
+    const disabled = new XRDTemplateEntityProvider(
+      { run: jest.fn() } as any,
+      logger,
+      new ConfigReader({ kubernetesIngestor: { crossplane: { enabled: false } } }),
+      {} as any,
+      cache as any,
+    );
+    await disabled.connect(connection as any);
+    await disabled.run();
+    const cleanup = connection.applyMutation.mock.calls[1][0];
+    expect(cleanup.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+    expect(cache.store.has('k8s-ingestor:xrd-refs:cold-accepted')).toBe(false);
   });
 
   it('also removes them when no cache is supplied', async () => {
@@ -685,6 +765,33 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     const delta = connection.applyMutation.mock.calls[1][0];
     expect(delta.type).toBe('delta');
     expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
+  });
+});
+
+describe('KubernetesEntityProvider XRD discovery', () => {
+  it('reads XRDs once per run and builds the lookups and workload types from that read', async () => {
+    const xrdRead = { objects: [], complete: true, forbiddenClusters: [] };
+    const fetchXrds = jest
+      .spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
+      .mockResolvedValue(xrdRead);
+    const lookupArgs = jest.spyOn(XRDDataProvider.prototype, 'buildCompositeKindLookup');
+    const workloadTypes = jest.spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypesWithStatus');
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchCRDMapping').mockResolvedValue({});
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster').mockResolvedValue([]);
+    const provider = new KubernetesEntityProvider(
+      { run: jest.fn() } as any,
+      logger,
+      new ConfigReader({ kubernetesIngestor: { components: { enabled: true }, crossplane: { enabled: true } } }),
+      { getClusters: jest.fn(async () => ['c1']) } as any,
+      undefined,
+      makeCache() as any,
+    );
+    await provider.connect({ applyMutation: jest.fn().mockResolvedValue(undefined) } as any);
+    await provider.run();
+
+    expect(fetchXrds).toHaveBeenCalledTimes(1);
+    expect(lookupArgs).toHaveBeenCalledWith(xrdRead.objects);
+    expect(workloadTypes).toHaveBeenCalledWith(xrdRead);
   });
 });
 

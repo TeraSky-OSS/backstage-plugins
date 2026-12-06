@@ -7,6 +7,7 @@ import {
   KubernetesResourceFilterInput,
 } from '../types';
 import { XRDDataProvider } from './XRDDataProvider';
+import type { ClusterFetchResult } from './fetchResult';
 
 export interface WorkloadType {
   group: string;
@@ -105,7 +106,11 @@ export class KubernetesDataProvider {
    * were discovered from every cluster. When not, some composite kinds may be
    * missing, so their entities must not be treated as deleted.
    */
-  async buildBaseWorkloadTypesWithStatus(): Promise<{
+  /**
+   * @param prefetchedXrds - the run's XRD read, so the workload types match the
+   *   composite-kind lookup built from the same data.
+   */
+  async buildBaseWorkloadTypesWithStatus(prefetchedXrds?: ClusterFetchResult): Promise<{
     types: WorkloadType[];
     complete: boolean;
     forbiddenClusters: string[];
@@ -145,8 +150,9 @@ export class KubernetesDataProvider {
     // Add v2 XRD composite kinds to the base list once, before the per-cluster loop
     if (isCrossplaneEnabled) {
       try {
-        const xrdDataProvider = new XRDDataProvider(this.resourceFetcher, this.config, this.logger);
-        const xrdResult = await xrdDataProvider.fetchXRDObjectsWithStatus();
+        const xrdResult =
+          prefetchedXrds ??
+          (await new XRDDataProvider(this.resourceFetcher, this.config, this.logger).fetchXRDObjectsWithStatus());
         complete = xrdResult.complete;
         forbiddenClusters = xrdResult.forbiddenClusters;
         for (const xrd of xrdResult.objects) {
