@@ -160,7 +160,20 @@ export class RGDDataProvider {
   }
 
   async buildRGDLookup(): Promise<Record<string, any>> {
-    const rgds = await this.fetchRGDObjects();
+    return (await this.buildRGDLookupWithStatus()).lookup;
+  }
+
+  /**
+   * The RGD instance-kind lookup, plus whether every cluster's RGDs were read
+   * (a 403 counts as read: that cluster has none). A partial lookup misses
+   * the kinds of RGDs that exist only on an unread cluster.
+   */
+  async buildRGDLookupWithStatus(): Promise<{ lookup: Record<string, any>; complete: boolean }> {
+    const result = await this.fetchRGDObjectsWithStatus();
+    return { lookup: this.lookupFromRGDs(result.objects), complete: result.complete };
+  }
+
+  private lookupFromRGDs(rgds: any[]): Record<string, any> {
     const lookup: Record<string, any> = {};
 
     rgds.forEach(rgd => {

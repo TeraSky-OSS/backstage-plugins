@@ -1169,6 +1169,122 @@ describe('KubernetesEntityProvider XRD discovery', () => {
   });
 });
 
+describe('KubernetesEntityProvider with an incomplete XR/KRO kind lookup', () => {
+  const xr = {
+    apiVersion: 'ex.org/v1', kind: 'XDb', spec: { crossplane: {} },
+    metadata: { name: 'db', namespace: 'default' }, clusterName: 'c1',
+  };
+  let lookupComplete: boolean;
+  let lookup: Record<string, any>;
+  let xrdForbidden: string[];
+
+  function makeXrProvider(cache = makeCache()) {
+    jest.spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
+      .mockImplementation(async () => ({ objects: [], complete: lookupComplete, forbiddenClusters: xrdForbidden }));
+    jest.spyOn(XRDDataProvider.prototype, 'buildCompositeKindLookup').mockImplementation(async () => lookup);
+    jest.spyOn(XRDDataProvider.prototype, 'buildClaimKindLookup').mockResolvedValue(new Set());
+    jest.spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypesWithStatus')
+      .mockImplementation(async () => ({ types: [], complete: lookupComplete, forbiddenClusters: xrdForbidden }));
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchCRDMappingWithStatus')
+      .mockResolvedValue({ mapping: {}, complete: true, forbiddenClusters: [] });
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster').mockResolvedValue([xr]);
+    const provider = new KubernetesEntityProvider(
+      { run: jest.fn() } as any,
+      logger,
+      new ConfigReader({
+        kubernetesIngestor: {
+          components: { enabled: true },
+          crossplane: { enabled: true },
+          kro: { enabled: false },
+          orphanProtection: { gracePeriodRuns: 1 }, // a 403 is accepted at once
+        },
+      }),
+      { getClusters: jest.fn(async () => ['c1']) } as any,
+      undefined,
+      cache as any,
+    );
+    jest.spyOn(provider as any, 'translateCrossplaneCompositeToEntity')
+      .mockResolvedValue([component('db-xr', 'team-a')]);
+    jest.spyOn(provider as any, 'translateKubernetesObjectsToEntities')
+      .mockResolvedValue([component('db-plain', 'team-a')]);
+    const connection = { applyMutation: jest.fn().mockResolvedValue(undefined) };
+    return { provider, connection };
+  }
+  const emitted = (connection: any) => connection.applyMutation.mock.calls.flatMap(
+    (c: any[]) => (c[0].added ?? c[0].entities ?? []).map((e: any) => e.entity.metadata.name),
+  );
+
+  beforeEach(() => {
+    lookupComplete = true;
+    xrdForbidden = [];
+    lookup = { 'xdb|ex.org|v1': { scope: 'Namespaced' } };
+  });
+
+  it('removes nothing for a skipped XR, even when the rest of the run is complete', async () => {
+    const cache = makeCache();
+    const first = makeXrProvider(cache);
+    await first.provider.connect(first.connection as any);
+    await first.provider.run(); // db-xr recorded
+
+    // A restarted provider (no retained lookup) whose XRD read is forbidden
+    // on another cluster: the 403 is accepted, so the run counts as complete,
+    // but the lookup still misses XDb.
+    xrdForbidden = ['c2'];
+    lookup = {};
+    const second = makeXrProvider(cache);
+    await second.provider.connect(second.connection as any);
+    await second.provider.run();
+    expect(second.connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+  });
+
+  it('keeps classifying an XR with the last complete lookup when the XRD read is partial', async () => {
+    const { provider, connection } = makeXrProvider();
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(emitted(connection)).toContain('db-xr');
+
+    lookupComplete = false;
+    lookup = {}; // the XRD that serves XDb was on the unread cluster
+    connection.applyMutation.mockClear();
+    await provider.run();
+    expect(emitted(connection)).toEqual(['db-xr']);
+  });
+
+  it('skips an XR it cannot classify instead of replacing it with a plain workload', async () => {
+    lookupComplete = false;
+    lookup = {};
+    const { provider, connection } = makeXrProvider();
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(emitted(connection)).toEqual([]);
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).not.toContain('full');
+  });
+
+  it('classifies an XR missing from a complete lookup as a plain workload, as before', async () => {
+    lookup = {};
+    const { provider, connection } = makeXrProvider();
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(emitted(connection)).toContain('db-plain');
+  });
+
+  it('skips a confirmed KRO instance whose kind is missing from an incomplete RGD lookup', async () => {
+    const { provider } = makeXrProvider();
+    jest.spyOn(provider as any, 'translateKROInstanceToEntity').mockResolvedValue([component('w1-kro', 'team-a')]);
+    const instance = {
+      apiVersion: 'example.com/v1', kind: 'Web', clusterName: 'c1',
+      metadata: { name: 'w1', namespace: 'default', labels: { 'kro.run/resource-graph-definition-id': 'web' } },
+      kroData: { rgd: {}, crd: {} },
+    };
+    const classify = (rgdComplete: boolean) => (provider as any).classifyAndTranslateResource(
+      instance, false, true, {}, {}, {}, { composite: true, rgd: rgdComplete },
+    );
+    expect(await classify(false)).toEqual({ entities: [], resourceType: 'uncertain' });
+    expect((await classify(true)).resourceType).toBe('k8s'); // complete lookup: unchanged behaviour
+  });
+});
+
 describe('KubernetesEntityProvider cluster discovery', () => {
   it('discovers clusters once per run, so every read covers the same clusters', async () => {
     const fetcher = {

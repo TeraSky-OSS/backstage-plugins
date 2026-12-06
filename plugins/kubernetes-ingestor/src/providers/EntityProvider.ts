@@ -2665,6 +2665,9 @@ export class KubernetesEntityProvider implements EntityProvider {
   // RGDs from the last successful read, by `${cluster}|${uid}`: lets a run
   // whose RGD read answers 403 still tell RGD instances from labeled children.
   private readonly knownRgds = new Map<string, any>();
+  // Kind lookups from the last run whose XRD / RGD read reached every cluster.
+  private lastCompleteCompositeKindLookup: { [key: string]: any } = {};
+  private lastCompleteRgdLookup: { [key: string]: any } = {};
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -3032,6 +3035,8 @@ export class KubernetesEntityProvider implements EntityProvider {
 
       let compositeKindLookup: { [key: string]: any } = {};
       let rgdLookup: { [key: string]: any } = {};
+      let compositeLookupComplete = true;
+      let rgdLookupComplete = true;
       let claimKindLookup: Set<string> = new Set();
       // One XRD read per run feeds the composite/claim lookups and the workload
       // types, so they cannot disagree (e.g. an XR listed as a workload but
@@ -3046,6 +3051,15 @@ export class KubernetesEntityProvider implements EntityProvider {
         );
         xrdResult = await xrdDataProvider.fetchXRDObjectsWithStatus();
         compositeKindLookup = await xrdDataProvider.buildCompositeKindLookup(xrdResult.objects);
+        // A partial XRD read misses the kinds that exist only on an unread
+        // cluster. Keep the kinds from the last complete read, so resources
+        // already classified as XRs are not re-emitted as plain workloads.
+        compositeLookupComplete = xrdResult.complete && xrdResult.forbiddenClusters.length === 0;
+        if (compositeLookupComplete) {
+          this.lastCompleteCompositeKindLookup = compositeKindLookup;
+        } else {
+          compositeKindLookup = { ...this.lastCompleteCompositeKindLookup, ...compositeKindLookup };
+        }
         claimKindLookup = await xrdDataProvider.buildClaimKindLookup(xrdResult.objects);
       }
 
@@ -3055,7 +3069,15 @@ export class KubernetesEntityProvider implements EntityProvider {
           this.config,
           this.logger,
         );
-        rgdLookup = await rgdDataProvider.buildRGDLookup();
+        const rgdLookupResult = await rgdDataProvider.buildRGDLookupWithStatus();
+        // Same as the composite lookup: keep the kinds of the last complete read.
+        rgdLookupComplete = rgdLookupResult.complete;
+        if (rgdLookupComplete) {
+          this.lastCompleteRgdLookup = rgdLookupResult.lookup;
+          rgdLookup = rgdLookupResult.lookup;
+        } else {
+          rgdLookup = { ...this.lastCompleteRgdLookup, ...rgdLookupResult.lookup };
+        }
       }
 
       // Build base workload types and CRD mapping once, shared across all clusters
@@ -3178,11 +3200,14 @@ export class KubernetesEntityProvider implements EntityProvider {
             recordRgdOutcome();
           }
           const translatedEntities: Entity[] = [];
+          let uncertain = 0;
           for (const k8s of resources) {
             if (!k8s) continue;
             const { entities: translated, resourceType } = await this.classifyAndTranslateResource(
               k8s, isCrossplaneEnabled, isKROEnabled, compositeKindLookup, rgdLookup, crdMapping,
+              { composite: compositeLookupComplete, rgd: rgdLookupComplete },
             );
+            if (resourceType === 'uncertain') uncertain++;
             if (resourceType === 'claim' && translated.length > 0) counts.claims++;
             else if (resourceType === 'composite' && translated.length > 0) counts.composites++;
             else if (resourceType === 'kro') counts.kro++;
@@ -3190,6 +3215,14 @@ export class KubernetesEntityProvider implements EntityProvider {
             translatedEntities.push(...translated);
           }
           entities = this.dedupeByRef(translatedEntities);
+          if (uncertain > 0) {
+            // Their entities are not in this delta: keep them (no removals)
+            // until a complete kind lookup can translate them again.
+            clusterComplete = false;
+            this.logger.warn(
+              `Cluster ${clusterName}: ${uncertain} XR/KRO resource(s) skipped because their kind is missing from an incomplete lookup`,
+            );
+          }
         } catch (error) {
           this.logger.error(`Failed to sync cluster ${clusterName}: ${error}`);
           return { clusterName, ok: false as const };
@@ -3292,7 +3325,7 @@ export class KubernetesEntityProvider implements EntityProvider {
           } else if (absentKnownClusters.length > 0) {
             reason = `cluster(s) ${absentKnownClusters.join(', ')} are absent within their grace period`;
           } else if (okResults.some(r => !r.complete)) {
-            reason = 'KRO RGD discovery answered 403 within its grace period';
+            reason = "a cluster's KRO RGD read answered 403 within its grace period, or XR/KRO kinds were missing from an incomplete lookup";
           } else {
             reason = 'the ref cache had no previous state and not every cluster synced';
           }
@@ -3390,7 +3423,8 @@ export class KubernetesEntityProvider implements EntityProvider {
     compositeKindLookup: { [key: string]: any },
     rgdLookup: { [key: string]: any },
     crdMapping: Record<string, string>,
-  ): Promise<{ entities: Entity[]; resourceType: 'claim' | 'composite' | 'kro' | 'k8s' }> {
+    lookupsComplete: { composite: boolean; rgd: boolean } = { composite: true, rgd: true },
+  ): Promise<{ entities: Entity[]; resourceType: 'claim' | 'composite' | 'kro' | 'k8s' | 'uncertain' }> {
     // KRO instance — check before the Crossplane short-circuit so that
     // KRO-managed resources are classified correctly even when Crossplane is disabled.
     if (isKROEnabled && resource?.metadata?.labels?.['kro.run/resource-graph-definition-id']) {
@@ -3401,6 +3435,12 @@ export class KubernetesEntityProvider implements EntityProvider {
         if (rgdLookup[lookupKey]) {
           const entities = await this.translateKROInstanceToEntity(resource, resource.clusterName, rgdLookup);
           return { entities, resourceType: 'kro' };
+        }
+        // A confirmed instance (the cluster's own RGD read matched it) whose
+        // kind an incomplete lookup missed: a plain translation would
+        // overwrite its KRO entity, so translate nothing this run.
+        if (resource.kroData && !lookupsComplete.rgd) {
+          return { entities: [], resourceType: 'uncertain' };
         }
       }
     }
@@ -3429,6 +3469,11 @@ export class KubernetesEntityProvider implements EntityProvider {
         if (compositeKindLookup[lookupKey]) {
           const entities = await this.translateCrossplaneCompositeToEntity(resource, resource.clusterName, compositeKindLookup);
           return { entities, resourceType: 'composite' };
+        }
+        // An XR whose kind an incomplete XRD read missed: a plain translation
+        // would overwrite its XR entity, so translate nothing this run.
+        if (!lookupsComplete.composite) {
+          return { entities: [], resourceType: 'uncertain' };
         }
       }
     }
