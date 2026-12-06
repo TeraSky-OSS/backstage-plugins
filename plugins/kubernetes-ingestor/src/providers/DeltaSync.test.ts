@@ -804,16 +804,31 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     expect(delta.added[0].entity.spec.owner).toBe('team-b');
   });
 
-  it('keeps the full sync pending after an empty fetch on a cold cache', async () => {
+  it('applies a full mutation for a complete but empty fetch on a cold cache', async () => {
+    // Stale entities from before a restart are removed even when no cluster
+    // has anything to offer any more.
     templates = [];
-    const { provider, connection } = makeProvider(makeCache());
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
     await provider.connect(connection as any);
     await provider.run();
-    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+    expect(connection.applyMutation.mock.calls[0][0]).toEqual({ type: 'full', entities: [] });
+    expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(true);
 
     templates = [component('tmpl', 'team-a')];
     await provider.run();
-    expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+    expect(connection.applyMutation.mock.calls[1][0].type).toBe('delta');
+  });
+
+  it('keeps the full sync pending after an incomplete, empty fetch on a cold cache', async () => {
+    templates = [];
+    complete = false;
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+    expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(false);
   });
 
   it('does not apply a full mutation while a cluster cannot be read, and retries it', async () => {
@@ -837,11 +852,10 @@ describe('XRDTemplateEntityProvider delta sync', () => {
 
     complete = true;
     templates = [];
-    await provider.run(); // complete and empty: no full sync, but remove what was upserted
-    const delta = connection.applyMutation.mock.calls[1][0];
-    expect(delta.type).toBe('delta');
-    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
-    expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(false);
+    await provider.run(); // complete and empty: the full sync removes what was upserted
+    expect(connection.applyMutation.mock.calls[1][0]).toEqual({ type: 'full', entities: [] });
+    expect(cache.store.has('k8s-ingestor:xrd-refs')).toBe(true);
+    expect(cache.store.has('k8s-ingestor:xrd-refs:cold-accepted')).toBe(false);
   });
 
   it('treats a 403 as unread for the grace period, then accepts it', async () => {
@@ -915,9 +929,7 @@ describe('XRDTemplateEntityProvider delta sync', () => {
     complete = true;
     templates = [];
     await provider.run();
-    const delta = connection.applyMutation.mock.calls[1][0];
-    expect(delta.type).toBe('delta');
-    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['tmpl']);
+    expect(connection.applyMutation.mock.calls[1][0]).toEqual({ type: 'full', entities: [] });
   });
 
   it('removes nothing on a warm run with a partial fetch', async () => {
@@ -982,16 +994,31 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     expect(delta.added[0].entity.spec.owner).toBe('team-b');
   });
 
-  it('keeps the full sync pending after an empty fetch on a cold cache', async () => {
+  it('applies a full mutation for a complete but empty fetch on a cold cache', async () => {
+    // Stale entities from before a restart are removed even when no cluster
+    // has anything to offer any more.
     templates = [];
-    const { provider, connection } = makeProvider(makeCache());
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
     await provider.connect(connection as any);
     await provider.run();
-    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+    expect(connection.applyMutation.mock.calls[0][0]).toEqual({ type: 'full', entities: [] });
+    expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(true);
 
     templates = [component('rgd-tmpl', 'team-a')];
     await provider.run();
-    expect(connection.applyMutation.mock.calls[1][0].type).toBe('full');
+    expect(connection.applyMutation.mock.calls[1][0].type).toBe('delta');
+  });
+
+  it('keeps the full sync pending after an incomplete, empty fetch on a cold cache', async () => {
+    templates = [];
+    complete = false;
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    expect(connection.applyMutation.mock.calls[0][0].type).toBe('delta');
+    expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(false);
   });
 
   it('does not apply a full mutation while a cluster cannot be read, and retries it', async () => {
@@ -1015,11 +1042,10 @@ describe('RGDTemplateEntityProvider delta sync', () => {
 
     complete = true;
     templates = [];
-    await provider.run(); // complete and empty: no full sync, but remove what was upserted
-    const delta = connection.applyMutation.mock.calls[1][0];
-    expect(delta.type).toBe('delta');
-    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
-    expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(false);
+    await provider.run(); // complete and empty: the full sync removes what was upserted
+    expect(connection.applyMutation.mock.calls[1][0]).toEqual({ type: 'full', entities: [] });
+    expect(cache.store.has('k8s-ingestor:rgd-refs')).toBe(true);
+    expect(cache.store.has('k8s-ingestor:rgd-refs:cold-accepted')).toBe(false);
   });
 
   it('treats a 403 as unread for the grace period, then accepts it', async () => {
@@ -1134,9 +1160,7 @@ describe('RGDTemplateEntityProvider delta sync', () => {
     complete = true;
     templates = [];
     await provider.run();
-    const delta = connection.applyMutation.mock.calls[1][0];
-    expect(delta.type).toBe('delta');
-    expect(delta.removed.map((r: any) => r.entity.metadata.name)).toEqual(['rgd-tmpl']);
+    expect(connection.applyMutation.mock.calls[1][0]).toEqual({ type: 'full', entities: [] });
   });
 });
 
@@ -1178,7 +1202,7 @@ describe('KubernetesEntityProvider with an incomplete XR/KRO kind lookup', () =>
   let lookup: Record<string, any>;
   let xrdForbidden: string[];
 
-  function makeXrProvider(cache = makeCache()) {
+  function makeXrProvider(cache = makeCache(), gracePeriodRuns = 1) {
     jest.spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
       .mockImplementation(async () => ({ objects: [], complete: lookupComplete, forbiddenClusters: xrdForbidden }));
     jest.spyOn(XRDDataProvider.prototype, 'buildCompositeKindLookup').mockImplementation(async () => lookup);
@@ -1196,7 +1220,7 @@ describe('KubernetesEntityProvider with an incomplete XR/KRO kind lookup', () =>
           components: { enabled: true },
           crossplane: { enabled: true },
           kro: { enabled: false },
-          orphanProtection: { gracePeriodRuns: 1 }, // a 403 is accepted at once
+          orphanProtection: { gracePeriodRuns }, // 1: a 403 is accepted at once
         },
       }),
       { getClusters: jest.fn(async () => ['c1']) } as any,
@@ -1220,21 +1244,80 @@ describe('KubernetesEntityProvider with an incomplete XR/KRO kind lookup', () =>
     lookup = { 'xdb|ex.org|v1': { scope: 'Namespaced' } };
   });
 
-  it('removes nothing for a skipped XR, even when the rest of the run is complete', async () => {
+  const removedNames = (connection: any) => connection.applyMutation.mock.calls.flatMap(
+    (c: any[]) => (c[0].removed ?? []).map((e: any) => e.entity.metadata.name),
+  );
+
+  it('removes nothing for a skipped XR while the XRD 403 is within its grace period', async () => {
     const cache = makeCache();
-    const first = makeXrProvider(cache);
+    const first = makeXrProvider(cache, 3);
     await first.provider.connect(first.connection as any);
     await first.provider.run(); // db-xr recorded
 
     // A restarted provider (no retained lookup) whose XRD read is forbidden
-    // on another cluster: the 403 is accepted, so the run counts as complete,
-    // but the lookup still misses XDb.
+    // on another cluster: the lookup misses XDb.
     xrdForbidden = ['c2'];
     lookup = {};
-    const second = makeXrProvider(cache);
+    const second = makeXrProvider(cache, 3);
+    await second.provider.connect(second.connection as any);
+    await second.provider.run(); // 403 run 1
+    await second.provider.run(); // 403 run 2
+    expect(removedNames(second.connection)).toEqual([]);
+    expect(emitted(second.connection)).toEqual([]);
+  });
+
+  it('stops blocking removals once the XRD 403 outlasts the grace period, without emitting a plain workload', async () => {
+    const cache = makeCache();
+    const first = makeXrProvider(cache, 3);
+    await first.provider.connect(first.connection as any);
+    await first.provider.run(); // db-xr recorded
+
+    xrdForbidden = ['c2'];
+    lookup = {};
+    const second = makeXrProvider(cache, 3);
     await second.provider.connect(second.connection as any);
     await second.provider.run();
-    expect(second.connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+    await second.provider.run();
+    await second.provider.run(); // 403 run 3: accepted
+    expect(removedNames(second.connection)).toEqual(['db-xr']);
+    expect(emitted(second.connection)).not.toContain('db-plain');
+  });
+
+  it('full-syncs a cold cache once the XRD 403 is accepted, skipping the unclassifiable XR', async () => {
+    xrdForbidden = ['c2'];
+    lookup = {};
+    const { provider, connection } = makeXrProvider(makeCache(), 2);
+    await provider.connect(connection as any);
+    await provider.run(); // within grace: no full sync
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).not.toContain('full');
+    await provider.run(); // accepted
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toContain('full');
+    expect(emitted(connection)).toEqual([]);
+  });
+
+  it('skips an event-bus upsert for an XR its incomplete lookup cannot classify', async () => {
+    lookupComplete = false;
+    lookup = {};
+    const { provider, connection } = makeXrProvider();
+    (provider as any).resourceFetcher.proxyKubernetesRequest = jest.fn(async () => ({ ...xr }));
+    await provider.connect(connection as any);
+    await provider.run();
+    connection.applyMutation.mockClear();
+
+    await (provider as any).deltaUpdateInner({
+      action: 'upsert', apiVersion: 'ex.org/v1', kind: 'XDb', name: 'db', namespace: 'default', clusterName: 'c1',
+    });
+    expect(connection.applyMutation).not.toHaveBeenCalled();
+
+    // Once a complete lookup has the kind, the event is translated as an XR.
+    lookupComplete = true;
+    lookup = { 'xdb|ex.org|v1': { scope: 'Namespaced' } };
+    await provider.run();
+    connection.applyMutation.mockClear();
+    await (provider as any).deltaUpdateInner({
+      action: 'upsert', apiVersion: 'ex.org/v1', kind: 'XDb', name: 'db', namespace: 'default', clusterName: 'c1',
+    });
+    expect(emitted(connection)).toEqual(['db-xr']);
   });
 
   it('keeps classifying an XR with the last complete lookup when the XRD read is partial', async () => {
@@ -1285,6 +1368,30 @@ describe('KubernetesEntityProvider with an incomplete XR/KRO kind lookup', () =>
     await provider.connect(connection as any);
     await provider.run();
     // Not re-emitted as an ordinary entity: skipped until the lookup is complete.
+    expect(emitted(connection)).toEqual([]);
+  });
+
+  it('holds back the full sync while an RGD lookup 403 is within its grace period, then accepts it', async () => {
+    const { provider, connection } = makeXrProvider(makeCache(), 2);
+    (provider as any).config = new ConfigReader({
+      kubernetesIngestor: {
+        components: { enabled: true }, crossplane: { enabled: false }, kro: { enabled: true },
+        orphanProtection: { gracePeriodRuns: 2 },
+      },
+    });
+    jest.spyOn(RGDDataProvider.prototype, 'buildRGDLookupWithStatus')
+      .mockResolvedValue({ lookup: {}, complete: true, forbiddenClusters: ['c2'] });
+    const instance = {
+      apiVersion: 'example.com/v1', kind: 'Web', clusterName: 'c1',
+      metadata: { name: 'w1', namespace: 'default', labels: { 'kro.run/resource-graph-definition-id': 'web' } },
+      kroData: { rgd: {}, crd: {} },
+    };
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster').mockResolvedValue([instance]);
+    await provider.connect(connection as any);
+    await provider.run(); // within grace
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).not.toContain('full');
+    await provider.run(); // accepted: no longer blocks the full sync
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toContain('full');
     expect(emitted(connection)).toEqual([]);
   });
 
