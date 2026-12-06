@@ -1,8 +1,4 @@
 import { useState, useEffect } from 'react';
-// BUI-EXCEPTION: `Drawer` has no BUI equivalent (see MUI_TO_BUI_MIGRATION.md exception list).
-// `useTheme` is kept narrowly to feed `react-syntax-highlighter`, a third-party library that
-// needs a real JS style object, not a CSS custom property.
-import { useTheme, Drawer } from '@material-ui/core';
 import {
     Accordion,
     AccordionPanel,
@@ -14,7 +10,7 @@ import {
     Text,
 } from '@backstage/ui';
 import { Progress, Table, TableColumn, CopyTextButton } from '@backstage/core-components';
-import { useApi, configApiRef, identityApiRef } from '@backstage/core-plugin-api';
+import { useApi, coreApis } from '@backstage/frontend-plugin-api';
 import { KubernetesObject } from '@backstage/plugin-kubernetes';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -25,6 +21,8 @@ import { Light as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { docco, dark } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { listResourcesPermission, listSecretsPermission, showEventsResourcesPermission, viewSecretsPermission, viewYamlResourcesPermission } from '@terasky/backstage-plugin-kubernetes-resources-common';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { SidePanel } from './SidePanel/SidePanel';
 
 interface ExtendedKubernetesObject extends KubernetesObject {
     apiVersion?: string;
@@ -106,11 +104,11 @@ const parallelProcess = async <T, R>(
 
 const KubernetesResourcesPage = () => {
     const { entity } = useEntity();
-    const theme = useTheme();
+    const isDark = useThemeMode() === 'dark';
     const kubernetesApi = useApi(kubernetesApiRef);
-    const identityApi = useApi(identityApiRef);
-    const configApi = useApi(configApiRef); // Move this to the top level
-    const config = useApi(configApiRef);
+    const identityApi = useApi(coreApis.identity);
+    const configApi = useApi(coreApis.config); // Move this to the top level
+    const config = useApi(coreApis.config);
     const enablePermissions = config.getOptionalBoolean('kubernetesResources.enablePermissions') ?? false;
     const annotationPrefix = config.getOptionalString('kubernetesResources.annotationPrefix') ?? 'terasky.backstage.io';
     const [resources, setResources] = useState<Array<ExtendedKubernetesObject>>([]);
@@ -401,8 +399,8 @@ const KubernetesResourcesPage = () => {
             {Object.entries(groupedResources).map(([kind, kindResources]) =>
                 renderResourceTable(kindResources, kind)
             )}
-            <Drawer anchor="right" open={drawerOpen} onClose={handleCloseDrawer}>
-                <Box style={{ width: '50vw', padding: 'var(--bui-space-4)', backgroundColor: theme.palette.background.default, color: theme.palette.text.primary }}>
+            <SidePanel open={drawerOpen} onClose={handleCloseDrawer} aria-label="Details">
+                <Box style={{ width: '50vw', padding: 'var(--bui-space-4)', backgroundColor: 'var(--bui-bg-app)', color: 'var(--bui-fg-primary)' }}>
                     <Flex align="center" justify="between" style={{ marginBottom: 'var(--bui-space-4)' }}>
                         <Text variant="title-small" weight="bold">
                             {drawerContent === 'yaml' ? 'Kubernetes Manifest' : 'Kubernetes Events'}
@@ -418,7 +416,7 @@ const KubernetesResourcesPage = () => {
                                         Download YAML
                                     </Button>
                                 </Flex>
-                                <SyntaxHighlighter language="yaml" style={theme.palette.type === 'dark' ? dark : docco}>
+                                <SyntaxHighlighter language="yaml" style={isDark ? dark : docco}>
                                     {YAML.dump(removeManagedFields(selectedResource))}
                                 </SyntaxHighlighter>
                             </Box>
@@ -432,7 +430,7 @@ const KubernetesResourcesPage = () => {
                         </>
                     )}
                 </Box>
-            </Drawer>
+            </SidePanel>
         </Box>
     );
 };

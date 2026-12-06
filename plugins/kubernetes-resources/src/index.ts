@@ -1,2 +1,7 @@
-export { kubernetesResourcesPlugin, KubernetesResourceGraph, KubernetesResourcesPage } from './plugin';
-export { isKubernetesResourcesAvailable } from './components/isKubernetesResourcesAvailable'
+export {
+  default,
+  kubernetesResourcesPlugin,
+  kubernetesResourcesGraphCard,
+  kubernetesResourcesContent,
+} from './plugin';
+export { isKubernetesResourcesAvailable } from './components/isKubernetesResourcesAvailable';
