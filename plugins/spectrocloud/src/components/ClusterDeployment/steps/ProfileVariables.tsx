@@ -17,9 +17,10 @@ import {
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
 import { RiStackLine } from '@remixicon/react';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { ProfileSelection } from '../types';
+import { spectroCloudTranslationRef } from '../../../translation';
 import styles from './ProfileVariables.module.css';
 
 interface ProfileVariablesProps {
@@ -64,6 +65,7 @@ export const ProfileVariables = ({
   onUpdate,
   onValidationChange,
 }: ProfileVariablesProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
@@ -136,7 +138,7 @@ export const ProfileVariables = ({
 
         setError(undefined);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load profile variables');
+        setError(err instanceof Error ? err.message : t('profileVariables.loadError'));
       } finally {
         setLoading(false);
       }
@@ -194,7 +196,9 @@ export const ProfileVariables = ({
     const isMultiline = variable.inputType === 'multiline';
     const hasOptions = variable.options && variable.options.length > 0;
     const isMissingRequired = Boolean(variable.required && !value);
-    const label = `${variable.displayName || variable.name}${variable.required ? ' *' : ''}`;
+    const label = variable.required
+      ? t('profileVariables.requiredLabel', { label: variable.displayName || variable.name })
+      : variable.displayName || variable.name;
 
     if (hasOptions) {
       return (
@@ -208,7 +212,7 @@ export const ProfileVariables = ({
               handleVariableChange(variable.name, key === '' || key === null ? '' : String(key));
             }}
             options={[
-              ...(!variable.required ? [{ id: '', label: 'None' }] : []),
+              ...(!variable.required ? [{ id: '', label: t('profileVariables.noneOption') }] : []),
               ...(variable.options ?? []).map(option => {
                 const optionValue = typeof option === 'object' ? option.value : option;
                 const optionLabel = typeof option === 'object' && option.label ? option.label : optionValue;
@@ -218,7 +222,7 @@ export const ProfileVariables = ({
           />
           {isMissingRequired && (
             <Text variant="body-small" style={{ color: 'var(--bui-fg-negative)' }}>
-              This field is required
+              {t('profileVariables.fieldRequired')}
             </Text>
           )}
         </Box>
@@ -304,9 +308,9 @@ export const ProfileVariables = ({
     return (
       <Box p="4">
         <Text variant="title-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-          Profile Variables
+          {t('profileVariables.title')}
         </Text>
-        <Alert status="info" description="No variables are defined for the selected profiles. Click Next to continue." />
+        <Alert status="info" description={t('profileVariables.noVariables')} />
       </Box>
     );
   }
@@ -314,10 +318,10 @@ export const ProfileVariables = ({
   return (
     <Box p="4">
       <Text variant="title-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-        Profile Variables
+        {t('profileVariables.title')}
       </Text>
       <Text variant="body-medium" color="secondary" style={{ display: 'block', marginBottom: 'var(--bui-space-4)' }}>
-        Provide values for the variables defined in your selected profiles.
+        {t('profileVariables.description')}
       </Text>
 
       <Flex direction="column" gap="2">
@@ -330,7 +334,7 @@ export const ProfileVariables = ({
                   {group.profile.name} {group.profile.version}
                 </Text>
                 <Badge>
-                  {`${group.variables.length} variable${group.variables.length !== 1 ? 's' : ''}`}
+                  {t('profileVariables.variablesCount', { count: group.variables.length })}
                 </Badge>
               </Flex>
             </AccordionTrigger>

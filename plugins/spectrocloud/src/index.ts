@@ -19,6 +19,8 @@ export {
   spectroCloudVirtualClusterViewerPage,
 } from './plugin';
 
+export { spectroCloudTranslationRef } from './translation';
+
 export { spectroCloudApiRef } from './api';
 export type { SpectroCloudApi } from './api';
 

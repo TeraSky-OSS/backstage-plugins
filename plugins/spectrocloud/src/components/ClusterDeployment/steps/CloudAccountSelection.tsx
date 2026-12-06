@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Box, Combobox, Text } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { SpectroCloudAccount } from '../../../api/SpectroCloudApi';
 import { CloudType } from '../types';
+import { spectroCloudTranslationRef } from '../../../translation';
 
 interface CloudAccountSelectionProps {
   cloudType: CloudType;
@@ -20,10 +21,11 @@ export const CloudAccountSelection = ({
   selectedAccountUid,
   onSelect,
 }: CloudAccountSelectionProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [accounts, setAccounts] = useState<SpectroCloudAccount[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message?: string }>();
 
   useEffect(() => {
     const fetchAccounts = async () => {
@@ -37,7 +39,7 @@ export const CloudAccountSelection = ({
         setAccounts(sortedAccounts);
         setError(undefined);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load cloud accounts');
+        setError({ message: err instanceof Error ? err.message : undefined });
       } finally {
         setLoading(false);
       }
@@ -57,7 +59,10 @@ export const CloudAccountSelection = ({
   if (error) {
     return (
       <Box p="4">
-        <Alert status="danger" description={error} />
+        <Alert
+          status="danger"
+          description={error.message ?? t('cloudAccountSelection.loadError')}
+        />
       </Box>
     );
   }
@@ -67,7 +72,7 @@ export const CloudAccountSelection = ({
       <Box p="4">
         <Alert
           status="warning"
-          description="No cloud accounts found for this cloud type and project. Please create a cloud account in Spectro Cloud first."
+          description={t('cloudAccountSelection.noAccounts')}
         />
       </Box>
     );
@@ -76,11 +81,11 @@ export const CloudAccountSelection = ({
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Select Cloud Account
+        {t('cloudAccountSelection.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Choose the cloud account to use for deploying the cluster
+          {t('cloudAccountSelection.description')}
         </Text>
       </Box>
 
@@ -89,11 +94,12 @@ export const CloudAccountSelection = ({
           id: a.metadata.uid,
           label: a.metadata.name,
         }))}
-        label="Cloud Account *"
+        label={t('cloudAccountSelection.accountLabel')}
         isRequired
-        description={`${accounts.length} cloud account${
-          accounts.length !== 1 ? 's' : ''
-        } available for ${cloudType}`}
+        description={t('cloudAccountSelection.accountsAvailable', {
+          count: accounts.length,
+          cloudType,
+        })}
         value={selectedAccountUid ?? null}
         onChange={(key: Key | null) => {
           if (key !== null) {

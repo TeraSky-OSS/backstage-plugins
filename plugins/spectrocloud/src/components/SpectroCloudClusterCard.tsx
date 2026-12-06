@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback, Fragment, type ReactNode } from 'react';
 import { useEntity } from '@backstage/plugin-catalog-react';
-import { useApi, coreApis } from '@backstage/frontend-plugin-api';
+import {
+  useApi,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import {
   InfoCard,
   StatusOK,
@@ -58,6 +62,7 @@ import {
 } from './PermissionGuards';
 import styles from './SpectroCloudClusterCard.module.css';
 import { useThemeMode } from '../hooks/useThemeMode';
+import { spectroCloudTranslationRef } from '../translation';
 
 interface ProfileVersionInfo {
   currentVersion: string;
@@ -95,6 +100,7 @@ const getLayerChipClass = (layer: string): string => {
 
 export const SpectroCloudClusterCard = () => {
   const isDark = useThemeMode() === 'dark';
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const { entity } = useEntity();
   const configApi = useApi(coreApis.config);
   const spectroCloudApi = useApi(spectroCloudApiRef);
@@ -130,7 +136,7 @@ export const SpectroCloudClusterCard = () => {
   // Fetch cluster details and profile info from backend API
   const fetchData = useCallback(async () => {
     if (!clusterUid) {
-      setError(new Error('No cluster ID found in entity annotations'));
+      setError(new Error(t('clusterCard.errors.noClusterId')));
       setLoading(false);
       return;
     }
@@ -190,11 +196,11 @@ export const SpectroCloudClusterCard = () => {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err : new Error('Failed to fetch cluster details'));
+      setError(err instanceof Error ? err : new Error(t('clusterCard.errors.fetchFailed')));
     } finally {
       setLoading(false);
     }
-  }, [clusterUid, projectUid, instanceName, spectroCloudApi, canViewPackValues]);
+  }, [clusterUid, projectUid, instanceName, spectroCloudApi, canViewPackValues, t]);
 
   useEffect(() => {
     fetchData();
@@ -330,7 +336,7 @@ export const SpectroCloudClusterCard = () => {
       const filename = `${entity.metadata.name}-kubeconfig.yaml`;
       saveAs(blob, filename);
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : 'Failed to download kubeconfig');
+      setDownloadError(err instanceof Error ? err.message : t('clusterCard.errors.downloadFailed'));
     } finally {
       setDownloading(false);
     }
@@ -365,7 +371,7 @@ export const SpectroCloudClusterCard = () => {
         <Box className={styles.loadingContainer}>
           <Progress />
           <Text variant="body-small" style={{ marginLeft: 'var(--bui-space-2)' }}>
-            Loading pack content...
+            {t('clusterCard.packContent.loading')}
           </Text>
         </Box>
       );
@@ -374,7 +380,7 @@ export const SpectroCloudClusterCard = () => {
     if (!content) {
       return (
         <Text variant="body-small" className={styles.noContent}>
-          No content available
+          {t('clusterCard.packContent.noContent')}
         </Text>
       );
     }
@@ -385,7 +391,7 @@ export const SpectroCloudClusterCard = () => {
     if (content.values) {
       tabs.push({
         id: 'values',
-        label: 'Values',
+        label: t('clusterCard.packContent.valuesTab'),
         content: content.values,
         icon: <RiCodeLine size={14} />,
       });
@@ -409,7 +415,7 @@ export const SpectroCloudClusterCard = () => {
     if (tabs.length === 0) {
       return (
         <Text variant="body-small" className={styles.noContent}>
-          No values or manifests available for this pack
+          {t('clusterCard.packContent.noValuesOrManifests')}
         </Text>
       );
     }
@@ -454,7 +460,7 @@ export const SpectroCloudClusterCard = () => {
 
   if (loading) {
     return (
-      <InfoCard title="SpectroCloud Cluster">
+      <InfoCard title={t('clusterCard.title')}>
         <Progress />
       </InfoCard>
     );
@@ -473,40 +479,42 @@ export const SpectroCloudClusterCard = () => {
 
     if (isPermissionError) {
       return (
-        <InfoCard title="SpectroCloud Cluster">
+        <InfoCard title={t('clusterCard.title')}>
           <Alert
             status="info"
             description={
               <Box>
                 <Text variant="body-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-                  You don't have permission to view this cluster in Spectro Cloud, or it may not exist in your accessible scope.
+                  {t('clusterCard.permissionError.description')}
                 </Text>
                 <Text variant="body-small" style={{ display: 'block' }}>
-                  This could be because:
+                  {t('clusterCard.permissionError.reasonsIntro')}
                 </Text>
                 <Box as="ul" style={{ marginTop: 'var(--bui-space-2)', marginBottom: 'var(--bui-space-2)' }}>
                   <li>
                     <Text variant="body-small">
-                      The cluster exists in a project you don't have access to
+                      {t('clusterCard.permissionError.reasonNoProjectAccess')}
                     </Text>
                   </li>
                   <li>
                     <Text variant="body-small">
-                      Your Spectro Cloud credentials don't have the required permissions
+                      {t('clusterCard.permissionError.reasonMissingPermissions')}
                     </Text>
                   </li>
                   <li>
                     <Text variant="body-small">
-                      The cluster has been deleted from Spectro Cloud
+                      {t('clusterCard.permissionError.reasonDeleted')}
                     </Text>
                   </li>
                 </Box>
                 <Text variant="body-small">
-                  Visit the{' '}
-                  <Link href="/spectrocloud/clusters">
-                    Cluster Viewer
-                  </Link>
-                  {' '}to see all clusters you have access to.
+                  {t('clusterCard.permissionError.visitClusterViewer', {
+                    clusterViewerLink: (
+                      <Link href="/spectrocloud/clusters">
+                        {t('clusterCard.permissionError.clusterViewerLinkText')}
+                      </Link>
+                    ),
+                  })}
                 </Text>
               </Box>
             }
@@ -516,17 +524,17 @@ export const SpectroCloudClusterCard = () => {
     }
 
     return (
-      <InfoCard title="SpectroCloud Cluster">
+      <InfoCard title={t('clusterCard.title')}>
         <ResponseErrorPanel error={error} />
       </InfoCard>
     );
   }
 
   // Extract data from fetched cluster details
-  const scope = clusterDetails?.metadata?.annotations?.scope || 'Unknown';
-  const cloudType = clusterDetails?.spec?.cloudConfig?.cloudType || 'Unknown';
-  const state = clusterDetails?.status?.state || 'Unknown';
-  const k8sVersion = clusterDetails?.status?.kubeMeta?.kubernetesVersion || 'N/A';
+  const scope = clusterDetails?.metadata?.annotations?.scope || t('clusterCard.unknown');
+  const cloudType = clusterDetails?.spec?.cloudConfig?.cloudType || t('clusterCard.unknown');
+  const state = clusterDetails?.status?.state || t('clusterCard.unknown');
+  const k8sVersion = clusterDetails?.status?.kubeMeta?.kubernetesVersion || t('clusterCard.notAvailable');
   const profiles: SpectroCloudProfileWithPacks[] = clusterProfiles?.profiles || [];
 
   const kubeconfigButton = canDownloadKubeconfig ? (
@@ -539,7 +547,7 @@ export const SpectroCloudClusterCard = () => {
         isPending={downloading}
         style={{ marginTop: 'var(--bui-space-2)' }}
       >
-        {downloading ? 'Downloading...' : 'Download Kubeconfig'}
+        {downloading ? t('clusterCard.kubeconfig.downloading') : t('clusterCard.kubeconfig.download')}
       </Button>
       {downloadError && (
         <Text variant="body-small" color="danger" style={{ display: 'block', marginTop: 'var(--bui-space-2)' }}>
@@ -555,24 +563,24 @@ export const SpectroCloudClusterCard = () => {
         isDisabled
         style={{ marginTop: 'var(--bui-space-2)' }}
       >
-        Download Kubeconfig (Permission Required)
+        {t('clusterCard.kubeconfig.downloadPermissionRequired')}
       </Button>
-      <Tooltip>You don't have permission to download kubeconfig</Tooltip>
+      <Tooltip>{t('clusterCard.kubeconfig.noPermissionTooltip')}</Tooltip>
     </TooltipTrigger>
   );
 
   return (
     <InfoCard
-      title="SpectroCloud Cluster"
+      title={t('clusterCard.title')}
       action={
         <TooltipTrigger>
           <ButtonIcon
-            aria-label="Refresh"
+            aria-label={t('clusterCard.refresh')}
             icon={<RiRefreshLine />}
             size="small"
             onPress={fetchData}
           />
-          <Tooltip>Refresh</Tooltip>
+          <Tooltip>{t('clusterCard.refresh')}</Tooltip>
         </TooltipTrigger>
       }
     >
@@ -580,7 +588,7 @@ export const SpectroCloudClusterCard = () => {
         {/* Status */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Status
+            {t('clusterCard.fields.status')}
           </Text>
           <Flex align="center" gap="2">
             {getStatusComponent(state)}
@@ -591,7 +599,7 @@ export const SpectroCloudClusterCard = () => {
         {/* Cloud Type */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Cloud Type
+            {t('clusterCard.fields.cloudType')}
           </Text>
           <Text variant="body-medium">{cloudType.toUpperCase()}</Text>
         </Grid.Item>
@@ -599,7 +607,7 @@ export const SpectroCloudClusterCard = () => {
         {/* Scope */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Scope
+            {t('clusterCard.fields.scope')}
           </Text>
           <Badge className={scope === 'tenant' ? undefined : styles.accentBadge}>{scope}</Badge>
         </Grid.Item>
@@ -608,7 +616,7 @@ export const SpectroCloudClusterCard = () => {
         {scope === 'project' && projectUid && (
           <Grid.Item colSpan="6">
             <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-              Project ID
+              {t('clusterCard.fields.projectId')}
             </Text>
             <Text variant="body-medium">{projectUid}</Text>
           </Grid.Item>
@@ -617,7 +625,7 @@ export const SpectroCloudClusterCard = () => {
         {/* Kubernetes Version */}
         <Grid.Item colSpan="6">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Kubernetes Version
+            {t('clusterCard.fields.kubernetesVersion')}
           </Text>
           <Text variant="body-medium">{k8sVersion}</Text>
         </Grid.Item>
@@ -629,7 +637,7 @@ export const SpectroCloudClusterCard = () => {
         {/* Attached Profiles */}
         <Grid.Item colSpan="12">
           <Text variant="body-small" weight="bold" color="secondary" style={{ display: 'block' }}>
-            Attached Profiles ({profiles.length})
+            {t('clusterCard.profiles.attachedProfiles', { count: profiles.length })}
           </Text>
           {profiles.length > 0 ? (
             <Box mt="2" style={{ overflowX: 'auto' }}>
@@ -637,10 +645,10 @@ export const SpectroCloudClusterCard = () => {
                 <thead>
                   <tr className={styles.tableHeader}>
                     <th className={`${styles.tableCell} ${styles.expandCell}`} />
-                    <th className={styles.tableCell}>Profile Name</th>
-                    <th className={styles.tableCell}>Version</th>
-                    <th className={styles.tableCell}>Type</th>
-                    <th className={styles.tableCell} style={{ textAlign: 'right' }}>Packs</th>
+                    <th className={styles.tableCell}>{t('clusterCard.profiles.columns.profileName')}</th>
+                    <th className={styles.tableCell}>{t('clusterCard.profiles.columns.version')}</th>
+                    <th className={styles.tableCell}>{t('clusterCard.profiles.columns.type')}</th>
+                    <th className={styles.tableCell} style={{ textAlign: 'right' }}>{t('clusterCard.profiles.columns.packs')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -671,7 +679,9 @@ export const SpectroCloudClusterCard = () => {
                           <td className={styles.tableCell}>
                             <Flex align="center" gap="1">
                               <Badge size="small" className={styles.currentVersionBadge}>
-                                {versionInfo.currentVersion}
+                                {versionInfo.currentVersion === 'N/A'
+                                  ? t('clusterCard.notAvailable')
+                                  : versionInfo.currentVersion}
                               </Badge>
                               {versionInfo.hasUpgrade && (
                                 <TooltipTrigger>
@@ -681,14 +691,14 @@ export const SpectroCloudClusterCard = () => {
                                       {`→ ${versionInfo.latestVersion}`}
                                     </Badge>
                                   </Flex>
-                                  <Tooltip>{`Upgrade available: ${versionInfo.latestVersion}`}</Tooltip>
+                                  <Tooltip>{t('clusterCard.profiles.upgradeAvailable', { version: versionInfo.latestVersion })}</Tooltip>
                                 </TooltipTrigger>
                               )}
                             </Flex>
                           </td>
                           <td className={styles.tableCell}>
                             <Badge size="small" className={profile.spec?.type === 'infra' ? styles.accentBadge : undefined}>
-                              {profile.spec?.type || 'unknown'}
+                              {profile.spec?.type || t('clusterCard.profiles.unknownType')}
                             </Badge>
                           </td>
                           <td className={styles.tableCell} style={{ textAlign: 'right' }}>
@@ -701,16 +711,16 @@ export const SpectroCloudClusterCard = () => {
                               {isExpanded && (
                                 <Box p="4">
                                   <Text variant="body-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-                                    Packs / Layers
+                                    {t('clusterCard.packs.title')}
                                   </Text>
                                   <table className={`${styles.table} ${styles.packTable}`}>
                                     <thead>
                                       <tr className={styles.packTableHeader}>
                                         <th className={`${styles.tableCell} ${styles.expandCell}`} />
-                                        <th className={styles.tableCell}>Layer</th>
-                                        <th className={styles.tableCell}>Pack Name</th>
-                                        <th className={styles.tableCell}>Version</th>
-                                        <th className={styles.tableCell}>Type</th>
+                                        <th className={styles.tableCell}>{t('clusterCard.packs.columns.layer')}</th>
+                                        <th className={styles.tableCell}>{t('clusterCard.packs.columns.packName')}</th>
+                                        <th className={styles.tableCell}>{t('clusterCard.packs.columns.version')}</th>
+                                        <th className={styles.tableCell}>{t('clusterCard.packs.columns.type')}</th>
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -724,7 +734,7 @@ export const SpectroCloudClusterCard = () => {
                                               <span>
                                                 <RiLockLine size={14} style={{ color: 'var(--bui-fg-secondary)' }} />
                                               </span>
-                                              <Tooltip>Permission required to view pack values</Tooltip>
+                                              <Tooltip>{t('clusterCard.packs.permissionRequiredTooltip')}</Tooltip>
                                             </TooltipTrigger>
                                           );
                                         } else if (isPackExpanded) {
@@ -749,10 +759,10 @@ export const SpectroCloudClusterCard = () => {
                                                 </Badge>
                                               </td>
                                               <td className={styles.tableCell}>{pack.spec?.name || pack.metadata?.name}</td>
-                                              <td className={styles.tableCell}>{pack.spec?.version || 'N/A'}</td>
+                                              <td className={styles.tableCell}>{pack.spec?.version || t('clusterCard.notAvailable')}</td>
                                               <td className={styles.tableCell}>
                                                 <Text variant="body-x-small" color="secondary">
-                                                  {pack.spec?.type || 'N/A'}
+                                                  {pack.spec?.type || t('clusterCard.notAvailable')}
                                                 </Text>
                                               </td>
                                             </tr>
@@ -783,7 +793,7 @@ export const SpectroCloudClusterCard = () => {
             </Box>
           ) : (
             <Text variant="body-small" color="secondary">
-              No profiles attached
+              {t('clusterCard.profiles.noProfiles')}
             </Text>
           )}
         </Grid.Item>

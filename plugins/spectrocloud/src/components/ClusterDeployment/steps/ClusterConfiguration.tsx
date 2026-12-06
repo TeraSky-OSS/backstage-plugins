@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Box, Button, ButtonIcon, Flex, Text, TextAreaField, TextField } from '@backstage/ui';
 import { RiAddLine, RiDeleteBinLine } from '@remixicon/react';
+import { spectroCloudTranslationRef } from '../../../translation';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 
 interface ClusterConfigurationProps {
   clusterName: string;
@@ -21,6 +23,7 @@ export const ClusterConfiguration = ({
   clusterTags,
   onUpdate,
 }: ClusterConfigurationProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const [tags, setTags] = useState<string[]>(clusterTags || []);
 
   const updateTags = (tagList: string[]) => {
@@ -49,41 +52,41 @@ export const ClusterConfiguration = ({
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Cluster Configuration
+        {t('clusterConfiguration.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Configure basic cluster settings including name, description, and tags
+          {t('clusterConfiguration.description')}
         </Text>
       </Box>
 
       <Box mb="4">
         <TextField
-          label="Cluster Name"
+          label={t('clusterConfiguration.clusterNameLabel')}
           value={clusterName}
           onChange={value => onUpdate({ clusterName: value })}
           isRequired
-          description="Enter a unique name for your cluster"
+          description={t('clusterConfiguration.clusterNameDescription')}
         />
       </Box>
 
       <Box mb="4">
         <TextAreaField
-          label="Description (Optional)"
+          label={t('clusterConfiguration.descriptionLabel')}
           value={clusterDescription || ''}
           onChange={value => onUpdate({ clusterDescription: value })}
           rows={3}
-          description="Enter a description for your cluster"
+          description={t('clusterConfiguration.descriptionDescription')}
         />
       </Box>
 
       <Box mt="6">
         <Text variant="title-small" weight="bold" as="div">
-          Tags (Optional)
+          {t('clusterConfiguration.tagsTitle')}
         </Text>
         <Box mt="1" mb="4">
           <Text variant="body-small" color="secondary">
-            Add tags to organize and filter your cluster
+            {t('clusterConfiguration.tagsDescription')}
           </Text>
         </Box>
 
@@ -91,24 +94,24 @@ export const ClusterConfiguration = ({
           <Flex key={index} align="center" gap="2" mb="2">
             <Box style={{ flexGrow: 1 }}>
               <TextField
-                label="Tag Key"
+                label={t('clusterConfiguration.tagKeyLabel')}
                 value={tag}
                 onChange={value => handleTagChange(index, value)}
                 size="small"
-                description="Tag keys will automatically get the value 'spectro__tag'"
+                description={t('clusterConfiguration.tagKeyDescription')}
               />
             </Box>
             <ButtonIcon
               icon={<RiDeleteBinLine />}
               onPress={() => handleRemoveTag(index)}
               size="small"
-              aria-label="Remove tag"
+              aria-label={t('clusterConfiguration.removeTag')}
             />
           </Flex>
         ))}
 
         <Button iconStart={<RiAddLine />} onPress={handleAddTag} size="small">
-          Add Tag
+          {t('clusterConfiguration.addTag')}
         </Button>
       </Box>
     </Box>

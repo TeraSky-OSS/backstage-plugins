@@ -1,6 +1,39 @@
 import { Entity } from '@backstage/catalog-model';
 import { CatalogApi } from '@backstage/catalog-client';
+import { useCallback } from 'react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { FilterState, HierarchyNode, ResourceTableRow } from './types';
+import { spectroCloudTranslationRef } from '../../translation';
+
+/**
+ * Returns a function that maps a resource category (see CATEGORIES) to its
+ * translated display label. The category values themselves stay untranslated
+ * because they are used as filter and grouping keys.
+ */
+export const useCategoryLabel = () => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
+  return useCallback(
+    (category: string): string => {
+      switch (category) {
+        case 'Workload':
+          return t('kubernetesResources.categories.workload');
+        case 'Crossplane Claim':
+          return t('kubernetesResources.categories.crossplaneClaim');
+        case 'Crossplane XR':
+          return t('kubernetesResources.categories.crossplaneXr');
+        case 'KRO Instance':
+          return t('kubernetesResources.categories.kroInstance');
+        case 'CRD':
+          return t('kubernetesResources.categories.crd');
+        case 'Namespace':
+          return t('kubernetesResources.categories.namespace');
+        default:
+          return category;
+      }
+    },
+    [t],
+  );
+};
 
 /**
  * Extract cluster name from entity annotations/tags

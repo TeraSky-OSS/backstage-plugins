@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Box, Combobox, Text } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { SpectroCloudProject } from '../../../api/SpectroCloudApi';
+import { spectroCloudTranslationRef } from '../../../translation';
 
 interface ProjectSelectionProps {
   selectedProjectUid?: string;
@@ -15,10 +16,11 @@ export const ProjectSelection = ({
   selectedProjectUid,
   onSelect,
 }: ProjectSelectionProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [projects, setProjects] = useState<SpectroCloudProject[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message?: string }>();
 
   useEffect(() => {
     const fetchProjects = async () => {
@@ -32,7 +34,7 @@ export const ProjectSelection = ({
         setProjects(sortedProjects);
         setError(undefined);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load projects');
+        setError({ message: err instanceof Error ? err.message : undefined });
       } finally {
         setLoading(false);
       }
@@ -52,7 +54,10 @@ export const ProjectSelection = ({
   if (error) {
     return (
       <Box p="4">
-        <Alert status="danger" description={error} />
+        <Alert
+          status="danger"
+          description={error.message ?? t('projectSelection.loadError')}
+        />
       </Box>
     );
   }
@@ -60,11 +65,11 @@ export const ProjectSelection = ({
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Select Project
+        {t('projectSelection.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Choose the project where you want to deploy the cluster
+          {t('projectSelection.description')}
         </Text>
       </Box>
 
@@ -74,9 +79,11 @@ export const ProjectSelection = ({
           label: p.metadata.name,
           description: p.spec?.description,
         }))}
-        label="Project *"
+        label={t('projectSelection.projectLabel')}
         isRequired
-        description={`${projects.length} project${projects.length !== 1 ? 's' : ''} available`}
+        description={t('projectSelection.projectsAvailable', {
+          count: projects.length,
+        })}
         value={selectedProjectUid ?? null}
         onChange={(key: Key | null) => {
           if (key !== null) {

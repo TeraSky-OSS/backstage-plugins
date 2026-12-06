@@ -198,6 +198,72 @@ The annotation resolution order is:
 2. `kubernetesIngestor.annotationPrefix` (fallback)
 3. `terasky.backstage.io` (default)
 
+## Translations
+
+All user-visible text in the plugin (page and tab titles, entity cards, the cluster viewers, the
+Kubernetes resources tab and every step of the deployment wizard) is translatable. The plugin ships
+English only and exports `spectroCloudTranslationRef` (translation ref id `spectrocloud`) so you can
+provide your own translations or override individual strings. The full list of message keys and
+their English defaults is in the plugin's `src/translation.ts`.
+
+To add a language, register a translation resource with `TranslationBlueprint` from
+`@backstage/plugin-app-react`:
+
+```ts
+import {
+  createFrontendModule,
+  createTranslationResource,
+} from '@backstage/frontend-plugin-api';
+import { TranslationBlueprint } from '@backstage/plugin-app-react';
+import { spectroCloudTranslationRef } from '@terasky/backstage-plugin-spectrocloud';
+
+const spectroCloudGerman = TranslationBlueprint.make({
+  name: 'spectrocloud-de',
+  params: {
+    resource: createTranslationResource({
+      ref: spectroCloudTranslationRef,
+      translations: { de: () => import('./spectrocloud-de') },
+    }),
+  },
+});
+
+// Add this module to your app's `features`.
+export const translationsModule = createFrontendModule({
+  pluginId: 'app',
+  extensions: [spectroCloudGerman],
+});
+```
+
+```ts
+// spectrocloud-de.ts
+import { createTranslationMessages } from '@backstage/frontend-plugin-api';
+import { spectroCloudTranslationRef } from '@terasky/backstage-plugin-spectrocloud';
+
+export default createTranslationMessages({
+  ref: spectroCloudTranslationRef,
+  messages: {
+    'pages.clusterDeployment.title': 'Cluster bereitstellen',
+    'pages.clusterViewer.title': 'Cluster anzeigen',
+  },
+});
+```
+
+To change some English strings without adding a language, pass the messages directly:
+
+```ts
+const spectroCloudOverrides = TranslationBlueprint.make({
+  name: 'spectrocloud-overrides',
+  params: {
+    resource: createTranslationMessages({
+      ref: spectroCloudTranslationRef,
+      messages: { 'pages.clusterDeployment.title': 'New Cluster' },
+    }),
+  },
+});
+```
+
+Keys you leave out fall back to the English defaults.
+
 ## Integration with Authentication
 
 The frontend integrates with `@terasky/backstage-plugin-spectrocloud-auth` for authentication:

@@ -8,7 +8,12 @@ import {
   StatusWarning,
   StatusPending,
 } from '@backstage/core-components';
-import { useApi, useRouteRef, coreApis } from '@backstage/frontend-plugin-api';
+import {
+  useApi,
+  useRouteRef,
+  coreApis,
+  useTranslationRef,
+} from '@backstage/frontend-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import { clusterDeploymentRouteRef } from '../../routes';
@@ -45,6 +50,7 @@ import {
 import { spectroCloudApiRef } from '../../api';
 import { saveAs } from 'file-saver';
 import styles from './VirtualClusterViewerPage.module.css';
+import { spectroCloudTranslationRef } from '../../translation';
 
 interface VirtualClusterRow {
   entity: Entity;
@@ -97,12 +103,15 @@ const InfoRow = ({
   </Flex>
 );
 
-const UpdatesAvailableBadgeIcon = () => (
-  <TooltipTrigger>
-    <RiSparkling2Fill size={18} style={{ color: 'var(--bui-fg-warning)' }} />
-    <Tooltip>Profile updates available</Tooltip>
-  </TooltipTrigger>
-);
+const UpdatesAvailableBadgeIcon = () => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
+  return (
+    <TooltipTrigger>
+      <RiSparkling2Fill size={18} style={{ color: 'var(--bui-fg-warning)' }} />
+      <Tooltip>{t('virtualClusterViewer.updatesAvailableTooltip')}</Tooltip>
+    </TooltipTrigger>
+  );
+};
 
 const VirtualClusterCard = ({
   row,
@@ -115,6 +124,7 @@ const VirtualClusterCard = ({
   onCardClick: () => void;
   onDownload: () => void;
 }) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const { entity } = row;
   const namespace = entity.metadata.namespace || 'default';
 
@@ -138,7 +148,7 @@ const VirtualClusterCard = ({
           </Flex>
         </CardHeader>
         <CardBody className={styles.cardBody}>
-          <InfoRow label="Project:">
+          <InfoRow label={t('virtualClusterViewer.card.project')}>
             {row.projectSystem ? (
               <Link
                 href={`/catalog/${row.projectSystem.metadata.namespace || 'default'}/system/${row.projectSystem.metadata.name}`}
@@ -147,26 +157,26 @@ const VirtualClusterCard = ({
                 {row.project}
               </Link>
             ) : (
-              <Text>{row.project || 'N/A'}</Text>
+              <Text>{row.project || t('virtualClusterViewer.notAvailable')}</Text>
             )}
           </InfoRow>
 
-          <InfoRow label="Status:">
+          <InfoRow label={t('virtualClusterViewer.card.status')}>
             <Flex align="center" gap="1">
               {getStatusComponent(row.status)}
               <Text>{row.status}</Text>
             </Flex>
           </InfoRow>
 
-          <InfoRow label="CPU Quota:">
+          <InfoRow label={t('virtualClusterViewer.card.cpuQuota')}>
             <Text>{row.cpuQuota}</Text>
           </InfoRow>
 
-          <InfoRow label="Memory Quota:">
+          <InfoRow label={t('virtualClusterViewer.card.memoryQuota')}>
             <Text>{row.memoryQuota}</Text>
           </InfoRow>
 
-          <InfoRow label="Host Cluster:">
+          <InfoRow label={t('virtualClusterViewer.card.hostCluster')}>
             {row.hostClusterEntity ? (
               <Link
                 href={`/catalog/${row.hostClusterEntity.metadata.namespace || 'default'}/resource/${row.hostClusterEntity.metadata.name}`}
@@ -179,7 +189,7 @@ const VirtualClusterCard = ({
             )}
           </InfoRow>
 
-          <InfoRow label="Cluster Group:">
+          <InfoRow label={t('virtualClusterViewer.card.clusterGroup')}>
             {row.clusterGroupEntity ? (
               <Link
                 href={`/catalog/${row.clusterGroupEntity.metadata.namespace || 'default'}/resource/${row.clusterGroupEntity.metadata.name}`}
@@ -193,15 +203,15 @@ const VirtualClusterCard = ({
           </InfoRow>
 
           <Flex gap="1" style={{ marginTop: 'var(--bui-space-2)' }}>
-            <Badge>Virtual Cluster</Badge>
-            <Badge>Nested</Badge>
+            <Badge>{t('virtualClusterViewer.card.virtualClusterBadge')}</Badge>
+            <Badge>{t('virtualClusterViewer.card.nestedBadge')}</Badge>
           </Flex>
         </CardBody>
       </div>
       <CardFooter>
         <Flex justify="between" align="center">
           <Link href={`/catalog/${namespace}/resource/${entity.metadata.name}/kubernetes-resources`}>
-            View Details
+            {t('virtualClusterViewer.card.viewDetails')}
           </Link>
           <Button
             size="small"
@@ -210,7 +220,9 @@ const VirtualClusterCard = ({
             isPending={isDownloading}
             onPress={onDownload}
           >
-            {isDownloading ? 'Downloading...' : 'Kubeconfig'}
+            {isDownloading
+              ? t('virtualClusterViewer.actions.downloading')
+              : t('virtualClusterViewer.actions.kubeconfig')}
           </Button>
         </Flex>
       </CardFooter>
@@ -227,9 +239,10 @@ const VirtualClusterTable = ({
   downloadingCluster?: string;
   onDownload: (entity: Entity) => void;
 }) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const columns: TableColumn<VirtualClusterRow>[] = [
     {
-      title: 'Virtual Cluster Name',
+      title: t('virtualClusterViewer.columns.virtualClusterName'),
       field: 'title',
       render: row => (
         <Flex align="center" gap="2">
@@ -243,7 +256,7 @@ const VirtualClusterTable = ({
       ),
     },
     {
-      title: 'Project',
+      title: t('virtualClusterViewer.columns.project'),
       field: 'project',
       render: row =>
         row.projectSystem ? (
@@ -253,11 +266,11 @@ const VirtualClusterTable = ({
             {row.project}
           </Link>
         ) : (
-          row.project || 'N/A'
+          row.project || t('virtualClusterViewer.notAvailable')
         ),
     },
     {
-      title: 'Status',
+      title: t('virtualClusterViewer.columns.status'),
       field: 'status',
       render: row => (
         <Flex align="center" gap="1">
@@ -266,10 +279,13 @@ const VirtualClusterTable = ({
         </Flex>
       ),
     },
-    { title: 'CPU Quota', field: 'cpuQuota' },
-    { title: 'Memory Quota', field: 'memoryQuota' },
+    { title: t('virtualClusterViewer.columns.cpuQuota'), field: 'cpuQuota' },
     {
-      title: 'Host Cluster',
+      title: t('virtualClusterViewer.columns.memoryQuota'),
+      field: 'memoryQuota',
+    },
+    {
+      title: t('virtualClusterViewer.columns.hostCluster'),
       field: 'hostClusterName',
       render: row =>
         row.hostClusterEntity ? (
@@ -283,7 +299,7 @@ const VirtualClusterTable = ({
         ),
     },
     {
-      title: 'Cluster Group',
+      title: t('virtualClusterViewer.columns.clusterGroup'),
       field: 'clusterGroupName',
       render: row =>
         row.clusterGroupEntity ? (
@@ -297,7 +313,7 @@ const VirtualClusterTable = ({
         ),
     },
     {
-      title: 'Actions',
+      title: t('virtualClusterViewer.columns.actions'),
       sorting: false,
       render: row => (
         <Button
@@ -307,7 +323,9 @@ const VirtualClusterTable = ({
           isPending={downloadingCluster === row.clusterUid}
           onPress={() => onDownload(row.entity)}
         >
-          {downloadingCluster === row.clusterUid ? 'Downloading...' : 'Kubeconfig'}
+          {downloadingCluster === row.clusterUid
+            ? t('virtualClusterViewer.actions.downloading')
+            : t('virtualClusterViewer.actions.kubeconfig')}
         </Button>
       ),
     },
@@ -327,6 +345,7 @@ export const VirtualClusterViewerPage = () => {
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const configApi = useApi(coreApis.config);
   const clusterDeploymentRoute = useRouteRef(clusterDeploymentRouteRef);
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
 
   const [virtualClusters, setVirtualClusters] = useState<Entity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -471,7 +490,7 @@ export const VirtualClusterViewerPage = () => {
       setProjectSystemEntities(projectSystemEntitiesMap);
 
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load virtual clusters');
+      setError(err instanceof Error ? err.message : t('virtualClusterViewer.errors.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -610,19 +629,27 @@ export const VirtualClusterViewerPage = () => {
     return filteredVirtualClusters.map(virtualCluster => {
       const clusterUid = virtualCluster.metadata.annotations?.[`${annotationPrefix}/cluster-id`];
       const projectName = virtualCluster.metadata.annotations?.[`${annotationPrefix}/project-name`];
-      const status = virtualCluster.metadata.annotations?.[`${annotationPrefix}/state`] || 'Unknown';
+      const status = virtualCluster.metadata.annotations?.[`${annotationPrefix}/state`] || t('virtualClusterViewer.unknownStatus');
       const hostClusterId = virtualCluster.metadata.annotations?.[`${annotationPrefix}/host-cluster-id`];
       const clusterGroupId = virtualCluster.metadata.annotations?.[`${annotationPrefix}/cluster-group-id`];
-      const hostClusterName = hostClusterId ? (hostClusterNames.get(hostClusterId) || hostClusterId.substring(0, 8)) : 'N/A';
-      const clusterGroupName = clusterGroupId ? (clusterGroupNames.get(clusterGroupId) || clusterGroupId.substring(0, 8)) : 'N/A';
+      const hostClusterName = hostClusterId ? (hostClusterNames.get(hostClusterId) || hostClusterId.substring(0, 8)) : t('virtualClusterViewer.notAvailable');
+      const clusterGroupName = clusterGroupId ? (clusterGroupNames.get(clusterGroupId) || clusterGroupId.substring(0, 8)) : t('virtualClusterViewer.notAvailable');
 
       // CPU and Memory quotas
       const cpuLimit = virtualCluster.metadata.annotations?.[`${annotationPrefix}/cpu-limit`];
       const memoryLimit = virtualCluster.metadata.annotations?.[`${annotationPrefix}/memory-limit`];
       // Format CPU quota (convert MilliCore to cores)
-      const cpuQuota = cpuLimit ? `${(parseInt(cpuLimit, 10) / 1000).toFixed(2)} cores` : 'N/A';
+      const cpuQuota = cpuLimit
+        ? t('virtualClusterViewer.quota.cores', {
+            value: (parseInt(cpuLimit, 10) / 1000).toFixed(2),
+          })
+        : t('virtualClusterViewer.notAvailable');
       // Format Memory quota (convert KiB to GiB)
-      const memoryQuota = memoryLimit ? `${(parseInt(memoryLimit, 10) / (1024 * 1024)).toFixed(2)} GiB` : 'N/A';
+      const memoryQuota = memoryLimit
+        ? t('virtualClusterViewer.quota.gib', {
+            value: (parseInt(memoryLimit, 10) / (1024 * 1024)).toFixed(2),
+          })
+        : t('virtualClusterViewer.notAvailable');
 
       return {
         entity: virtualCluster,
@@ -650,6 +677,7 @@ export const VirtualClusterViewerPage = () => {
     clusterGroupEntities,
     projectSystemEntities,
     virtualClustersWithUpdates,
+    t,
   ]);
 
   const handleCardClick = useCallback((virtualCluster: Entity) => {
@@ -723,7 +751,7 @@ export const VirtualClusterViewerPage = () => {
   return (
     <Container py="4">
       <Text color="secondary" style={{ display: 'block', marginBottom: 'var(--bui-space-4)' }}>
-        View and manage your Spectro Cloud virtual clusters
+        {t('virtualClusterViewer.subtitle')}
       </Text>
 
       <Box p="4">
@@ -733,11 +761,11 @@ export const VirtualClusterViewerPage = () => {
             <Grid.Item colSpan={{ xs: '12', sm: '4', md: '3' }}>
               <Select
                 size="small"
-                label="Project"
+                label={t('virtualClusterViewer.filters.project')}
                 value={selectedProject}
                 onChange={key => setSelectedProject(String(key))}
                 options={[
-                  { id: 'all', label: 'All Projects' },
+                  { id: 'all', label: t('virtualClusterViewer.filters.allProjects') },
                   ...projects.map(project => ({ id: project, label: project })),
                 ]}
               />
@@ -745,11 +773,11 @@ export const VirtualClusterViewerPage = () => {
             <Grid.Item colSpan={{ xs: '12', sm: '4', md: '2' }}>
               <Select
                 size="small"
-                label="Status"
+                label={t('virtualClusterViewer.filters.status')}
                 value={selectedStatus}
                 onChange={key => setSelectedStatus(String(key))}
                 options={[
-                  { id: 'all', label: 'All Statuses' },
+                  { id: 'all', label: t('virtualClusterViewer.filters.allStatuses') },
                   ...statuses.map(status => ({ id: status, label: status })),
                 ]}
               />
@@ -760,7 +788,7 @@ export const VirtualClusterViewerPage = () => {
                   isSelected={showOnlyWithUpdates}
                   onChange={setShowOnlyWithUpdates}
                 >
-                  Show only clusters with updates available
+                  {t('virtualClusterViewer.filters.showOnlyWithUpdates')}
                 </Checkbox>
               </Flex>
             </Grid.Item>
@@ -777,20 +805,23 @@ export const VirtualClusterViewerPage = () => {
                   }}
                 >
                   <TooltipTrigger>
-                    <ToggleButton id="cards" aria-label="card view">
+                    <ToggleButton id="cards" aria-label={t('virtualClusterViewer.toolbar.cardViewAriaLabel')}>
                       <RiLayoutGridLine size={16} />
                     </ToggleButton>
-                    <Tooltip>Card View</Tooltip>
+                    <Tooltip>{t('virtualClusterViewer.toolbar.cardView')}</Tooltip>
                   </TooltipTrigger>
                   <TooltipTrigger>
-                    <ToggleButton id="list" aria-label="list view">
+                    <ToggleButton id="list" aria-label={t('virtualClusterViewer.toolbar.listViewAriaLabel')}>
                       <RiListUnordered size={16} />
                     </ToggleButton>
-                    <Tooltip>List View</Tooltip>
+                    <Tooltip>{t('virtualClusterViewer.toolbar.listView')}</Tooltip>
                   </TooltipTrigger>
                 </ToggleButtonGroup>
                 <Text color="secondary">
-                  {rows.length} / {virtualClusters.length}
+                  {t('virtualClusterViewer.toolbar.count', {
+                    filtered: String(rows.length),
+                    total: String(virtualClusters.length),
+                  })}
                 </Text>
                 <Button
                   variant="primary"
@@ -802,17 +833,17 @@ export const VirtualClusterViewerPage = () => {
                     if (href) window.location.href = href;
                   }}
                 >
-                  Create Cluster
+                  {t('virtualClusterViewer.toolbar.createCluster')}
                 </Button>
                 <TooltipTrigger>
                   <ButtonIcon
-                    aria-label="Refresh virtual clusters"
+                    aria-label={t('virtualClusterViewer.toolbar.refresh')}
                     variant="tertiary"
                     size="small"
                     icon={<RiRefreshLine />}
                     onPress={fetchVirtualClusters}
                   />
-                  <Tooltip>Refresh virtual clusters</Tooltip>
+                  <Tooltip>{t('virtualClusterViewer.toolbar.refresh')}</Tooltip>
                 </TooltipTrigger>
               </Flex>
             </Grid.Item>
@@ -823,12 +854,12 @@ export const VirtualClusterViewerPage = () => {
         {rows.length === 0 ? (
           <Box className={styles.emptyState}>
             <Text variant="title-medium" color="secondary" style={{ display: 'block' }}>
-              No virtual clusters found
+              {t('virtualClusterViewer.emptyState.title')}
             </Text>
             <Text color="secondary">
               {virtualClusters.length === 0
-                ? 'You do not have access to any virtual clusters.'
-                : 'No virtual clusters match the selected filters.'}
+                ? t('virtualClusterViewer.emptyState.noAccess')
+                : t('virtualClusterViewer.emptyState.noMatches')}
             </Text>
           </Box>
         ) : virtualClusterDisplay}

@@ -24,9 +24,10 @@ import {
 } from '@backstage/ui';
 import { Progress } from '@backstage/core-components';
 import { RiAddLine, RiCodeLine, RiDeleteBinLine, RiFileTextLine, RiStackLine } from '@remixicon/react';
-import { useApi } from '@backstage/frontend-plugin-api';
+import { useApi, useTranslationRef } from '@backstage/frontend-plugin-api';
 import { spectroCloudApiRef } from '../../../api';
 import { SpectroCloudProfile } from '../../../api/SpectroCloudApi';
+import { spectroCloudTranslationRef } from '../../../translation';
 import { CloudType, ProfileSelection as ProfileSelectionType } from '../types';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus, vs } from 'react-syntax-highlighter/dist/esm/styles/prism';
@@ -60,6 +61,7 @@ export const ProfileSelection = ({
   selectedProfiles,
   onUpdate,
 }: ProfileSelectionProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   const isDark = useThemeMode() === 'dark';
   const spectroCloudApi = useApi(spectroCloudApiRef);
   const [profiles, setProfiles] = useState<SpectroCloudProfile[]>([]);
@@ -103,7 +105,7 @@ export const ProfileSelection = ({
         setProfiles(sortedProfiles);
         setError(undefined);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load profiles');
+        setError(err instanceof Error ? err.message : t('profileSelection.loadError'));
       } finally {
         setLoading(false);
       }
@@ -290,13 +292,13 @@ export const ProfileSelection = ({
       return (
         <Flex align="center" justify="center" p="4">
           <Progress />
-          <Text style={{ marginLeft: 8 }}>Loading pack content...</Text>
+          <Text style={{ marginLeft: 8 }}>{t('profileSelection.loadingPackContent')}</Text>
         </Flex>
       );
     }
 
     if (!content) {
-      return <Text className={styles.noContent}>No content available</Text>;
+      return <Text className={styles.noContent}>{t('profileSelection.noContent')}</Text>;
     }
 
     // Build tabs based on available content
@@ -304,7 +306,7 @@ export const ProfileSelection = ({
 
     if (content.values) {
       tabs.push({
-        label: 'Values',
+        label: t('profileSelection.valuesTab'),
         content: content.values,
         icon: <RiCodeLine size={14} />,
       });
@@ -323,8 +325,8 @@ export const ProfileSelection = ({
         } else {
           // Show placeholder for manifest that will be available post-deployment
           tabs.push({
-            label: `${manifest.name} (post-deploy)`,
-            content: '# Manifest content will be available after cluster deployment',
+            label: t('profileSelection.postDeployManifestLabel', { name: manifest.name }),
+            content: t('profileSelection.postDeployManifestPlaceholder'),
             icon: <RiFileTextLine size={14} />,
           });
         }
@@ -332,7 +334,7 @@ export const ProfileSelection = ({
     }
 
     if (tabs.length === 0) {
-      return <Text className={styles.noContent}>No values or manifests available for this pack</Text>;
+      return <Text className={styles.noContent}>{t('profileSelection.noValuesOrManifests')}</Text>;
     }
 
     const activeIndex = Math.min(activeTab, tabs.length - 1);
@@ -406,12 +408,12 @@ export const ProfileSelection = ({
   return (
     <Box p="4">
       <Text variant="title-small" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
-        Select Cluster Profiles
+        {t('profileSelection.title')}
       </Text>
       <Text variant="body-medium" color="secondary" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
         {!hasClusterOrInfraProfile
-          ? 'First, select a full cluster profile or an infrastructure profile. Then you can add addon profiles.'
-          : 'Add addon profiles to extend your cluster functionality.'}
+          ? t('profileSelection.selectBaseProfileHint')
+          : t('profileSelection.addAddonProfilesHint')}
       </Text>
 
       {selectedProfiles.length > 0 && (
@@ -421,7 +423,7 @@ export const ProfileSelection = ({
               <>
                 <Text variant="body-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
                   <RiStackLine size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                  Packs in this profile ({profile.packs.length})
+                  {t('profileSelection.packsInProfile', { count: profile.packs.length })}
                 </Text>
                 {profile.packs.map((pack: any, idx: number) => {
                   const packKey = `${profile.uid}-${pack.uid || pack.name || idx}`;
@@ -470,7 +472,7 @@ export const ProfileSelection = ({
               </>
             ) : (
               <Text variant="body-small" color="secondary">
-                Expand to load pack details...
+                {t('profileSelection.expandToLoadPacks')}
               </Text>
             );
 
@@ -501,14 +503,14 @@ export const ProfileSelection = ({
                 </Accordion>
                 <TooltipTrigger>
                   <ButtonIcon
-                    aria-label="Remove profile"
+                    aria-label={t('profileSelection.removeProfile')}
                     icon={<RiDeleteBinLine />}
                     size="small"
                     variant="tertiary"
                     style={{ position: 'absolute', top: 'var(--bui-space-2)', right: 'var(--bui-space-2)' }}
                     onPress={() => handleRemoveProfile(index)}
                   />
-                  <Tooltip>Remove profile</Tooltip>
+                  <Tooltip>{t('profileSelection.removeProfile')}</Tooltip>
                 </TooltipTrigger>
               </Box>
             );
@@ -518,19 +520,21 @@ export const ProfileSelection = ({
 
       <Box style={{ marginTop: 'var(--bui-space-4)' }}>
         <Button variant="primary" iconStart={<RiAddLine />} onPress={handleAddProfile}>
-          Add Profile
+          {t('profileSelection.addProfile')}
         </Button>
       </Box>
 
       <Dialog isOpen={dialogOpen} onOpenChange={open => !open && setDialogOpen(false)} width="600px">
         <DialogHeader>
-          {hasClusterOrInfraProfile ? 'Add Addon Profile' : 'Add Base Profile (Cluster or Infrastructure)'}
+          {hasClusterOrInfraProfile
+            ? t('profileSelection.addAddonProfileDialogTitle')
+            : t('profileSelection.addBaseProfileDialogTitle')}
         </DialogHeader>
         <DialogBody>
           <Flex direction="column" gap="4">
             <Combobox
-              label="Profile *"
-              placeholder="Search profiles..."
+              label={t('profileSelection.profileLabel')}
+              placeholder={t('profileSelection.searchProfilesPlaceholder')}
               options={profiles
                 .filter(p => !selectedProfiles.some(sp => sp.uid === p.metadata.uid))
                 .map(p => ({ id: p.metadata.uid, label: p.metadata.name }))}
@@ -547,8 +551,8 @@ export const ProfileSelection = ({
 
             {selectedProfile && selectedProfile.specSummary?.versions && (
               <Combobox
-                label="Version *"
-                placeholder="Search versions..."
+                label={t('profileSelection.versionLabel')}
+                placeholder={t('profileSelection.searchVersionsPlaceholder')}
                 options={selectedProfile.specSummary.versions.map(v => ({ id: v.uid, label: v.version }))}
                 value={selectedVersionUid || null}
                 onChange={key => {
@@ -569,7 +573,9 @@ export const ProfileSelection = ({
               <Box>
                 <Text variant="body-small" weight="bold" style={{ display: 'block', marginBottom: 'var(--bui-space-2)' }}>
                   <RiStackLine size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                  Packs in this profile ({profileDetails.spec?.published?.packs?.length || 0})
+                  {t('profileSelection.packsInProfile', {
+                    count: profileDetails.spec?.published?.packs?.length || 0,
+                  })}
                 </Text>
                 {profileDetails.spec?.published?.packs?.map((pack: any, idx: number) => (
                   <Accordion key={idx} bg="neutral">
@@ -603,7 +609,7 @@ export const ProfileSelection = ({
                             </SyntaxHighlighter>
                           </Box>
                         ) : (
-                          <Text className={styles.noContent}>No custom values</Text>
+                          <Text className={styles.noContent}>{t('profileSelection.noCustomValues')}</Text>
                         )}
                       </Box>
                     </AccordionPanel>
@@ -614,13 +620,13 @@ export const ProfileSelection = ({
           </Flex>
         </DialogBody>
         <DialogFooter>
-          <Button variant="secondary" onPress={() => setDialogOpen(false)}>Cancel</Button>
+          <Button variant="secondary" onPress={() => setDialogOpen(false)}>{t('profileSelection.cancel')}</Button>
           <Button
             variant="primary"
             onPress={handleConfirmAdd}
             isDisabled={!selectedProfile || !selectedVersionUid}
           >
-            Add
+            {t('profileSelection.add')}
           </Button>
         </DialogFooter>
       </Dialog>

@@ -25,6 +25,7 @@ import {
 } from './routes';
 import { RiAddCircleFill } from '@remixicon/react';
 import { isSpectroCloudCluster, isSpectroCloudClusterProfile } from './helpers';
+import { spectroCloudTranslationRef } from './translation';
 
 /**
  * Check if entity is a SpectroCloud cluster group
@@ -117,7 +118,9 @@ export const spectroCloudKubernetesResourcesTab = EntityContentBlueprint.make({
   params: {
     filter: isSpectroCloudCluster,
     path: '/kubernetes-resources',
-    title: 'Kubernetes Resources',
+    title: spectroCloudTranslationRef(
+      'entityContent.kubernetesResources.title',
+    ),
     loader: () =>
       import('./components/KubernetesResources').then(m => (
         <m.KubernetesResourcesPage />
@@ -132,7 +135,9 @@ export const spectroCloudClusterGroupSettingsTab = EntityContentBlueprint.make({
   params: {
     filter: isSpectroCloudClusterGroup,
     path: '/cluster-group-settings',
-    title: 'Settings',
+    title: spectroCloudTranslationRef(
+      'entityContent.clusterGroupSettings.title',
+    ),
     loader: () =>
       import('./components/ClusterGroupSettings').then(m => (
         <m.ClusterGroupSettingsTab />
@@ -145,7 +150,7 @@ export const spectroCloudClusterGroupSettingsTab = EntityContentBlueprint.make({
 export const spectroCloudClusterDeploymentPage = PageBlueprint.make({
   name: 'spectrocloud.cluster-deployment',
   params: {
-    title: 'Deploy Cluster',
+    title: spectroCloudTranslationRef('pages.clusterDeployment.title'),
     icon: <RiAddCircleFill />,
     path: '/spectrocloud/deploy',
     routeRef: clusterDeploymentRouteRef,
@@ -161,7 +166,7 @@ export const spectroCloudClusterDeploymentPage = PageBlueprint.make({
 export const spectroCloudClusterViewerPage = PageBlueprint.make({
   name: 'spectrocloud.cluster-viewer',
   params: {
-    title: 'View Clusters',
+    title: spectroCloudTranslationRef('pages.clusterViewer.title'),
     icon: <SiKubernetes />,
     path: '/spectrocloud/clusters',
     routeRef: clusterViewerRouteRef,
@@ -175,7 +180,7 @@ export const spectroCloudClusterViewerPage = PageBlueprint.make({
 export const spectroCloudVirtualClusterViewerPage = PageBlueprint.make({
   name: 'spectrocloud.virtual-cluster-viewer',
   params: {
-    title: 'View Virtual Clusters',
+    title: spectroCloudTranslationRef('pages.virtualClusterViewer.title'),
     icon: <SiKubernetes />,
     path: '/spectrocloud/virtualclusters',
     routeRef: virtualClusterViewerRouteRef,

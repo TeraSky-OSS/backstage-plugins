@@ -1,8 +1,10 @@
 // React import not needed for JSX in React 17+
 import { Box, Card, Grid, Text } from '@backstage/ui';
 import { RiCloudLine } from '@remixicon/react';
-import { CloudType, CLOUD_TYPE_LABELS, CLOUD_TYPE_DESCRIPTIONS } from '../types';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { CloudType } from '../types';
 import styles from './CloudTypeSelection.module.css';
+import { spectroCloudTranslationRef } from '../../../translation';
 
 interface CloudTypeSelectionProps {
   selectedCloudType?: CloudType;
@@ -16,14 +18,15 @@ export const CloudTypeSelection = ({
   selectedCloudType,
   onSelect,
 }: CloudTypeSelectionProps) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
   return (
     <Box p="4">
       <Text variant="title-medium" weight="bold" as="div">
-        Select Cloud Platform
+        {t('cloudTypeSelection.title')}
       </Text>
       <Box mt="1" mb="4">
         <Text variant="body-small" color="secondary">
-          Choose the cloud platform where you want to deploy your Kubernetes cluster
+          {t('cloudTypeSelection.description')}
         </Text>
       </Box>
 
@@ -32,7 +35,7 @@ export const CloudTypeSelection = ({
           <Grid.Item colSpan={{ initial: '12', sm: '6', md: '4' }} key={cloudType}>
             <Card
               onPress={() => onSelect(cloudType)}
-              label={CLOUD_TYPE_LABELS[cloudType]}
+              label={t(`cloudTypeSelection.cloudTypes.${cloudType}.label` as const)}
               className={`${styles.card} ${
                 selectedCloudType === cloudType ? styles.selectedCard : ''
               }`}
@@ -40,10 +43,10 @@ export const CloudTypeSelection = ({
               <Box className={styles.cardContent}>
                 <RiCloudLine size={64} className={styles.icon} />
                 <Text variant="title-small" weight="bold" as="div">
-                  {CLOUD_TYPE_LABELS[cloudType]}
+                  {t(`cloudTypeSelection.cloudTypes.${cloudType}.label` as const)}
                 </Text>
                 <Text variant="body-small" color="secondary" as="div">
-                  {CLOUD_TYPE_DESCRIPTIONS[cloudType]}
+                  {t(`cloudTypeSelection.cloudTypes.${cloudType}.description` as const)}
                 </Text>
               </Box>
             </Card>

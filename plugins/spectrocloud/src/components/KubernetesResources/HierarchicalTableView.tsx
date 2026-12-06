@@ -8,11 +8,14 @@ import {
 } from '@backstage/core-components';
 import { RiArrowDownSLine, RiArrowRightSLine, RiExternalLinkLine } from '@remixicon/react';
 import { Entity } from '@backstage/catalog-model';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   buildHierarchy,
   hierarchyToTableRows,
+  useCategoryLabel,
 } from './utils';
 import styles from './KubernetesResources.module.css';
+import { spectroCloudTranslationRef } from '../../translation';
 
 interface HierarchicalTableViewProps {
   entities: Entity[];
@@ -33,6 +36,8 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
   entities,
   annotationPrefix,
 }) => {
+  const { t } = useTranslationRef(spectroCloudTranslationRef);
+  const getCategoryLabel = useCategoryLabel();
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   // Build hierarchy and convert to table rows
@@ -73,10 +78,10 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
     return (
       <Box className={styles.emptyState}>
         <Text variant="title-small" weight="bold">
-          No resources found
+          {t('kubernetesResources.empty.title')}
         </Text>
         <Text color="secondary">
-          No Kubernetes resources are associated with this cluster.
+          {t('kubernetesResources.empty.description')}
         </Text>
       </Box>
     );
@@ -88,13 +93,13 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
         <thead>
           <tr>
             <th className={`${styles.tableHeaderCell} ${styles.expandCell}`} />
-            <th className={styles.tableHeaderCell}>Name</th>
-            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Kubernetes Kind</th>
-            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Category</th>
-            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Entity Kind</th>
-            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Owner</th>
-            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Status</th>
-            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>Actions</th>
+            <th className={styles.tableHeaderCell}>{t('kubernetesResources.columns.name')}</th>
+            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.kubernetesKind')}</th>
+            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.category')}</th>
+            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.entityKind')}</th>
+            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.owner')}</th>
+            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.status')}</th>
+            <th className={`${styles.tableHeaderCell} ${styles.tableCellCenter}`}>{t('kubernetesResources.columns.actions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -114,7 +119,11 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
                     <ButtonIcon
                       size="small"
                       variant="tertiary"
-                      aria-label={isExpanded ? 'Collapse row' : 'Expand row'}
+                      aria-label={
+                        isExpanded
+                          ? t('kubernetesResources.hierarchicalView.collapseRow')
+                          : t('kubernetesResources.hierarchicalView.expandRow')
+                      }
                       icon={isExpanded ? <RiArrowDownSLine /> : <RiArrowRightSLine />}
                       onPress={() => toggleRowExpansion(row.id)}
                     />
@@ -143,7 +152,7 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
                 {/* Category */}
                 <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
                   <Badge size="small" style={{ color: getCategoryColor(row.category) }}>
-                    {row.category}
+                    {getCategoryLabel(row.category)}
                   </Badge>
                 </td>
 
@@ -174,7 +183,7 @@ export const HierarchicalTableView: React.FC<HierarchicalTableViewProps> = ({
                     href={`/catalog/${row.entity.metadata.namespace || 'default'}/${row.entityKind.toLowerCase()}/${row.entity.metadata.name}`}
                     onClick={(e: React.MouseEvent) => e.stopPropagation()}
                   >
-                      View
+                      {t('kubernetesResources.view')}
                   </ButtonLink>
                 </td>
               </tr>
