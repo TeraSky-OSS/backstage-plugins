@@ -2661,6 +2661,7 @@ export class KubernetesEntityProvider implements EntityProvider {
   private eventsDuringRun: DeltaEvent[] | null = null;
   private readonly forbiddenTracker: ForbiddenClusterTracker;
   private readonly rgdInstanceForbiddenTracker: ForbiddenClusterTracker;
+  private readonly crdMappingForbiddenTracker: ForbiddenClusterTracker;
   private readonly orphanGraceRuns: number;
 
   constructor(
@@ -2677,6 +2678,7 @@ export class KubernetesEntityProvider implements EntityProvider {
     ) ?? 3;
     this.forbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.rgdInstanceForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
+    this.crdMappingForbiddenTracker = new ForbiddenClusterTracker(forbiddenGraceRuns(config));
     this.logger = {
       silent: true,
       format: undefined,
@@ -2714,25 +2716,41 @@ export class KubernetesEntityProvider implements EntityProvider {
   private readonly knownClustersKey = 'k8s-ingestor:known-clusters';
   private readonly pendingFullSyncKey = 'k8s-ingestor:full-sync-pending';
 
+  // Without a CacheService the state lives in memory, so it survives between
+  // runs (orphan grace periods, deltas) but not across restarts.
+  private readonly stateInMemory = new Map<string, unknown>();
+  private async stateGet<T>(key: string): Promise<T | undefined> {
+    if (this.cache) return (await this.cache.get(key)) as T | undefined;
+    return this.stateInMemory.get(key) as T | undefined;
+  }
+  private async stateSet(key: string, value: unknown): Promise<void> {
+    if (this.cache) await this.cache.set(key, value as any);
+    else this.stateInMemory.set(key, value);
+  }
+  private async stateDelete(key: string): Promise<void> {
+    if (this.cache) await this.cache.delete(key);
+    else this.stateInMemory.delete(key);
+  }
+
   private async readClusterRefs(cluster: string): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.clusterRefsKey(cluster));
+    const stored = await this.stateGet<string[]>(this.clusterRefsKey(cluster));
     return new Set(stored ?? []);
   }
   private async writeClusterRefs(cluster: string, refs: Set<string>): Promise<void> {
-    await this.cache?.set(this.clusterRefsKey(cluster), [...refs]);
+    await this.stateSet(this.clusterRefsKey(cluster), [...refs]);
   }
   private async readMisses(cluster: string): Promise<number> {
-    return (await this.cache?.get<number>(this.clusterMissesKey(cluster))) ?? 0;
+    return (await this.stateGet<number>(this.clusterMissesKey(cluster))) ?? 0;
   }
   private async writeMisses(cluster: string, n: number): Promise<void> {
-    await this.cache?.set(this.clusterMissesKey(cluster), n);
+    await this.stateSet(this.clusterMissesKey(cluster), n);
   }
   private async clearCluster(cluster: string): Promise<void> {
-    await this.cache?.delete(this.clusterRefsKey(cluster));
-    await this.cache?.delete(this.clusterMissesKey(cluster));
+    await this.stateDelete(this.clusterRefsKey(cluster));
+    await this.stateDelete(this.clusterMissesKey(cluster));
   }
   private async readKnownClusters(): Promise<Set<string>> {
-    const stored = await this.cache?.get<string[]>(this.knownClustersKey);
+    const stored = await this.stateGet<string[]>(this.knownClustersKey);
     return new Set(stored ?? []);
   }
   /**
@@ -2742,20 +2760,50 @@ export class KubernetesEntityProvider implements EntityProvider {
    * happened meanwhile cannot be computed as a delta.
    */
   private async isRefCacheCold(): Promise<boolean> {
-    if (!this.cache) return true;
-    return (await this.cache.get<string[]>(this.knownClustersKey)) === undefined;
+    return (await this.stateGet<string[]>(this.knownClustersKey)) === undefined;
   }
   private async isFullSyncPersistedAsPending(): Promise<boolean> {
-    return (await this.cache?.get<boolean>(this.pendingFullSyncKey)) === true;
+    return (await this.stateGet<boolean>(this.pendingFullSyncKey)) === true;
   }
+  /**
+   * Never throws: the in-memory flag is authoritative for this process, and a
+   * failed write only loses the marker for other replicas or a restart. The
+   * run must carry on (event replay, orphan checks) whatever the cache does.
+   */
   private async setFullSyncPending(pending: boolean): Promise<void> {
     this.pendingFullSync = pending;
-    if (!this.cache) return;
-    if (pending) await this.cache.set(this.pendingFullSyncKey, true);
-    else await this.cache.delete(this.pendingFullSyncKey);
+    try {
+      if (pending) await this.stateSet(this.pendingFullSyncKey, true);
+      else await this.stateDelete(this.pendingFullSyncKey);
+    } catch (error) {
+      this.logger.warn(`Failed to persist the pending full sync marker: ${error}`);
+    }
   }
   private async writeKnownClusters(clusters: Set<string>): Promise<void> {
-    await this.cache?.set(this.knownClustersKey, [...clusters]);
+    await this.stateSet(this.knownClustersKey, [...clusters]);
+  }
+
+  /**
+   * The resource fetcher for one run, with cluster discovery done once: every
+   * read in the run (XRDs, RGDs, CRD mapping, the cluster list) then covers the
+   * same clusters, so a cluster added mid-run cannot be active but missing
+   * from discovery, which would make its entities look deleted.
+   */
+  private runScopedFetcher(): DefaultKubernetesResourceFetcher {
+    const target = this.resourceFetcher;
+    let clusters: Promise<string[]> | undefined;
+    return new Proxy(target, {
+      get(t, prop) {
+        if (prop === 'getClusters') {
+          return () => {
+            clusters ??= t.getClusters();
+            return clusters;
+          };
+        }
+        const value = Reflect.get(t, prop, t);
+        return typeof value === 'function' ? value.bind(t) : value;
+      },
+    });
   }
 
   private validateEntityName(entity: Entity): boolean {
@@ -2959,8 +3007,9 @@ export class KubernetesEntityProvider implements EntityProvider {
         return;
       }
 
+      const fetcher = this.runScopedFetcher();
       const kubernetesDataProvider = new KubernetesDataProvider(
-        this.resourceFetcher,
+        fetcher,
         this.config,
         this.logger,
         this.resourceFilters,
@@ -2976,7 +3025,7 @@ export class KubernetesEntityProvider implements EntityProvider {
 
       if (isCrossplaneEnabled) {
         const xrdDataProvider = new XRDDataProvider(
-          this.resourceFetcher,
+          fetcher,
           this.config,
           this.logger,
         );
@@ -2987,7 +3036,7 @@ export class KubernetesEntityProvider implements EntityProvider {
 
       if (isKROEnabled) {
         const rgdDataProvider = new RGDDataProvider(
-          this.resourceFetcher,
+          fetcher,
           this.config,
           this.logger,
         );
@@ -3018,17 +3067,25 @@ export class KubernetesEntityProvider implements EntityProvider {
       const mappingForbidden = isCrossplaneEnabled ? crdMappingResult.forbiddenClusters : [];
       const mappingComplete = !isCrossplaneEnabled || crdMappingResult.complete;
 
-      // A 403 counts as unread until it has lasted for the grace period.
-      const forbidden = this.forbiddenTracker.record(
-        new Set([...workloadTypes.forbiddenClusters, ...mappingForbidden]),
-      );
+      // A 403 counts as unread until it has lasted for the grace period. Each
+      // read has its own streak, so one read's 403s cannot use up another's.
+      const forbidden = this.forbiddenTracker.record(workloadTypes.forbiddenClusters);
+      const mappingDenied = this.crdMappingForbiddenTracker.record(mappingForbidden);
       for (const cluster of forbidden.accepted) {
         this.logger.warn(
-          `Cluster ${cluster} has answered 403 for XRD or CRD reads for several runs; treating it as having none.`,
+          `Cluster ${cluster} has answered 403 for XRD reads for several runs; treating it as having none.`,
+        );
+      }
+      for (const cluster of mappingDenied.accepted) {
+        this.logger.warn(
+          `Cluster ${cluster} has answered 403 for the CRD mapping read for several runs; treating it as having none.`,
         );
       }
       const workloadTypesComplete =
-        workloadTypes.complete && mappingComplete && forbidden.withinGrace.length === 0;
+        workloadTypes.complete &&
+        mappingComplete &&
+        forbidden.withinGrace.length === 0 &&
+        mappingDenied.withinGrace.length === 0;
 
       // Cache lookups for delta (event-bus) updates
       this.cachedCompositeKindLookup = compositeKindLookup;
@@ -3044,7 +3101,7 @@ export class KubernetesEntityProvider implements EntityProvider {
         activeClusters = allowedClusters;
       } else {
         try {
-          activeClusters = await this.resourceFetcher.getClusters();
+          activeClusters = await fetcher.getClusters();
         } catch (error) {
           this.logger.error('Failed to discover clusters', error instanceof Error ? error : { error: String(error) });
           activeClusters = [];
@@ -3071,13 +3128,12 @@ export class KubernetesEntityProvider implements EntityProvider {
         const counts = { k8s: 0, claims: 0, composites: 0, kro: 0 };
         // Whether this cluster's own reads were complete (see the KRO 403 below).
         let clusterComplete = workloadTypesComplete;
-        try {
-          const fetchStatus = { rgdForbidden: false };
-          const resources = await kubernetesDataProvider.fetchForCluster(
-            clusterName, baseWorkloadTypes, fetchStatus,
-          );
-          // A 403 listing RGDs hides that cluster's KRO instance kinds; give it
-          // the same grace period as the other 403s before accepting it.
+        const fetchStatus = { rgdForbidden: false };
+        // A 403 listing RGDs hides that cluster's KRO instance kinds; give it
+        // the same grace period as the other 403s before accepting it. Recorded
+        // whether or not the rest of the fetch succeeds: a run that read RGDs
+        // fine, or never got to them, breaks the streak of 403s.
+        const recordRgdOutcome = () => {
           const rgdState = this.rgdInstanceForbiddenTracker.recordCluster(
             clusterName, fetchStatus.rgdForbidden,
           );
@@ -3086,6 +3142,16 @@ export class KubernetesEntityProvider implements EntityProvider {
             this.logger.warn(
               `Cluster ${clusterName} has answered 403 for KRO RGD reads for several runs; treating it as having none.`,
             );
+          }
+        };
+        try {
+          let resources: any[];
+          try {
+            resources = await kubernetesDataProvider.fetchForCluster(
+              clusterName, baseWorkloadTypes, fetchStatus,
+            );
+          } finally {
+            recordRgdOutcome();
           }
           const translatedEntities: Entity[] = [];
           for (const k8s of resources) {
@@ -3216,11 +3282,14 @@ export class KubernetesEntityProvider implements EntityProvider {
       // snapshot; re-apply them so the snapshot writes above do not undo them.
       // Re-applying re-reads the resource (or removes it again), so replaying
       // an event that landed after a write is harmless.
-      const events = this.eventsDuringRun ?? [];
-      this.eventsDuringRun = null;
-      if (events.length > 0) {
+      // The buffer is taken under the lock: an event still waiting for the lock
+      // (e.g. queued behind the full mutation) runs first and is recorded, so
+      // the replay keeps every event in order and cannot undo a newer one.
+      {
         const lock = this.acquireMutationLock();
         await lock.promise;
+        const events = this.eventsDuringRun ?? [];
+        this.eventsDuringRun = null;
         try {
           for (const event of events) {
             try {

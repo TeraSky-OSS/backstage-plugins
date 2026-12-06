@@ -62,6 +62,7 @@ describe('KubernetesEntityProvider delta sync', () => {
   let clusterResources: Record<string, Array<{ name: string; owner: string }> | Error>;
   let clusters: string[] | Error;
   let workloadTypesComplete: boolean;
+  let xrdForbidden: string[];
 
   function makeProvider(cache?: ReturnType<typeof makeCache>) {
     const fetcher = {
@@ -72,7 +73,7 @@ describe('KubernetesEntityProvider delta sync', () => {
     };
     jest
       .spyOn(KubernetesDataProvider.prototype, 'buildBaseWorkloadTypesWithStatus')
-      .mockImplementation(async () => ({ types: [], complete: workloadTypesComplete, forbiddenClusters: [] }));
+      .mockImplementation(async () => ({ types: [], complete: workloadTypesComplete, forbiddenClusters: xrdForbidden }));
     jest
       .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
       .mockImplementation(async (clusterName: string) => {
@@ -100,6 +101,7 @@ describe('KubernetesEntityProvider delta sync', () => {
 
   beforeEach(() => {
     workloadTypesComplete = true;
+    xrdForbidden = [];
     clusters = ['c1', 'c2'];
     clusterResources = {
       c1: [{ name: 'demo', owner: 'team-a' }],
@@ -177,6 +179,148 @@ describe('KubernetesEntityProvider delta sync', () => {
       const removed = connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? []);
       expect(removed.map((r: any) => r.entity.metadata.name)).toEqual(['demo']);
     });
+  });
+
+  // Runs the provider once with c2's fetch held until `during` has run.
+  async function runWithEventDuringFetch(
+    provider: any,
+    during: () => Promise<void>,
+  ): Promise<void> {
+    let releaseC2!: () => void;
+    const c2Gate = new Promise<void>(resolve => {
+      releaseC2 = resolve;
+    });
+    const fetchSpy = jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster');
+    const original = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (clusterName: string, ...rest: any[]) => {
+      if (clusterName === 'c2') await c2Gate;
+      return (original as any)(clusterName, ...rest);
+    });
+    const running = provider.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await during();
+    releaseC2();
+    await running;
+    fetchSpy.mockImplementation(original as any);
+  }
+
+  const deleteDemo = { action: 'delete', apiVersion: 'apps/v1', kind: 'Deployment', name: 'demo', namespace: 'default', clusterName: 'c1' };
+
+  it('keeps separate 403 streaks for XRD reads and the CRD mapping', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    (provider as any).config = new ConfigReader({
+      kubernetesIngestor: { components: { enabled: true }, crossplane: { enabled: true }, kro: { enabled: false } },
+    });
+    jest.spyOn(XRDDataProvider.prototype, 'fetchXRDObjectsWithStatus')
+      .mockResolvedValue({ objects: [], complete: true, forbiddenClusters: [] });
+    let mappingForbidden: string[] = [];
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchCRDMappingWithStatus')
+      .mockImplementation(async () => ({ mapping: {}, complete: true, forbiddenClusters: mappingForbidden }));
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: full sync
+
+    clusterResources.c1 = []; // looks deleted
+    mappingForbidden = ['c1'];
+    await provider.run(); // mapping 403 run 1
+    await provider.run(); // mapping 403 run 2
+    mappingForbidden = [];
+    xrdForbidden = ['c1'];
+    connection.applyMutation.mockClear();
+    await provider.run(); // first XRD 403: a new streak, still within grace
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+  });
+
+  it('breaks a KRO RGD 403 streak when a run reads RGDs fine but fails later', async () => {
+    const { provider, connection } = makeProvider(makeCache());
+    let mode: 'ok' | 'forbidden' | 'later-failure' = 'ok';
+    jest
+      .spyOn(KubernetesDataProvider.prototype, 'fetchForCluster')
+      .mockImplementation(async (clusterName: string, _types: any, status?: { rgdForbidden: boolean }) => {
+        if (clusterName === 'c1' && mode === 'forbidden' && status) status.rgdForbidden = true;
+        if (clusterName === 'c1' && mode === 'later-failure') throw new Error('deployments: 503');
+        return ((clusterResources[clusterName] as any[]) ?? []).map(x => ({ ...x, clusterName }));
+      });
+    await provider.connect(connection as any);
+    await provider.run(); // cold and complete: full sync
+
+    clusterResources.c1 = [];
+    mode = 'forbidden';
+    await provider.run(); // 403 run 1
+    await provider.run(); // 403 run 2
+    mode = 'later-failure'; // RGDs read fine, then the Deployment list fails
+    await provider.run();
+    mode = 'forbidden';
+    connection.applyMutation.mockClear();
+    await provider.run(); // first 403 of a new streak: nothing removed
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+  });
+
+  it('keeps known clusters and refs in memory when no cache is supplied', async () => {
+    const { provider, connection } = makeProvider(undefined);
+    await provider.connect(connection as any);
+    await provider.run(); // first run: full sync
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toEqual(['delta', 'delta', 'full']);
+
+    clusters = ['c1']; // c2 missing from one discovery
+    connection.applyMutation.mockClear();
+    await provider.run();
+    const types = connection.applyMutation.mock.calls.map(c => c[0].type);
+    expect(types).not.toContain('full');
+    expect(connection.applyMutation.mock.calls.flatMap(c => c[0].removed ?? [])).toEqual([]);
+  });
+
+  it('replays events even when persisting the pending full sync marker fails', async () => {
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    cache.store.delete('k8s-ingestor:known-clusters'); // cold again: this run full-syncs
+    const set = cache.set.getMockImplementation()!;
+    cache.set.mockImplementation(async (key: string, value: unknown) => {
+      if (key === 'k8s-ingestor:full-sync-pending') throw new Error('cache down');
+      return set(key, value);
+    });
+    cache.delete.mockImplementation(async () => {
+      throw new Error('cache down');
+    });
+
+    const inner = jest.spyOn(provider as any, 'deltaUpdateInner').mockResolvedValue(undefined);
+    await runWithEventDuringFetch(provider, () => provider.deltaUpdate(deleteDemo as any));
+    expect(connection.applyMutation.mock.calls.map(c => c[0].type)).toContain('full');
+    expect(inner).toHaveBeenCalledTimes(2); // live, then replayed after the full mutation
+  });
+
+  it('keeps an upsert queued behind the full mutation ahead of an older replayed delete', async () => {
+    const cache = makeCache();
+    const { provider, connection } = makeProvider(cache);
+    await provider.connect(connection as any);
+    await provider.run();
+    cache.store.delete('k8s-ingestor:known-clusters'); // cold again: this run full-syncs
+
+    // A tiny catalog, so the test checks the final state rather than calls.
+    const catalog = new Set<string>(['demo', 'other']);
+    let queued: Promise<void> | undefined;
+    connection.applyMutation.mockImplementation(async (m: any) => {
+      if (m.type === 'full') {
+        catalog.clear();
+        m.entities.forEach((e: any) => catalog.add(e.entity.metadata.name));
+        // The resource is recreated while the full mutation holds the lock.
+        queued = provider.deltaUpdate({ ...deleteDemo, action: 'upsert' } as any);
+        return;
+      }
+      m.added.forEach((e: any) => catalog.add(e.entity.metadata.name));
+      m.removed.forEach((e: any) => catalog.delete(e.entity.metadata.name));
+    });
+    jest.spyOn(provider as any, 'deltaUpdateInner').mockImplementation(async (event: any) => {
+      await (provider as any).applyDeltaMutation(
+        event.action === 'delete' ? [] : [component(event.name, 'team-a')],
+        event.action === 'delete' ? [component(event.name, 'team-a')] : [],
+      );
+    });
+
+    await runWithEventDuringFetch(provider, () => provider.deltaUpdate(deleteDemo as any));
+    await queued;
+    expect([...catalog].sort()).toEqual(['demo', 'other']);
   });
 
   it('removes nothing from a cluster while its KRO RGD 403 is within the grace period', async () => {
@@ -442,30 +586,6 @@ describe('KubernetesEntityProvider delta sync', () => {
     expect(order).toEqual(['delta', 'event', 'delta', 'full', 'event']);
   });
 
-  // Runs the provider once with c2's fetch held until `during` has run.
-  async function runWithEventDuringFetch(
-    provider: any,
-    during: () => Promise<void>,
-  ): Promise<void> {
-    let releaseC2!: () => void;
-    const c2Gate = new Promise<void>(resolve => {
-      releaseC2 = resolve;
-    });
-    const fetchSpy = jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster');
-    const original = fetchSpy.getMockImplementation()!;
-    fetchSpy.mockImplementation(async (clusterName: string, ...rest: any[]) => {
-      if (clusterName === 'c2') await c2Gate;
-      return (original as any)(clusterName, ...rest);
-    });
-    const running = provider.run();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    await during();
-    releaseC2();
-    await running;
-    fetchSpy.mockImplementation(original as any);
-  }
-
-  const deleteDemo = { action: 'delete', apiVersion: 'apps/v1', kind: 'Deployment', name: 'demo', namespace: 'default', clusterName: 'c1' };
 
   it('re-applies event updates after the snapshot deltas of a warm run', async () => {
     const { provider, connection } = makeProvider(makeCache());
@@ -955,6 +1075,35 @@ describe('KubernetesEntityProvider XRD discovery', () => {
   });
 });
 
+describe('KubernetesEntityProvider cluster discovery', () => {
+  it('discovers clusters once per run, so every read covers the same clusters', async () => {
+    const fetcher = {
+      // A cluster joins between calls: a second call would see a different list.
+      getClusters: jest.fn()
+        .mockResolvedValueOnce(['c1'])
+        .mockResolvedValue(['c1', 'c2']),
+      fetchResources: jest.fn(async () => []),
+    };
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster').mockResolvedValue([]);
+    const provider = new KubernetesEntityProvider(
+      { run: jest.fn() } as any,
+      logger,
+      new ConfigReader({
+        kubernetesIngestor: { components: { enabled: true }, crossplane: { enabled: true }, kro: { enabled: true } },
+      }),
+      fetcher as any,
+      undefined,
+      makeCache() as any,
+    );
+    await provider.connect({ applyMutation: jest.fn().mockResolvedValue(undefined) } as any);
+    await provider.run();
+    expect(fetcher.getClusters).toHaveBeenCalledTimes(1);
+
+    await provider.run(); // the next run discovers again
+    expect(fetcher.getClusters).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('fetch completeness reporting', () => {
   // One cluster answers, the other fails with the given HTTP status.
   function fetcherFailing(status: number) {
@@ -1055,6 +1204,34 @@ describe('fetch completeness reporting', () => {
       new KubernetesDataProvider(fetcher as any, config, logger).fetchForCluster('c1', [], fetchStatus),
     ).resolves.toEqual(expect.any(Array));
     expect(fetchStatus).toEqual(expected);
+  });
+
+  it('fetchForCluster: a 403 listing RGDs for a labeled workload leaves it out and reports it', async () => {
+    const config = new ConfigReader({
+      kubernetesIngestor: { crossplane: { enabled: false }, kro: { enabled: true } },
+    });
+    const fetcher = {
+      getClusters: jest.fn(async () => ['c1']),
+      fetchResources: jest.fn(async ({ resourcePath }: { resourcePath: string }) => {
+        if (resourcePath.startsWith('kro.run/v1alpha1/resourcegraphdefinitions')) {
+          throw Object.assign(new Error('status 403'), { statusCode: 403 });
+        }
+        if (resourcePath.includes('webs')) {
+          return [{
+            apiVersion: 'kro.run/v1alpha1',
+            kind: 'Web',
+            metadata: { name: 'w1', namespace: 'default', labels: { 'kro.run/resource-graph-definition-id': 'web' } },
+          }];
+        }
+        return [];
+      }),
+    };
+    const fetchStatus = { rgdForbidden: false };
+    const objects = await new KubernetesDataProvider(fetcher as any, config, logger).fetchForCluster(
+      'c1', [{ group: 'kro.run', apiVersion: 'v1alpha1', plural: 'webs' }], fetchStatus,
+    );
+    expect(objects.find((o: any) => o.metadata?.name === 'w1')).toBeUndefined();
+    expect(fetchStatus.rgdForbidden).toBe(true);
   });
 
   it('fetchForCluster: any other error listing KRO RGDs fails the cluster', async () => {

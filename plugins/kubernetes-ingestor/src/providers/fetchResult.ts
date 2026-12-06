@@ -21,7 +21,8 @@ export function isForbidden(error: unknown): boolean {
 /**
  * Tells a lasting 403 from a transient one. A cluster that answers 403 counts
  * as unread (so nothing it held is removed) until it has done so for
- * `graceRuns` consecutive runs; after that the 403 is accepted as the real
+ * `graceRuns` consecutive runs (a run in which the cluster was not read, or
+ * was read without a 403, breaks the streak); after that the 403 is accepted as the real
  * state and the cluster counts as read with nothing to offer. Without this, a
  * permanently forbidden cluster would block cleanup for every cluster.
  */
@@ -54,6 +55,9 @@ export class ForbiddenClusterTracker {
   /**
    * Per-cluster variant of `record`, for reads made inside each cluster's own
    * fetch. Call it once per cluster per run, with whether that read was a 403.
+   * Pass `false` for a run where the read was not reached (e.g. an earlier
+   * read failed): only consecutive runs that answered 403 count towards the
+   * grace period, so an unread run breaks the streak.
    */
   recordCluster(cluster: string, forbidden: boolean): 'ok' | 'withinGrace' | 'accepted' {
     if (!forbidden) {

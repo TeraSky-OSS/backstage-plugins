@@ -372,10 +372,20 @@ export class KubernetesDataProvider {
 
       if (isKROEnabled && resource.metadata?.labels?.['kro.run/resource-graph-definition-id']) {
         const rgdId = resource.metadata.labels['kro.run/resource-graph-definition-id'];
-        const rgds = await this.resourceFetcher.fetchResources({
-          clusterName,
-          resourcePath: 'kro.run/v1alpha1/resourcegraphdefinitions',
-        });
+        let rgds: unknown[];
+        try {
+          rgds = await this.resourceFetcher.fetchResources({
+            clusterName,
+            resourcePath: 'kro.run/v1alpha1/resourcegraphdefinitions',
+          });
+        } catch (error) {
+          if (!isForbidden(error)) throw error;
+          // Without the RGD this resource would be translated as a plain
+          // workload, overwriting its KRO entity. Leave it out: the caller's
+          // 403 grace period keeps the existing entity until the 403 is accepted.
+          if (status) status.rgdForbidden = true;
+          return undefined;
+        }
 
         const rgd = (rgds as any[]).find((r: any) => r.metadata?.uid === rgdId);
         if (!rgd) {
