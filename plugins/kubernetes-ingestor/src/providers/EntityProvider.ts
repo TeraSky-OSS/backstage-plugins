@@ -3071,7 +3071,9 @@ export class KubernetesEntityProvider implements EntityProvider {
         );
         const rgdLookupResult = await rgdDataProvider.buildRGDLookupWithStatus();
         // Same as the composite lookup: keep the kinds of the last complete read.
-        rgdLookupComplete = rgdLookupResult.complete;
+        // A 403 hides that cluster's RGD kinds too, as for the XRD lookup.
+        rgdLookupComplete =
+          rgdLookupResult.complete && rgdLookupResult.forbiddenClusters.length === 0;
         if (rgdLookupComplete) {
           this.lastCompleteRgdLookup = rgdLookupResult.lookup;
           rgdLookup = rgdLookupResult.lookup;

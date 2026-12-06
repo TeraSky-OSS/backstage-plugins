@@ -1269,6 +1269,25 @@ describe('KubernetesEntityProvider with an incomplete XR/KRO kind lookup', () =>
     expect(emitted(connection)).toContain('db-plain');
   });
 
+  it('treats an RGD lookup with a forbidden cluster as incomplete', async () => {
+    const { provider, connection } = makeXrProvider();
+    (provider as any).config = new ConfigReader({
+      kubernetesIngestor: { components: { enabled: true }, crossplane: { enabled: false }, kro: { enabled: true } },
+    });
+    jest.spyOn(RGDDataProvider.prototype, 'buildRGDLookupWithStatus')
+      .mockResolvedValue({ lookup: {}, complete: true, forbiddenClusters: ['c2'] });
+    const instance = {
+      apiVersion: 'example.com/v1', kind: 'Web', clusterName: 'c1',
+      metadata: { name: 'w1', namespace: 'default', labels: { 'kro.run/resource-graph-definition-id': 'web' } },
+      kroData: { rgd: {}, crd: {} },
+    };
+    jest.spyOn(KubernetesDataProvider.prototype, 'fetchForCluster').mockResolvedValue([instance]);
+    await provider.connect(connection as any);
+    await provider.run();
+    // Not re-emitted as an ordinary entity: skipped until the lookup is complete.
+    expect(emitted(connection)).toEqual([]);
+  });
+
   it('skips a confirmed KRO instance whose kind is missing from an incomplete RGD lookup', async () => {
     const { provider } = makeXrProvider();
     jest.spyOn(provider as any, 'translateKROInstanceToEntity').mockResolvedValue([component('w1-kro', 'team-a')]);

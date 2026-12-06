@@ -165,12 +165,20 @@ export class RGDDataProvider {
 
   /**
    * The RGD instance-kind lookup, plus whether every cluster's RGDs were read
-   * (a 403 counts as read: that cluster has none). A partial lookup misses
-   * the kinds of RGDs that exist only on an unread cluster.
+   * and which clusters answered 403. A partial lookup misses the kinds of
+   * RGDs that exist only on an unread or forbidden cluster.
    */
-  async buildRGDLookupWithStatus(): Promise<{ lookup: Record<string, any>; complete: boolean }> {
+  async buildRGDLookupWithStatus(): Promise<{
+    lookup: Record<string, any>;
+    complete: boolean;
+    forbiddenClusters: string[];
+  }> {
     const result = await this.fetchRGDObjectsWithStatus();
-    return { lookup: this.lookupFromRGDs(result.objects), complete: result.complete };
+    return {
+      lookup: this.lookupFromRGDs(result.objects),
+      complete: result.complete,
+      forbiddenClusters: result.forbiddenClusters,
+    };
   }
 
   private lookupFromRGDs(rgds: any[]): Record<string, any> {
