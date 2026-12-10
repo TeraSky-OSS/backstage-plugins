@@ -21,7 +21,7 @@
     "lint:all": "backstage-cli repo lint",
     "prettier:check": "prettier --check .",
     "new": "backstage-cli new",
-    "bui:rtl": "node scripts/generate-bui-rtl.mjs"
+    "bui:rtl": "node scripts/generate-bui-rtl.mjs && prettier --write packages/app/src/modules/i18n/bui-rtl.css"
   },
   "backstage": {
     "cli": {

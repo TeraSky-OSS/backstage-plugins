@@ -42,4 +42,14 @@ describe('ConfigAppLanguageApi', () => {
     expect(window.localStorage.getItem('language')).toBe('he');
     expect(() => api.setLanguage('fr')).toThrow(/available languages/);
   });
+
+  it('ignores languages from other tabs that this app does not offer', () => {
+    const api = ConfigAppLanguageApi.create({ availableLanguages: ['en'] });
+    const dispatch = () =>
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'language', newValue: 'he' }),
+      );
+    expect(dispatch).not.toThrow();
+    expect(api.getLanguage().language).toBe('en');
+  });
 });

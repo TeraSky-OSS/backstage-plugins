@@ -8,8 +8,16 @@ import rtlPlugin from 'stylis-plugin-rtl';
 import { UnifiedTheme, UnifiedThemeProvider } from '@backstage/theme';
 import { languageDirection, useAppLanguage } from './locale';
 
-/** JSS with the RTL plugin, for Material UI v4 (core-components, sidebar). */
-const rtlJss = create({ plugins: [...jssPreset().plugins, rtl()] });
+/**
+ * JSS with the RTL plugin, for Material UI v4 (core-components, sidebar).
+ * Used in both directions: Material UI tells the plugin per stylesheet
+ * whether to flip (`flip: theme.direction === 'rtl'`), so it is a no-op for
+ * left-to-right themes.
+ */
+const directionalJss = create({ plugins: [...jssPreset().plugins, rtl()] });
+
+/** Emotion cache for left-to-right Material UI v5 styles. */
+const ltrEmotionCache = createCache({ key: 'ltr', prepend: true });
 
 /** Emotion cache that mirrors Material UI v5 styles. */
 const rtlEmotionCache = createCache({
@@ -32,24 +40,26 @@ export function useDocumentDirection(): 'rtl' | 'ltr' {
 
 /**
  * Outer half of the RTL support: wraps the MUI theme provider so Material UI
- * v4 styles (the sidebar and other core-components) are generated mirrored.
- * Backstage UI and our CSS modules follow `dir` through logical properties.
+ * v4 styles (the sidebar and other core-components) are generated mirrored
+ * when the theme direction is `rtl`. Backstage UI and our CSS modules follow
+ * `dir` through logical properties.
+ *
+ * The provider is always rendered, so switching languages restyles the app
+ * without remounting it (and losing state such as unsaved editor content).
  */
 export const DirectionOuterProvider = ({
   children,
 }: {
   children: ReactNode;
 }) => {
-  const dir = useDocumentDirection();
-  if (dir !== 'rtl') {
-    return <>{children}</>;
-  }
-  return <StylesProvider jss={rtlJss}>{children}</StylesProvider>;
+  useDocumentDirection();
+  return <StylesProvider jss={directionalJss}>{children}</StylesProvider>;
 };
 
 /**
  * Inner half: Material UI v5's `StyledEngineProvider` sets its own emotion
- * cache, so the RTL cache must sit inside the theme provider.
+ * cache, so the direction's cache must sit inside the theme provider. Both
+ * directions render a `CacheProvider`, so switching keeps the tree stable.
  */
 export const DirectionInnerProvider = ({
   children,
@@ -61,10 +71,11 @@ export const DirectionInnerProvider = ({
     () => languageDirection(language) === 'rtl',
     [language],
   );
-  if (!rtlActive) {
-    return <>{children}</>;
-  }
-  return <CacheProvider value={rtlEmotionCache}>{children}</CacheProvider>;
+  return (
+    <CacheProvider value={rtlActive ? rtlEmotionCache : ltrEmotionCache}>
+      {children}
+    </CacheProvider>
+  );
 };
 
 type SidebarPageProps = {
@@ -145,6 +156,7 @@ export const DirectionalThemeProvider = ({
       <DirectionInnerProvider>{children}</DirectionInnerProvider>
     </UnifiedThemeProvider>
   );
-  // Remount on direction change so every stylesheet is generated again.
-  return <DirectionOuterProvider key={dir}>{provider}</DirectionOuterProvider>;
+  // The theme object changes with the direction, so Material UI regenerates
+  // its stylesheets in place; nothing below is remounted.
+  return <DirectionOuterProvider>{provider}</DirectionOuterProvider>;
 };
