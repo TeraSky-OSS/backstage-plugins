@@ -1,0 +1,330 @@
+name: Unit Tests
+
+on:
+  # Only run on direct pushes to main (i.e. post-merge). Pushes to feature/PR branches are covered by the pull_request
+  # trigger below. This avoids spawning a redundant "(push)" run alongside the
+  # "(pull_request)" run for the same commit — which previously got cancelled by
+  # concurrency and showed up as a misleading red/"failing" check on the PR.
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_all:
+        description: 'Run tests for ALL plugins and packages (ignores path filter — use for full sweeps)'
+        required: false
+        default: 'true'
+        type: boolean
+
+concurrency:
+  # One slot per PR (pull_request events) or per branch (direct pushes to
+  # main). cancel-in-progress then supersedes an older in-flight
+  # run when a newer commit arrives, so only the latest commit's checks remain.
+  # Because push no longer fires on PR head branches, there is no push/
+  # pull_request double-run and therefore no cancelled "(push)" checks.
+  group: unit-tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 1. Discover which plugins exist and decide which need to be tested.
+  #
+  # Convention: every directory under plugins/ that contains a package.json is
+  # a testable plugin. The directory name is the canonical plugin identifier
+  # used in the matrix, artifact names, working-directories, and the coverage
+  # table. No hardcoded list — adding a new plugin folder is the only change
+  # required to have it picked up here automatically.
+  # ─────────────────────────────────────────────────────────────────────────────
+  discover-plugins:
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.discover.outputs.plugins }}
+      any: ${{ steps.discover.outputs.any }}
+    steps:
+      # All third-party actions are pinned to immutable commit SHAs (with the
+      # version pretty-name in a trailing comment) per supply-chain best
+      # practice. Bump both the SHA and the comment together when upgrading.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Discover plugins and compute test scope
+        id: discover
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_ALL: ${{ inputs.run_all }}
+          HEAD_SHA: ${{ github.sha }}
+          # Pass both possible base SHAs; bash selects the right one below.
+          # Splitting into two vars avoids a ternary expression which
+          # GitHub Actions rejects in env: scalar values.
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # ── Discover all workspace packages (sorted, reproducible) ───────────
+          # Every directory under plugins/ or packages/ with a package.json.
+          # Entries are repo-relative paths, e.g. plugins/devpod, packages/app.
+          mapfile -t ALL < <(
+            for d in plugins/*/ packages/*/; do
+              [[ -f "${d}package.json" ]] || continue
+              echo "${d%/}"
+            done | sort
+          )
+          echo "All packages discovered: ${ALL[*]}"
+
+          # ── Decide which plugins to test ─────────────────────────────────────
+
+          # Case 1: manual workflow_dispatch — always test everything
+          if [[ "$EVENT" == "workflow_dispatch" && "$RUN_ALL" != "false" ]]; then
+            SELECTED=("${ALL[@]}")
+            echo "Scope: ALL (workflow_dispatch run_all=true)"
+
+          else
+            # Select the correct base SHA for this event type.
+            if [[ "$EVENT" == "pull_request" ]]; then
+              BASE_SHA="$PR_BASE_SHA"
+            else
+              BASE_SHA="$PUSH_BASE_SHA"
+            fi
+
+            # Compute changed files between base and head.
+            # Fallback to HEAD^ when base is unknown (first push to new branch,
+            # orphan, or force-push that cleared history).
+            NULL_SHA="0000000000000000000000000000000000000000"
+            if [[ -n "$BASE_SHA" && "$BASE_SHA" != "$NULL_SHA" ]]; then
+              CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)
+            else
+              CHANGED=$(git diff --name-only "${HEAD_SHA}^" "$HEAD_SHA" 2>/dev/null \
+                        || git ls-files)
+            fi
+
+            # Shared/root files → fan out to every plugin
+            SHARED_RE='^(package\.json|yarn\.lock|tsconfig\.json|\.yarnrc\.yml|\.yarn/releases/.*|\.github/workflows/unit-tests\.yml)$'
+            if echo "$CHANGED" | grep -qE "$SHARED_RE"; then
+              SELECTED=("${ALL[@]}")
+              echo "Scope: ALL (shared root file changed)"
+            else
+              # Only the plugins whose files were touched
+              SELECTED=()
+              for p in "${ALL[@]}"; do
+                if echo "$CHANGED" | grep -q "^${p}/"; then
+                  SELECTED+=("$p")
+                fi
+              done
+              echo "Scope: subset — ${SELECTED[*]:-none}"
+            fi
+          fi
+
+          # ── Emit outputs ──────────────────────────────────────────────────────
+          if [[ ${#SELECTED[@]} -eq 0 ]]; then
+            JSON="[]"
+            ANY="false"
+          else
+            # Matrix entries: {"path": "plugins/devpod", "name": "devpod"}.
+            # name (the directory name) labels jobs, artifacts and the tables;
+            # artifact names cannot contain "/".
+            JSON=$(printf '%s\n' "${SELECTED[@]}" \
+              | jq -R '{path: ., name: (split("/") | last)}' | jq -sc .)
+            ANY="true"
+          fi
+
+          echo "plugins=$JSON" >> "$GITHUB_OUTPUT"
+          echo "any=$ANY"      >> "$GITHUB_OUTPUT"
+          echo "Plugins to test ($ANY): $JSON"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 2. Run tests for each changed plugin × Node version.
+  # ─────────────────────────────────────────────────────────────────────────────
+  test:
+    needs: discover-plugins
+    if: needs.discover-plugins.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.discover-plugins.outputs.plugins) }}
+        node-version: [24, 26]
+    name: test (${{ matrix.plugin.name }}, node ${{ matrix.node-version }})
+    env:
+      # ubuntu-latest runners have ~7 GB RAM. With --maxWorkers=2 the two Node
+      # worker processes share that budget; 2 × 3 GB = 6 GB leaves ~1 GB for
+      # the OS + the main Jest process. The previous 4 GB limit (2 × 4 GB = 8 GB)
+      # exceeded physical RAM, forcing the OS to swap and turning normal GC
+      # cycles into multi-second disk-I/O stalls — which is why one worker
+      # could spend 3+ hours doing nothing but GC before finally OOM-crashing.
+      NODE_OPTIONS: --max-old-space-size=3072
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: yarn
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Run tests with coverage
+        working-directory: ${{ matrix.plugin.path }}
+        run: |
+          # coverageReporters and collectCoverageFrom come from the root
+          # package.json "jest" block, which @backstage/cli-module-test-jest
+          # forwards as `extraConfig` to every per-package run.
+          #
+          # IMPORTANT: do NOT pass --coverageDirectory here. Backstage CLI
+          # defaults it to `<plugin>/coverage/` (absolute). A relative override
+          # (e.g. `coverage`) is resolved by Jest against rootDir, which
+          # Backstage sets to `<plugin>/src/`, so coverage would end up at
+          # `<plugin>/src/coverage/` and the artifact upload below would miss
+          # it entirely.
+          yarn backstage-cli package test \
+            --coverage \
+            --passWithNoTests \
+            --forceExit \
+            --maxWorkers=2 \
+            --workerIdleMemoryLimit=500mb
+
+      - name: Verify coverage-summary.json was written
+        working-directory: ${{ matrix.plugin.path }}
+        env:
+          PLUGIN_NAME: ${{ matrix.plugin.path }}
+        run: |
+          if [[ ! -f coverage/coverage-summary.json ]]; then
+            echo "::error::coverage/coverage-summary.json is missing for ${PLUGIN_NAME} — aggregator will not see this plugin."
+            echo "Contents of plugin directory:"
+            ls -la
+            echo "Contents of coverage/ if any:"
+            ls -la coverage/ 2>/dev/null || echo "  (no coverage/ directory)"
+            exit 1
+          fi
+          echo "coverage-summary.json present:"
+          cat coverage/coverage-summary.json | head -c 400; echo
+
+      - name: Upload coverage artifact (Node 24 only)
+        if: always() && matrix.node-version == 24
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-${{ matrix.plugin.name }}-node24
+          path: ${{ matrix.plugin.path }}/coverage/
+          if-no-files-found: error
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 3. Build and publish the consolidated coverage table.
+  #    Runs on every push (to job summary) and on PRs (also sticky PR comment).
+  # ─────────────────────────────────────────────────────────────────────────────
+  coverage-report:
+    needs: [discover-plugins, test]
+    # Always run even if test jobs failed, so we still see partial coverage.
+    if: always() && needs.discover-plugins.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Download all Node 24 coverage artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-*-node24
+          path: artifacts/
+          merge-multiple: false
+
+      - name: List downloaded artifacts (debug aid)
+        shell: bash
+        run: |
+          echo "── artifacts/ tree ──"
+          find artifacts/ -maxdepth 3 -type f 2>/dev/null || true
+          echo "── summary-file presence per plugin ──"
+          for d in artifacts/coverage-*-node24; do
+            [[ -d "$d" ]] || continue
+            if [[ -f "$d/coverage-summary.json" ]]; then
+              echo "  [OK ] $d/coverage-summary.json"
+            else
+              echo "  [MISS] $d/coverage-summary.json"
+            fi
+          done
+
+      - name: Build coverage Markdown table
+        id: build
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          TABLE_FILE="coverage-table.md"
+
+          {
+            echo "## Unit Test Coverage"
+            echo ""
+            echo "_Triggered by \`$EVENT_NAME\` · branch \`$REF_NAME\` · commit \`$COMMIT_SHA\`_"
+            echo ""
+            echo "| Plugin | Statements | Branches | Functions | Lines | Status |"
+            echo "|--------|----------:|--------:|----------:|------:|--------|"
+
+            # Iterate over downloaded artifact directories — no hardcoded plugin
+            # list. Any plugin whose tests ran will have a coverage-*-node24/
+            # directory here; the table only shows plugins that were actually
+            # tested in this run.
+            for DIR in $(find artifacts/ -mindepth 1 -maxdepth 1 -type d -name 'coverage-*-node24' | sort); do
+              PLUGIN="${DIR#artifacts/coverage-}"
+              PLUGIN="${PLUGIN%-node24}"
+              SUMMARY="${DIR}/coverage-summary.json"
+              if [ -f "$SUMMARY" ]; then
+                jq -r --arg p "$PLUGIN" '
+                  .total as $t |
+                  [
+                    "| `\($p)`",
+                    "\($t.statements.pct)% (\($t.statements.covered)/\($t.statements.total))",
+                    "\($t.branches.pct)% (\($t.branches.covered)/\($t.branches.total))",
+                    "\($t.functions.pct)% (\($t.functions.covered)/\($t.functions.total))",
+                    "\($t.lines.pct)% (\($t.lines.covered)/\($t.lines.total))",
+                    "✅ |"
+                  ] | join(" | ")
+                ' "$SUMMARY"
+              else
+                echo "| \`${PLUGIN}\` | — | — | — | — | ⚠️ no summary |"
+              fi
+            done
+
+            echo ""
+            echo "> Coverage thresholds are **not enforced** — failures above are test failures, not coverage gates."
+          } > "$TABLE_FILE"
+
+          # Capture table content for use in subsequent steps
+          {
+            echo 'table<<COVERAGE_EOF'
+            cat "$TABLE_FILE"
+            echo 'COVERAGE_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write coverage table to job summary
+        if: always()
+        run: cat coverage-table.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post sticky coverage comment on PR
+        # Pull requests from forks get a read-only token and cannot comment;
+        # their table is still written to the job summary above.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@0ea0beb66eb9baf113663a64ec522f60e49231c0 # v3.0.4
+        with:
+          header: unit-test-coverage
+          message: ${{ steps.build.outputs.table }}

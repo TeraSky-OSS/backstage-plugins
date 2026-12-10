@@ -1,0 +1,404 @@
+name: Code Validations
+
+# Runs in parallel with the Unit Tests workflow.
+# Validates TypeScript types, ESLint, and dependency deduplication for every
+# changed plugin while remaining ATOMIC: inherited issues in plugins not
+# touched by the PR never block the PR.
+#
+# Triggering rules intentionally mirror unit-tests.yml.
+on:
+  # Only run on direct pushes to main (i.e. post-merge). Pushes to feature/PR branches are covered by the pull_request
+  # trigger below. This avoids spawning a redundant "(push)" run alongside the
+  # "(pull_request)" run for the same commit — which previously got cancelled by
+  # concurrency and showed up as a misleading red/"failing" check on the PR.
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_all:
+        description: 'Run validations for ALL plugins and packages (ignores path filter — use for full sweeps)'
+        required: false
+        default: 'true'
+        type: boolean
+
+concurrency:
+  # One slot per PR (pull_request events) or per branch (direct pushes to
+  # main). cancel-in-progress then supersedes an older in-flight
+  # run when a newer commit arrives, so only the latest commit's checks remain.
+  # Because push no longer fires on PR head branches, there is no push/
+  # pull_request double-run and therefore no cancelled "(push)" checks.
+  group: validations-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 1. Discover which plugins exist and decide which need to be validated.
+  #
+  # Identical scoping logic to unit-tests.yml:
+  #   - workflow_dispatch → all plugins
+  #   - shared/root file changed → all plugins
+  #   - otherwise → only plugins whose files were touched
+  #
+  # Extra output: deps_changed (true when yarn.lock or a package.json changed).
+  # This gates the dedupe job so dependency-clean PRs skip it entirely.
+  # ─────────────────────────────────────────────────────────────────────────────
+  discover-plugins:
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.discover.outputs.plugins }}
+      any: ${{ steps.discover.outputs.any }}
+      deps_changed: ${{ steps.discover.outputs.deps_changed }}
+    steps:
+      # All third-party actions are pinned to immutable commit SHAs (with the
+      # version pretty-name in a trailing comment) per supply-chain best
+      # practice. Bump both the SHA and the comment together when upgrading.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Discover plugins and compute validation scope
+        id: discover
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_ALL: ${{ inputs.run_all }}
+          HEAD_SHA: ${{ github.sha }}
+          # Pass both possible base SHAs; bash selects the right one below.
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # ── Discover all workspace packages (sorted, reproducible) ───────────
+          # Every directory under plugins/ or packages/ with a package.json.
+          # Entries are repo-relative paths, e.g. plugins/devpod, packages/app.
+          mapfile -t ALL < <(
+            for d in plugins/*/ packages/*/; do
+              [[ -f "${d}package.json" ]] || continue
+              echo "${d%/}"
+            done | sort
+          )
+          echo "All packages discovered: ${ALL[*]}"
+
+          # ── Decide which plugins to validate ─────────────────────────────────
+
+          # Case 1: manual workflow_dispatch — always validate everything
+          if [[ "$EVENT" == "workflow_dispatch" && "$RUN_ALL" != "false" ]]; then
+            SELECTED=("${ALL[@]}")
+            DEPS_CHANGED="true"
+            echo "Scope: ALL (workflow_dispatch run_all=true)"
+
+          else
+            # Select the correct base SHA for this event type.
+            if [[ "$EVENT" == "pull_request" ]]; then
+              BASE_SHA="$PR_BASE_SHA"
+            else
+              BASE_SHA="$PUSH_BASE_SHA"
+            fi
+
+            # Compute changed files between base and head.
+            # Fallback to HEAD^ when base is unknown (first push to new branch,
+            # orphan, or force-push that cleared history).
+            NULL_SHA="0000000000000000000000000000000000000000"
+            if [[ -n "$BASE_SHA" && "$BASE_SHA" != "$NULL_SHA" ]]; then
+              CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)
+            else
+              CHANGED=$(git diff --name-only "${HEAD_SHA}^" "$HEAD_SHA" 2>/dev/null \
+                        || git ls-files)
+            fi
+
+            # Shared/root files → fan out to every plugin.
+            # Mirrors unit-tests.yml: each workflow reacts only to its OWN file
+            # (this workflow is included so changes to it trigger a full sweep);
+            # a change to the unrelated unit-tests.yml must NOT sweep validations.
+            SHARED_RE='^(package\.json|yarn\.lock|tsconfig\.json|\.yarnrc\.yml|\.yarn/releases/.*|\.github/workflows/validations\.yml)$'
+            if echo "$CHANGED" | grep -qE "$SHARED_RE"; then
+              SELECTED=("${ALL[@]}")
+              echo "Scope: ALL (shared root file changed)"
+            else
+              # Only the plugins whose files were touched
+              SELECTED=()
+              for p in "${ALL[@]}"; do
+                if echo "$CHANGED" | grep -q "^${p}/"; then
+                  SELECTED+=("$p")
+                fi
+              done
+              echo "Scope: subset — ${SELECTED[*]:-none}"
+            fi
+
+            # Dependency files changed? (controls whether the dedupe job runs)
+            if echo "$CHANGED" | grep -qE '^(yarn\.lock|package\.json|(plugins|packages)/[^/]+/package\.json)$'; then
+              DEPS_CHANGED="true"
+            else
+              DEPS_CHANGED="false"
+            fi
+          fi
+
+          # ── Emit outputs ──────────────────────────────────────────────────────
+          if [[ ${#SELECTED[@]} -eq 0 ]]; then
+            JSON="[]"
+            ANY="false"
+          else
+            # Matrix entries: {"path": "plugins/devpod", "name": "devpod"}.
+            # name (the directory name) labels jobs, artifacts and the tables;
+            # artifact names cannot contain "/".
+            JSON=$(printf '%s\n' "${SELECTED[@]}" \
+              | jq -R '{path: ., name: (split("/") | last)}' | jq -sc .)
+            ANY="true"
+          fi
+
+          echo "plugins=$JSON"               >> "$GITHUB_OUTPUT"
+          echo "any=$ANY"                    >> "$GITHUB_OUTPUT"
+          echo "deps_changed=$DEPS_CHANGED"  >> "$GITHUB_OUTPUT"
+          echo "Plugins to validate ($ANY): $JSON"
+          echo "Dependency files changed: $DEPS_CHANGED"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 2. TypeScript typecheck.
+  #
+  # TypeScript must type-check the whole repo in a single pass to correctly
+  # resolve cross-plugin and cross-package types. We do NOT simply forward the
+  # tsc exit code: instead we gate atomically — failing only when errors are
+  # found in the plugins changed by this PR. Pre-existing issues in untouched
+  # plugins are surfaced in the job summary but do not block the PR.
+  # ─────────────────────────────────────────────────────────────────────────────
+  typecheck:
+    needs: discover-plugins
+    if: needs.discover-plugins.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      # JSON array of changed plugin names, forwarded from the discover job.
+      CHANGED_PLUGINS: ${{ needs.discover-plugins.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: TypeScript typecheck (whole-repo, PR-scoped gate)
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          # --noEmit avoids writing declaration files to dist-types/ in CI.
+          # The exit code is intentionally not propagated here — we do the
+          # gating ourselves below.
+          set +e
+          yarn tsc --noEmit 2>&1 | tee tsc.log
+          set -e
+
+          # Build a bash array from the JSON list of changed plugins.
+          mapfile -t PLUGINS < <(echo "$CHANGED_PLUGINS" | jq -r '.[].path')
+
+          # ── Atomic gate: fail only on errors in the changed plugins ───────────
+          fail=0
+          for p in "${PLUGINS[@]}"; do
+            if grep -qE "^${p}/" tsc.log 2>/dev/null; then
+              echo "::error::TypeScript errors in changed plugin: ${p}"
+              grep -E "^${p}/" tsc.log | while IFS= read -r line; do
+                echo "  $line"
+              done
+              fail=1
+            fi
+          done
+
+          if [[ $fail -eq 0 ]]; then
+            echo "No TypeScript errors in changed plugins (${PLUGINS[*]:-none})."
+          fi
+
+          # ── Write full tsc output to the job summary for visibility ───────────
+          # Background issues in untouched plugins appear here so they are
+          # discoverable without blocking the PR.
+          {
+            echo "### TypeScript Typecheck"
+            echo ""
+            echo "Changed plugins gated: \`${PLUGINS[*]:-none}\`"
+            echo ""
+            if [[ -s tsc.log ]]; then
+              echo "<details><summary>Full <code>tsc --noEmit</code> output (click to expand)</summary>"
+              echo ""
+              echo '```'
+              cat tsc.log
+              echo '```'
+              echo "</details>"
+            else
+              echo "tsc produced no output — zero errors across the whole repo."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit $fail
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 3. ESLint — per changed plugin, running in parallel.
+  #
+  # Per-plugin scope is naturally atomic: only the plugins touched by the PR
+  # are linted. Each matrix leg is an independent job so failures are clearly
+  # attributed and unrelated plugins never block each other.
+  # ─────────────────────────────────────────────────────────────────────────────
+  lint:
+    needs: discover-plugins
+    if: needs.discover-plugins.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.discover-plugins.outputs.plugins) }}
+    name: lint (${{ matrix.plugin.name }})
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Lint ${{ matrix.plugin.path }}
+        working-directory: ${{ matrix.plugin.path }}
+        run: yarn backstage-cli package lint
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 4. Dependency deduplication check.
+  #
+  # yarn dedupe --check exits non-zero when any dependency could be deduped.
+  # We only gate this when the PR actually changes lock/package files, so
+  # unrelated PRs are not blocked by pre-existing lockfile duplication.
+  # ─────────────────────────────────────────────────────────────────────────────
+  dedupe:
+    needs: discover-plugins
+    if: needs.discover-plugins.outputs.deps_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Check for duplicate dependencies
+        run: |
+          # Exits non-zero and prints duplicate candidates if any dependency
+          # can be deduped. Run `yarn dedupe` locally to fix.
+          yarn dedupe --check
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 5. Aggregate validation results and post a sticky PR summary comment.
+  #    Mirrors the coverage-report pattern from unit-tests.yml.
+  # ─────────────────────────────────────────────────────────────────────────────
+  validation-report:
+    needs: [discover-plugins, typecheck, lint, dedupe]
+    # Always run (even on failures / skips) so the PR comment is always updated.
+    if: always() && needs.discover-plugins.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build validation summary
+        id: build
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          TSC_RESULT: ${{ needs.typecheck.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          DEDUPE_RESULT: ${{ needs.dedupe.result }}
+          PLUGINS_JSON: ${{ needs.discover-plugins.outputs.plugins }}
+          DEPS_CHANGED: ${{ needs.discover-plugins.outputs.deps_changed }}
+        run: |
+          set -euo pipefail
+
+          status_icon() {
+            case "$1" in
+              success)   echo "✅" ;;
+              failure)   echo "❌" ;;
+              cancelled) echo "🚫" ;;
+              skipped)   echo "⏭️" ;;
+              *)         echo "⚠️" ;;
+            esac
+          }
+
+          PLUGINS=$(echo "$PLUGINS_JSON" | jq -r 'map(.path) | join("`, `")')
+
+          # Dedupe row: show "skipped (no dependency changes)" when not triggered.
+          if [[ "$DEPS_CHANGED" == "true" ]]; then
+            DEDUPE_STATUS="$(status_icon "$DEDUPE_RESULT") \`$DEDUPE_RESULT\`"
+            DEDUPE_SCOPE="Root \`yarn.lock\`"
+          else
+            DEDUPE_STATUS="⏭️ \`skipped\`"
+            DEDUPE_SCOPE="No dependency files changed"
+          fi
+
+          TABLE_FILE="validations-table.md"
+          {
+            echo "## Code Validations"
+            echo ""
+            echo "_Triggered by \`$EVENT_NAME\` · branch \`$REF_NAME\` · commit \`${COMMIT_SHA:0:8}\`_"
+            echo ""
+            echo "| Check | Status | Scope |"
+            echo "|-------|--------|-------|"
+            echo "| TypeScript | $(status_icon "$TSC_RESULT") \`$TSC_RESULT\` | Whole-repo run, gated on: \`${PLUGINS}\` |"
+            echo "| ESLint | $(status_icon "$LINT_RESULT") \`$LINT_RESULT\` | \`${PLUGINS}\` |"
+            echo "| Dedupe | ${DEDUPE_STATUS} | ${DEDUPE_SCOPE} |"
+            echo ""
+            echo "> **Atomicity contract**: TypeScript and ESLint failures only block the PR for plugins changed in this PR. Pre-existing issues in untouched plugins appear in the typecheck job summary but do not block merging."
+          } > "$TABLE_FILE"
+
+          {
+            echo 'table<<VALIDATIONS_EOF'
+            cat "$TABLE_FILE"
+            echo 'VALIDATIONS_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+          cat "$TABLE_FILE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post sticky validation comment on PR
+        # Pull requests from forks get a read-only token and cannot comment;
+        # their table is still written to the job summary above.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@0ea0beb66eb9baf113663a64ec522f60e49231c0 # v3.0.4
+        with:
+          header: code-validations
+          message: ${{ steps.build.outputs.table }}
