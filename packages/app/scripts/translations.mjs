@@ -70,6 +70,11 @@ function flag(args, name) {
     if (args[i] === `--${name}`) value = args[i + 1];
     else if (args[i].startsWith(`--${name}=`)) {
       value = args[i].slice(name.length + 3);
+    } else continue;
+    // A flag without a value is an error, not a request for the default.
+    if (!value || value.startsWith('-')) {
+      console.error(`Missing value for --${name}`);
+      process.exit(1);
     }
   }
   return value;
