@@ -60,15 +60,19 @@ function backstageCli(args) {
   }
 }
 
-/** Value of a `--name value` or `--name=value` flag, if given. */
+/**
+ * Value of a `--name value` or `--name=value` flag, if given. Like the CLI's
+ * parser, the last occurrence wins.
+ */
 function flag(args, name) {
+  let value;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === `--${name}`) return args[i + 1];
-    if (args[i].startsWith(`--${name}=`)) {
-      return args[i].slice(name.length + 3);
+    if (args[i] === `--${name}`) value = args[i + 1];
+    else if (args[i].startsWith(`--${name}=`)) {
+      value = args[i].slice(name.length + 3);
     }
   }
-  return undefined;
+  return value;
 }
 
 /** Resolves a path flag the way the CLI does: relative to the app. */
@@ -221,7 +225,13 @@ function importTranslations(args) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === 'export') {
+if (
+  (command === 'export' || command === 'import') &&
+  (args.includes('--help') || args.includes('-h'))
+) {
+  // Only show the CLI's help; don't touch any files.
+  backstageCli([command, ...args]);
+} else if (command === 'export') {
   exportTranslations(args);
 } else if (command === 'import') {
   importTranslations(args);
