@@ -22,14 +22,16 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const translationsDir = join(appDir, 'translations');
-const manifestPath = join(translationsDir, 'manifest.json');
-const resourcesPath = join(appDir, 'src/translations/resources.ts');
 const appRefPath = join(appDir, 'src/modules/i18n/translation.ts');
+
+/** The CLI's defaults for `--input`/`--output`, relative to the app. */
+const DEFAULT_TRANSLATIONS_DIR = 'translations';
+const DEFAULT_RESOURCES_PATH = 'src/translations/resources.ts';
 
 /**
  * Manifest entry for the app's own ref. The CLI builds the import as
- * `<package>/<exportPath>`, which here is a path relative to resources.ts.
+ * `<package>/<exportPath>`, which here is a path relative to the default
+ * resources.ts; `fixAppRefImport` rewrites it for other output locations.
  */
 const APP_REF_ID = 'app';
 const APP_REF_ENTRY = {
@@ -58,15 +60,35 @@ function backstageCli(args) {
   }
 }
 
-function readManifest() {
-  return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+/** Value of a `--name value` or `--name=value` flag, if given. */
+function flag(args, name) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === `--${name}`) return args[i + 1];
+    if (args[i].startsWith(`--${name}=`)) {
+      return args[i].slice(name.length + 3);
+    }
+  }
+  return undefined;
 }
 
-const messagePath = (pattern, id, lang) =>
-  join(
-    translationsDir,
-    pattern.replace(/\{id\}/g, id).replace(/\{lang\}/g, lang),
-  );
+/** Resolves a path flag the way the CLI does: relative to the app. */
+const pathFlag = (args, name, fallback) =>
+  resolve(appDir, flag(args, name) ?? fallback);
+
+const toPosix = path => path.split(sep).join('/');
+
+/** A path for messages: relative inside the app, absolute outside it. */
+const display = path => {
+  const rel = relative(appDir, path);
+  return rel.startsWith('..') ? path : toPosix(rel);
+};
+
+function readManifest(dir) {
+  return JSON.parse(fs.readFileSync(join(dir, 'manifest.json'), 'utf8'));
+}
+
+const messagePath = (dir, pattern, id, lang) =>
+  join(dir, pattern.replace(/\{id\}/g, id).replace(/\{lang\}/g, lang));
 
 /** Matches message files; `lang` also accepts regional tags such as pt-BR. */
 function messagePathParser(pattern) {
@@ -129,22 +151,50 @@ function appMessages() {
   return flat;
 }
 
+/**
+ * Points the generated import of the app's ref at the source module, relative
+ * to wherever the wiring was written.
+ */
+function fixAppRefImport(outputPath) {
+  const generated = fs.readFileSync(outputPath, 'utf8');
+  const from = `${APP_REF_ENTRY.package}/${APP_REF_ENTRY.exportPath.replace(
+    /^\.\//,
+    '',
+  )}`;
+  let to = toPosix(
+    relative(dirname(outputPath), appRefPath.replace(/\.ts$/, '')),
+  );
+  if (!to.startsWith('.')) to = `./${to}`;
+  if (from !== to) {
+    fs.writeFileSync(
+      outputPath,
+      generated.replace(`from '${from}'`, `from '${to}'`),
+    );
+  }
+}
+
 function exportTranslations(args) {
+  const outputDir = pathFlag(args, 'output', DEFAULT_TRANSLATIONS_DIR);
   backstageCli(['export', ...args]);
-  const manifest = readManifest();
+  const manifest = readManifest(outputDir);
   manifest.refs = { [APP_REF_ID]: APP_REF_ENTRY, ...manifest.refs };
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  const appFile = messagePath(manifest.pattern, APP_REF_ID, 'en');
+  fs.writeFileSync(
+    join(outputDir, 'manifest.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+  const appFile = messagePath(outputDir, manifest.pattern, APP_REF_ID, 'en');
   fs.mkdirSync(dirname(appFile), { recursive: true });
   fs.writeFileSync(appFile, `${JSON.stringify(appMessages(), null, 2)}\n`);
-  console.log(`Added the app's own messages as ${relative(appDir, appFile)}`);
+  console.log(`Added the app's own messages as ${display(appFile)}`);
 }
 
 function importTranslations(args) {
-  const manifest = readManifest();
+  const inputDir = pathFlag(args, 'input', DEFAULT_TRANSLATIONS_DIR);
+  const outputPath = pathFlag(args, 'output', DEFAULT_RESOURCES_PATH);
+  const manifest = readManifest(inputDir);
   const parse = messagePathParser(manifest.pattern);
   const translated = [];
-  for (const relPath of jsonFiles(translationsDir)) {
+  for (const relPath of jsonFiles(inputDir)) {
     const match = relPath !== 'manifest.json' && parse(relPath);
     if (!match || match.lang === 'en' || !manifest.refs[match.id]) continue;
     if (/^[a-z]{2}$/.test(match.lang)) {
@@ -157,16 +207,17 @@ function importTranslations(args) {
     }
   }
   if (translated.length === 0) {
-    fs.mkdirSync(dirname(resourcesPath), { recursive: true });
-    fs.writeFileSync(resourcesPath, EMPTY_RESOURCES);
+    fs.mkdirSync(dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, EMPTY_RESOURCES);
     console.log(
-      `No translated message files; reset ${relative(appDir, resourcesPath)
-        .split(sep)
-        .join('/')} to an empty list.`,
+      `No translated message files; reset ${display(
+        outputPath,
+      )} to an empty list.`,
     );
     return;
   }
   backstageCli(['import', ...args]);
+  if (manifest.refs[APP_REF_ID]) fixAppRefImport(outputPath);
 }
 
 const [command, ...args] = process.argv.slice(2);
