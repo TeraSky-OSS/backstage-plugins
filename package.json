@@ -120,5 +120,26 @@
       "prettier --write"
     ]
   },
-  "packageManager": "yarn@4.4.1"
+  "packageManager": "yarn@4.4.1",
+  "jest": {
+    "coverageReporters": [
+      "text",
+      "text-summary",
+      "lcov",
+      "cobertura",
+      "json-summary"
+    ],
+    "collectCoverageFrom": [
+      "**/*.{ts,tsx}",
+      "!**/index.ts",
+      "!**/index.tsx",
+      "!**/*.d.ts",
+      "!**/*.test.{ts,tsx}",
+      "!**/setupTests.ts",
+      "!**/setupTests.tsx",
+      "!**/types.ts",
+      "!**/types.tsx",
+      "!dev/**"
+    ]
+  }
 }
