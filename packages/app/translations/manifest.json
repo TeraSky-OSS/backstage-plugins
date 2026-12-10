@@ -1,6 +1,11 @@
 {
   "pattern": "messages/{id}.{lang}.json",
   "refs": {
+    "app": {
+      "package": "../modules/i18n",
+      "exportPath": "./translation",
+      "exportName": "appTranslationRef"
+    },
     "core-components": {
       "package": "@backstage/core-components",
       "exportPath": "./alpha",
