@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import {
   SidebarDivider,
   SidebarGroup,
@@ -9,13 +10,23 @@ import {
 } from '@backstage/core-components';
 import { compatWrapper } from '@backstage/core-compat-api';
 import { Sidebar } from '@backstage/core-components';
-import { NavContentBlueprint } from '@backstage/plugin-app-react';
+import {
+  NavContentBlueprint,
+  NavContentComponentProps,
+} from '@backstage/plugin-app-react';
 import { SidebarLogo } from './SidebarLogo';
 import { Administration } from '@backstage-community/plugin-rbac';
-import { SiKubernetes } from "react-icons/si";
-import { FaCloud, FaObjectGroup, FaProjectDiagram, FaServer } from "react-icons/fa";
-import { SiOpenapiinitiative } from "react-icons/si";
+import { SiKubernetes } from 'react-icons/si';
+import {
+  FaCloud,
+  FaObjectGroup,
+  FaProjectDiagram,
+  FaServer,
+} from 'react-icons/fa';
+import { SiOpenapiinitiative } from 'react-icons/si';
 import { Text } from '@backstage/ui';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
+import { appTranslationRef } from '../i18n/translation';
 import {
   RemixiconComponentType,
   RiAddCircleLine,
@@ -27,7 +38,10 @@ import {
   RiSearchLine,
 } from '@remixicon/react';
 import { SidebarSearchModal } from '@backstage/plugin-search';
-import { UserSettingsSignInAvatar, Settings as SidebarSettings } from '@backstage/plugin-user-settings';
+import {
+  UserSettingsSignInAvatar,
+  Settings as SidebarSettings,
+} from '@backstage/plugin-user-settings';
 
 // The legacy sidebar takes icon components that accept MUI's named font
 // sizes. Render RemixIcon icons at the sizes MUI's SvgIcon uses for them.
@@ -38,9 +52,11 @@ const MUI_ICON_SIZES = {
   inherit: '1em',
 } as const;
 const sidebarIcon = (Icon: RemixiconComponentType) => {
-  const SidebarIcon = ({ fontSize = 'medium' }: { fontSize?: keyof typeof MUI_ICON_SIZES }) => (
-    <Icon size={MUI_ICON_SIZES[fontSize]} />
-  );
+  const SidebarIcon = ({
+    fontSize = 'medium',
+  }: {
+    fontSize?: keyof typeof MUI_ICON_SIZES;
+  }) => <Icon size={MUI_ICON_SIZES[fontSize]} />;
   return SidebarIcon;
 };
 const CreateComponentIcon = sidebarIcon(RiAddCircleLine);
@@ -52,7 +68,7 @@ const EditIcon = sidebarIcon(RiPencilLine);
 const SearchIcon = sidebarIcon(RiSearchLine);
 
 /** A bold section label inside a sidebar submenu. */
-const SubmenuHeading = ({ children }: { children: string }) => (
+const SubmenuHeading = ({ children }: { children: ReactNode }) => (
   <Text
     as="p"
     variant="body-small"
@@ -64,129 +80,185 @@ const SubmenuHeading = ({ children }: { children: string }) => (
   </Text>
 );
 
-export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavContentBlueprint.make({
-  params: {
-    component: ({ navItems }) => {
-      // Resolve base paths from each plugin's registered page extension instead of
-      // hardcoding them, so links stay correct if a plugin's mount path ever changes.
-      // Sub-menu items below only add catalog filter query strings on top of these.
-      const takeHref = (id: string, fallback: string) =>
-        navItems.take(id)?.href ?? fallback;
-      const catalogHref = takeHref('page:catalog', '/catalog');
-      const scaffolderHref = takeHref('page:scaffolder', '/create');
-      const templateBuilderHref = takeHref(
-        'page:template-builder/template-builder-page',
-        '/template-builder',
-      );
-      const spectroDeployHref = takeHref(
-        'page:spectrocloud/spectrocloud.cluster-deployment',
-        '/spectrocloud/deploy',
-      );
-      const spectroClustersHref = takeHref(
-        'page:spectrocloud/spectrocloud.cluster-viewer',
-        '/spectrocloud/clusters',
-      );
-      const spectroVirtualClustersHref = takeHref(
-        'page:spectrocloud/spectrocloud.virtual-cluster-viewer',
-        '/spectrocloud/virtualclusters',
-      );
-      const educatesHref = takeHref('page:educates', '/educates');
+const SidebarContentComponent = ({ navItems }: NavContentComponentProps) => {
+  const { t } = useTranslationRef(appTranslationRef);
+  // Resolve base paths from each plugin's registered page extension instead of
+  // hardcoding them, so links stay correct if a plugin's mount path ever changes.
+  // Sub-menu items below only add catalog filter query strings on top of these.
+  const takeHref = (id: string, fallback: string) =>
+    navItems.take(id)?.href ?? fallback;
+  const catalogHref = takeHref('page:catalog', '/catalog');
+  const scaffolderHref = takeHref('page:scaffolder', '/create');
+  const templateBuilderHref = takeHref(
+    'page:template-builder/template-builder-page',
+    '/template-builder',
+  );
+  const spectroDeployHref = takeHref(
+    'page:spectrocloud/spectrocloud.cluster-deployment',
+    '/spectrocloud/deploy',
+  );
+  const spectroClustersHref = takeHref(
+    'page:spectrocloud/spectrocloud.cluster-viewer',
+    '/spectrocloud/clusters',
+  );
+  const spectroVirtualClustersHref = takeHref(
+    'page:spectrocloud/spectrocloud.virtual-cluster-viewer',
+    '/spectrocloud/virtualclusters',
+  );
+  const educatesHref = takeHref('page:educates', '/educates');
 
-      return compatWrapper(
-      <Sidebar>
+  return compatWrapper(
+    <Sidebar>
       <SidebarLogo />
-      <SidebarGroup label="Search" icon={<SearchIcon />} to="/search">
+      <SidebarGroup
+        label={t('sidebar.search')}
+        icon={<SearchIcon />}
+        to="/search"
+      >
         <SidebarSearchModal />
       </SidebarGroup>
       <SidebarDivider />
-      <SidebarGroup label="Menu" icon={<MenuIcon />}>
+      <SidebarGroup label={t('sidebar.menu')} icon={<MenuIcon />}>
         {/* Global nav, not org-specific */}
-        <SidebarItem icon={ListIcon} text="Catalog" to={catalogHref}>
-          <SidebarSubmenu title="Catalog">
-            <SubmenuHeading>Application Components</SubmenuHeading>
+        <SidebarItem
+          icon={ListIcon}
+          text={t('sidebar.catalog.title')}
+          to={catalogHref}
+        >
+          <SidebarSubmenu title={t('sidebar.catalog.title')}>
+            <SubmenuHeading>
+              {t('sidebar.catalog.applicationComponents')}
+            </SubmenuHeading>
             <SidebarSubmenuItem
-              title="Domains"
+              title={t('sidebar.catalog.domains')}
               to={`${catalogHref}?filters[kind]=domain`}
               icon={ListIcon}
             />
             <SidebarSubmenuItem
-              title="Systems"
+              title={t('sidebar.catalog.systems')}
               to={`${catalogHref}?filters[kind]=system`}
               icon={ListIcon}
             />
             <SidebarSubmenuItem
-              title="Components"
+              title={t('sidebar.catalog.components')}
               to={`${catalogHref}?filters[kind]=component`}
               icon={ListIcon}
             />
 
             <SidebarSubmenuItem
-              title="Resources"
+              title={t('sidebar.catalog.resources')}
               to={`${catalogHref}?filters[kind]=resource`}
               icon={ListIcon}
             />
             <SidebarDivider />
-            <SubmenuHeading>Documentation</SubmenuHeading>
-            <SidebarSubmenuItem icon={LibraryBooks} to="docs" title="Tech Docs" />
+            <SubmenuHeading>
+              {t('sidebar.catalog.documentation')}
+            </SubmenuHeading>
             <SidebarSubmenuItem
-              title="API Docs"
+              icon={LibraryBooks}
+              to="docs"
+              title={t('sidebar.catalog.techDocs')}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.catalog.apiDocs')}
               to={`${catalogHref}?filters[kind]=api`}
               icon={ListIcon}
             />
             <SidebarDivider />
-            <SubmenuHeading>User Management</SubmenuHeading>
+            <SubmenuHeading>
+              {t('sidebar.catalog.userManagement')}
+            </SubmenuHeading>
             <SidebarSubmenuItem
-              title="Groups"
+              title={t('sidebar.catalog.groups')}
               to={`${catalogHref}?filters[kind]=group`}
               icon={ListIcon}
             />
             <SidebarSubmenuItem
-              title="Users"
+              title={t('sidebar.catalog.users')}
               to={`${catalogHref}?filters[kind]=user`}
               icon={ListIcon}
             />
             <SidebarDivider />
-            <SubmenuHeading>Additional Resources</SubmenuHeading>
+            <SubmenuHeading>
+              {t('sidebar.catalog.additionalResources')}
+            </SubmenuHeading>
             <SidebarSubmenuItem
-              title="Templates"
+              title={t('sidebar.catalog.templates')}
               to={`${catalogHref}?filters[kind]=template`}
               icon={ListIcon}
             />
             <SidebarSubmenuItem
-              title="Locations"
+              title={t('sidebar.catalog.locations')}
               to={`${catalogHref}?filters[kind]=location`}
               icon={ListIcon}
             />
-
           </SidebarSubmenu>
         </SidebarItem>
-        <SidebarItem icon={SiKubernetes} text="Kubernetes">
-          <SidebarSubmenu title="Kubernetes">
-            <SubmenuHeading>Core Kubernetes</SubmenuHeading>
-            <SidebarSubmenuItem title="Namespaces" to={`${catalogHref}?filters[kind]=system&filters[type]=kubernetes-namespace`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="Workloads" to={`${catalogHref}?filters[kind]=component&filters[type]=service`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="CRDs" to={`${catalogHref}?filters[kind]=api&filters[tags]=crd`} icon={SiOpenapiinitiative} />
-            <SidebarDivider />
-            <SubmenuHeading>Crossplane</SubmenuHeading>
-
-            <SidebarSubmenuItem title="Claims" to={`${catalogHref}?filters[kind]=component&filters[type]=crossplane-claim`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="Composites" to={`${catalogHref}?filters[kind]=component&filters[type]=crossplane-xr`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="XRDs" to={`${catalogHref}?filters[kind]=api&filters[tags]=crossplane`} icon={SiOpenapiinitiative} />
-            <SubmenuHeading>KRO</SubmenuHeading>
-            <SidebarSubmenuItem title="Instances" to={`${catalogHref}?filters[kind]=component&filters[type]=kro-instance`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="RGDs" to={`${catalogHref}?filters[kind]=api&filters[tags]=kro`} icon={SiOpenapiinitiative} />
-          </SidebarSubmenu>
-        </SidebarItem>
-        <SidebarItem icon={SiKubernetes} text="Spectro" to={spectroDeployHref}>
-          <SidebarSubmenu title="Spectro Cloud">
-            <SubmenuHeading>Spectro Cloud Palette</SubmenuHeading>
+        <SidebarItem icon={SiKubernetes} text={t('sidebar.kubernetes.title')}>
+          <SidebarSubmenu title={t('sidebar.kubernetes.title')}>
+            <SubmenuHeading>{t('sidebar.kubernetes.core')}</SubmenuHeading>
             <SidebarSubmenuItem
-              title="Clusters"
+              title={t('sidebar.kubernetes.namespaces')}
+              to={`${catalogHref}?filters[kind]=system&filters[type]=kubernetes-namespace`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.workloads')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=service`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.crds')}
+              to={`${catalogHref}?filters[kind]=api&filters[tags]=crd`}
+              icon={SiOpenapiinitiative}
+            />
+            <SidebarDivider />
+            <SubmenuHeading>
+              {t('sidebar.kubernetes.crossplane')}
+            </SubmenuHeading>
+
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.claims')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=crossplane-claim`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.composites')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=crossplane-xr`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.xrds')}
+              to={`${catalogHref}?filters[kind]=api&filters[tags]=crossplane`}
+              icon={SiOpenapiinitiative}
+            />
+            <SubmenuHeading>{t('sidebar.kubernetes.kro')}</SubmenuHeading>
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.instances')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=kro-instance`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.kubernetes.rgds')}
+              to={`${catalogHref}?filters[kind]=api&filters[tags]=kro`}
+              icon={SiOpenapiinitiative}
+            />
+          </SidebarSubmenu>
+        </SidebarItem>
+        <SidebarItem
+          icon={SiKubernetes}
+          text={t('sidebar.spectro.title')}
+          to={spectroDeployHref}
+        >
+          <SidebarSubmenu title={t('sidebar.spectro.submenuTitle')}>
+            <SubmenuHeading>{t('sidebar.spectro.palette')}</SubmenuHeading>
+            <SidebarSubmenuItem
+              title={t('sidebar.spectro.clusters')}
               to={spectroClustersHref}
               icon={SiKubernetes}
             />
             <SidebarSubmenuItem
-              title="Virtual Clusters"
+              title={t('sidebar.spectro.virtualClusters')}
               to={spectroVirtualClustersHref}
               icon={SiKubernetes}
             />
@@ -197,38 +269,69 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
             /> */}
           </SidebarSubmenu>
         </SidebarItem>
-        <SidebarItem icon={FaCloud} text="VCF Automation">
-          <SidebarSubmenu title="VCF Automation">
-            <SubmenuHeading>VCF Automation</SubmenuHeading>
-            <SidebarSubmenuItem title="Projects" to={`${catalogHref}?filters[kind]=domain&filters[type]=vcf-automation-project`} icon={FaProjectDiagram} />
-            <SidebarSubmenuItem title="Deployments" to={`${catalogHref}?filters[kind]=system&filters[type]=vcf-automation-deployment`} icon={FaObjectGroup} />
-            <SidebarSubmenuItem title="vSphere VMs" to={`${catalogHref}?filters[kind]=component&filters[type]=cloud.vsphere.machine`} icon={FaServer} />
-            <SidebarSubmenuItem title="Supervisor Namespaces" to={`${catalogHref}?filters[kind]=component&filters[type]=cci.supervisor.namespace`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="Supervisor Resources" to={`${catalogHref}?filters[kind]=component&filters[type]=cci.supervisor.resource`} icon={SiKubernetes} />
-            <SidebarSubmenuItem title="Other Resources" to={`${catalogHref}?filters[kind]=resource&filters[tags]=vcf-automation-resource`} icon={FaCloud} />
+        <SidebarItem icon={FaCloud} text={t('sidebar.vcfAutomation.title')}>
+          <SidebarSubmenu title={t('sidebar.vcfAutomation.title')}>
+            <SubmenuHeading>{t('sidebar.vcfAutomation.title')}</SubmenuHeading>
+            <SidebarSubmenuItem
+              title={t('sidebar.vcfAutomation.projects')}
+              to={`${catalogHref}?filters[kind]=domain&filters[type]=vcf-automation-project`}
+              icon={FaProjectDiagram}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.vcfAutomation.deployments')}
+              to={`${catalogHref}?filters[kind]=system&filters[type]=vcf-automation-deployment`}
+              icon={FaObjectGroup}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.vcfAutomation.vsphereVms')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=cloud.vsphere.machine`}
+              icon={FaServer}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.vcfAutomation.supervisorNamespaces')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=cci.supervisor.namespace`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.vcfAutomation.supervisorResources')}
+              to={`${catalogHref}?filters[kind]=component&filters[type]=cci.supervisor.resource`}
+              icon={SiKubernetes}
+            />
+            <SidebarSubmenuItem
+              title={t('sidebar.vcfAutomation.otherResources')}
+              to={`${catalogHref}?filters[kind]=resource&filters[tags]=vcf-automation-resource`}
+              icon={FaCloud}
+            />
           </SidebarSubmenu>
         </SidebarItem>
-        <SidebarItem icon={CreateComponentIcon} text="Scaffolder">
-          <SidebarSubmenu title="Scaffolder">
-            <SubmenuHeading>Scaffolder</SubmenuHeading>
+        <SidebarItem
+          icon={CreateComponentIcon}
+          text={t('sidebar.scaffolder.title')}
+        >
+          <SidebarSubmenu title={t('sidebar.scaffolder.title')}>
+            <SubmenuHeading>{t('sidebar.scaffolder.title')}</SubmenuHeading>
             <SidebarSubmenuItem
-              title="Create"
+              title={t('sidebar.scaffolder.create')}
               to={scaffolderHref}
               icon={CreateComponentIcon}
             />
             <SidebarSubmenuItem
-              title="Design"
+              title={t('sidebar.scaffolder.design')}
               to={templateBuilderHref}
               icon={EditIcon}
             />
             <SidebarSubmenuItem
-              title="Templates"
+              title={t('sidebar.catalog.templates')}
               to={`${catalogHref}?filters[kind]=template`}
               icon={ListIcon}
             />
           </SidebarSubmenu>
         </SidebarItem>
-        <SidebarItem icon={SchoolIcon} to={educatesHref} text="Workshops" />
+        <SidebarItem
+          icon={SchoolIcon}
+          to={educatesHref}
+          text={t('sidebar.workshops')}
+        />
         {/* End global nav */}
         <SidebarDivider />
         <SidebarScrollWrapper>
@@ -238,15 +341,20 @@ export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> = NavCo
       <SidebarSpace />
       <SidebarDivider />
       <SidebarGroup
-        label="Settings"
+        label={t('sidebar.settings')}
         icon={<UserSettingsSignInAvatar />}
         to="/settings"
       >
         <SidebarSettings />
       </SidebarGroup>
       <Administration />
-    </Sidebar>
-      );
+    </Sidebar>,
+  );
+};
+
+export const SidebarContent: ReturnType<typeof NavContentBlueprint.make> =
+  NavContentBlueprint.make({
+    params: {
+      component: SidebarContentComponent,
     },
-  },
-});
+  });

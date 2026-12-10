@@ -1,0 +1,190 @@
+{
+  "pattern": "messages/{id}.{lang}.json",
+  "refs": {
+    "core-components": {
+      "package": "@backstage/core-components",
+      "exportPath": "./alpha",
+      "exportName": "coreComponentsTranslationRef"
+    },
+    "catalog": {
+      "package": "@backstage/plugin-catalog",
+      "exportPath": "./alpha",
+      "exportName": "catalogTranslationRef"
+    },
+    "catalog-react": {
+      "package": "@backstage/plugin-catalog-react",
+      "exportPath": "./alpha",
+      "exportName": "catalogReactTranslationRef"
+    },
+    "search-react": {
+      "package": "@backstage/plugin-search-react",
+      "exportPath": "./alpha",
+      "exportName": "searchReactTranslationRef"
+    },
+    "api-docs": {
+      "package": "@backstage/plugin-api-docs",
+      "exportPath": "./alpha",
+      "exportName": "apiDocsTranslationRef"
+    },
+    "user-settings": {
+      "package": "@backstage/plugin-user-settings",
+      "exportPath": "./alpha",
+      "exportName": "userSettingsTranslationRef"
+    },
+    "catalog-graph": {
+      "package": "@backstage/plugin-catalog-graph",
+      "exportPath": "./alpha",
+      "exportName": "catalogGraphTranslationRef"
+    },
+    "catalog-import": {
+      "package": "@backstage/plugin-catalog-import",
+      "exportPath": "./alpha",
+      "exportName": "catalogImportTranslationRef"
+    },
+    "home": {
+      "package": "@backstage/plugin-home",
+      "exportPath": "./alpha",
+      "exportName": "homeTranslationRef"
+    },
+    "home-react": {
+      "package": "@backstage/plugin-home-react",
+      "exportPath": "./alpha",
+      "exportName": "homeReactTranslationRef"
+    },
+    "kubernetes": {
+      "package": "@backstage/plugin-kubernetes",
+      "exportPath": "./alpha",
+      "exportName": "kubernetesTranslationRef"
+    },
+    "kubernetes-react": {
+      "package": "@backstage/plugin-kubernetes-react",
+      "exportPath": "./alpha",
+      "exportName": "kubernetesReactTranslationRef"
+    },
+    "plugin.notifications": {
+      "package": "@backstage/plugin-notifications",
+      "exportPath": "./alpha",
+      "exportName": "notificationsTranslationRef"
+    },
+    "org": {
+      "package": "@backstage/plugin-org",
+      "exportPath": "./alpha",
+      "exportName": "orgTranslationRef"
+    },
+    "scaffolder": {
+      "package": "@backstage/plugin-scaffolder",
+      "exportPath": "./alpha",
+      "exportName": "scaffolderTranslationRef"
+    },
+    "scaffolder-react": {
+      "package": "@backstage/plugin-scaffolder-react",
+      "exportPath": "./alpha",
+      "exportName": "scaffolderReactTranslationRef"
+    },
+    "search": {
+      "package": "@backstage/plugin-search",
+      "exportPath": "./alpha",
+      "exportName": "searchTranslationRef"
+    },
+    "techdocs": {
+      "package": "@backstage/plugin-techdocs",
+      "exportPath": "./alpha",
+      "exportName": "techdocsTranslationRef"
+    },
+    "ai-rules": {
+      "package": "@terasky/backstage-plugin-ai-rules",
+      "exportPath": "./alpha",
+      "exportName": "aiRulesTranslationRef"
+    },
+    "api-docs-module-crd": {
+      "package": "@terasky/backstage-plugin-api-docs-module-crd",
+      "exportPath": ".",
+      "exportName": "apiDocsModuleCrdTranslationRef"
+    },
+    "global-signin-page": {
+      "package": "@terasky/backstage-plugin-app-module-global-signin-page",
+      "exportPath": ".",
+      "exportName": "globalSigninPageTranslationRef"
+    },
+    "crossplane-resources": {
+      "package": "@terasky/backstage-plugin-crossplane-resources-frontend",
+      "exportPath": "./alpha",
+      "exportName": "crossplaneResourcesTranslationRef"
+    },
+    "devpod": {
+      "package": "@terasky/backstage-plugin-devpod",
+      "exportPath": "./alpha",
+      "exportName": "devpodTranslationRef"
+    },
+    "educates": {
+      "package": "@terasky/backstage-plugin-educates",
+      "exportPath": "./alpha",
+      "exportName": "educatesTranslationRef"
+    },
+    "entity-scaffolder-content": {
+      "package": "@terasky/backstage-plugin-entity-scaffolder-content",
+      "exportPath": "./alpha",
+      "exportName": "entityScaffolderContentTranslationRef"
+    },
+    "gitops-manifest-updater": {
+      "package": "@terasky/backstage-plugin-gitops-manifest-updater",
+      "exportPath": "./alpha",
+      "exportName": "gitopsManifestUpdaterTranslationRef"
+    },
+    "frontend-extensions-explorer": {
+      "package": "@terasky/backstage-plugin-frontend-extensions-explorer",
+      "exportPath": ".",
+      "exportName": "frontendExtensionsExplorerTranslationRef"
+    },
+    "kro-resources": {
+      "package": "@terasky/backstage-plugin-kro-resources-frontend",
+      "exportPath": "./alpha",
+      "exportName": "kroResourcesTranslationRef"
+    },
+    "kubernetes-resources": {
+      "package": "@terasky/backstage-plugin-kubernetes-resources-frontend",
+      "exportPath": "./alpha",
+      "exportName": "kubernetesResourcesTranslationRef"
+    },
+    "kyverno-policy-reports": {
+      "package": "@terasky/backstage-plugin-kyverno-policy-reports",
+      "exportPath": "./alpha",
+      "exportName": "kyvernoPolicyReportsTranslationRef"
+    },
+    "scaleops": {
+      "package": "@terasky/backstage-plugin-scaleops-frontend",
+      "exportPath": "./alpha",
+      "exportName": "scaleopsTranslationRef"
+    },
+    "spectrocloud": {
+      "package": "@terasky/backstage-plugin-spectrocloud",
+      "exportPath": "./alpha",
+      "exportName": "spectroCloudTranslationRef"
+    },
+    "spring-initializer": {
+      "package": "@terasky/backstage-plugin-spring-initializer",
+      "exportPath": "./alpha",
+      "exportName": "springInitializerTranslationRef"
+    },
+    "template-builder": {
+      "package": "@terasky/backstage-plugin-template-builder",
+      "exportPath": "./alpha",
+      "exportName": "templateBuilderTranslationRef"
+    },
+    "terraform-scaffolder": {
+      "package": "@terasky/backstage-plugin-terraform-scaffolder",
+      "exportPath": "./alpha",
+      "exportName": "terraformScaffolderTranslationRef"
+    },
+    "vcf-automation": {
+      "package": "@terasky/backstage-plugin-vcf-automation",
+      "exportPath": "./alpha",
+      "exportName": "vcfAutomationTranslationRef"
+    },
+    "vcf-operations": {
+      "package": "@terasky/backstage-plugin-vcf-operations",
+      "exportPath": "./alpha",
+      "exportName": "vcfOperationsTranslationRef"
+    }
+  }
+}

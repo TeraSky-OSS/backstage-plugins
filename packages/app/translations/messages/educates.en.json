@@ -1,0 +1,20 @@
+{
+  "page.title": "Educates Workshops",
+  "page.noPortals": "No training portals available.",
+  "page.noPortalsOrPermission": "No training portals available or you don't have permission to view any portals.",
+  "links.homepage": "Educates Homepage",
+  "links.documentation": "Educates Documentation",
+  "links.hub": "Educates Hub",
+  "links.githubRepository": "Educates GitHub Repository",
+  "portalHeader.logoAlt": "{{name}} logo",
+  "portalHeader.workshopCount_one": "({{count}} workshop)",
+  "portalHeader.workshopCount_other": "({{count}} workshops)",
+  "portalHeader.activeSessions": "Active Sessions: {{allocated}} / {{maximum}}",
+  "portalHeader.unlimitedSessions": "Unlimited",
+  "portalHeader.collapse": "Collapse",
+  "portalHeader.expand": "Expand",
+  "workshopCard.noPermission": "You do not have permission to start this workshop",
+  "workshopCard.noCapacity": "No available capacity for this workshop",
+  "workshopCard.startButton": "Start Workshop",
+  "workshopCard.available": "Available: {{available}} / {{capacity}}"
+}

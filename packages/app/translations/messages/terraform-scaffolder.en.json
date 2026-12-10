@@ -1,0 +1,10 @@
+{
+  "validation.specRequired": "Spec is required",
+  "validation.moduleRequired": "Module selection is required",
+  "validation.variablesRequired": "Module variables are required",
+  "errors.loadModulesFailed": "Failed to load module references",
+  "errors.loadVariablesFailed": "Failed to load module variables",
+  "errors.fetchVersionsFailed": "Failed to fetch module versions",
+  "form.moduleLabel": "Terraform Module",
+  "form.versionLabel": "Version"
+}
