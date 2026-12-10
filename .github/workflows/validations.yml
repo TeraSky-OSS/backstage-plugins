@@ -123,14 +123,14 @@ jobs:
             if [[ "$DIFF_OK" != "true" ]]; then
               SELECTED=("${ALL[@]}")
               echo "::warning::Could not diff ${BASE_SHA:-HEAD^}..${HEAD_SHA}; checking all packages."
-            elif echo "$CHANGED" | grep -qE "$SHARED_RE"; then
+            elif grep -qE "$SHARED_RE" <<< "$CHANGED"; then
               SELECTED=("${ALL[@]}")
               echo "Scope: ALL (shared root file changed)"
             else
               # Only the plugins whose files were touched
               SELECTED=()
               for p in "${ALL[@]}"; do
-                if echo "$CHANGED" | grep -q "^${p}/"; then
+                if grep -q "^${p}/" <<< "$CHANGED"; then
                   SELECTED+=("$p")
                 fi
               done
@@ -138,7 +138,7 @@ jobs:
             fi
 
             # Dependency files changed? (controls whether the dedupe job runs)
-            if [[ "$DIFF_OK" != "true" ]] || echo "$CHANGED" | grep -qE '^(yarn\.lock|package\.json|(plugins|packages)/[^/]+/package\.json)$'; then
+            if [[ "$DIFF_OK" != "true" ]] || grep -qE '^(yarn\.lock|package\.json|(plugins|packages)/[^/]+/package\.json)$' <<< "$CHANGED"; then
               DEPS_CHANGED="true"
             else
               DEPS_CHANGED="false"
@@ -219,7 +219,7 @@ jobs:
           # ── Atomic gate: fail only on errors in the changed plugins ───────────
           fail=0
           for p in "${PLUGINS[@]}"; do
-            if grep -qE "^${p}/" tsc.log 2>/dev/null; then
+            if grep -E "^${p}/" tsc.log >/dev/null 2>&1; then
               echo "::error::TypeScript errors in changed plugin: ${p}"
               grep -E "^${p}/" tsc.log | while IFS= read -r line; do
                 echo "  $line"
@@ -228,13 +228,32 @@ jobs:
             fi
           done
 
-          # Errors outside every package (root tsconfig.json, compiler
-          # options, a crash) mean the packages could not be checked at all.
-          if [[ $TSC_EXIT -ne 0 ]] && grep -E "error TS[0-9]+" tsc.log | grep -qvE "^(plugins|packages)/"; then
-            echo "::error::TypeScript failed outside any package (configuration or compiler error):"
-            grep -E "error TS[0-9]+" tsc.log | grep -vE "^(plugins|packages)/" | sed 's/^/  /'
+          # Every other error must belong to some workspace package (an
+          # untouched one, which doesn't block). Errors in any other file —
+          # root tsconfig.json, a shared helper outside the workspaces, a
+          # compiler crash — mean the packages could not be checked reliably.
+          # (Written without `grep -q` in pipelines: with pipefail, an early
+          # exit can turn a match into SIGPIPE and a false negative.)
+          WORKSPACES=()
+          for d in plugins/*/ packages/*/; do
+            [[ -f "${d}package.json" ]] && WORKSPACES+=("${d%/}")
+          done
+          OUTSIDE=()
+          while IFS= read -r line; do
+            file="${line%%(*}"
+            owned=false
+            for w in "${WORKSPACES[@]}"; do
+              if [[ "$file" == "$w/"* ]]; then owned=true; break; fi
+            done
+            [[ "$owned" == "true" ]] || OUTSIDE+=("$line")
+          done < <(grep -E "error TS[0-9]+" tsc.log || true)
+          ERROR_COUNT=$(grep -cE "error TS[0-9]+" tsc.log || true)
+
+          if [[ $TSC_EXIT -ne 0 && ${#OUTSIDE[@]} -gt 0 ]]; then
+            echo "::error::TypeScript errors outside any workspace package (configuration, shared files or compiler):"
+            printf '  %s\n' "${OUTSIDE[@]}"
             fail=1
-          elif [[ $TSC_EXIT -ne 0 ]] && ! grep -qE "error TS[0-9]+" tsc.log; then
+          elif [[ $TSC_EXIT -ne 0 && "$ERROR_COUNT" -eq 0 ]]; then
             echo "::error::tsc exited with ${TSC_EXIT} without reporting diagnostics."
             fail=1
           fi
@@ -343,8 +362,9 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   validation-report:
     needs: [discover-plugins, typecheck, lint, dedupe]
-    # Always run (even on failures / skips) so the PR comment is always updated.
-    if: always() && needs.discover-plugins.outputs.any == 'true'
+    # Always run (even on failures / skips, and when nothing was selected) so
+    # the PR comment always reflects the latest commit.
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -366,8 +386,23 @@ jobs:
           DEDUPE_RESULT: ${{ needs.dedupe.result }}
           PLUGINS_JSON: ${{ needs.discover-plugins.outputs.plugins }}
           DEPS_CHANGED: ${{ needs.discover-plugins.outputs.deps_changed }}
+          ANY: ${{ needs.discover-plugins.outputs.any }}
         run: |
           set -euo pipefail
+          TABLE_FILE="validations-table.md"
+
+          if [[ "$ANY" != "true" ]]; then
+            {
+              echo "## Code Validations"
+              echo ""
+              echo "_Triggered by \`$EVENT_NAME\` · branch \`$REF_NAME\` · commit \`${COMMIT_SHA:0:8}\`_"
+              echo ""
+              echo "⏭️ No package validations were needed: this commit changes no plugin, package or shared root file."
+            } > "$TABLE_FILE"
+            { echo 'table<<VALIDATIONS_EOF'; cat "$TABLE_FILE"; echo 'VALIDATIONS_EOF'; } >> "$GITHUB_OUTPUT"
+            cat "$TABLE_FILE" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
           status_icon() {
             case "$1" in
@@ -390,7 +425,6 @@ jobs:
             DEDUPE_SCOPE="No dependency files changed"
           fi
 
-          TABLE_FILE="validations-table.md"
           {
             echo "## Code Validations"
             echo ""

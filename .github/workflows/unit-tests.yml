@@ -112,14 +112,14 @@ jobs:
             if [[ "$DIFF_OK" != "true" ]]; then
               SELECTED=("${ALL[@]}")
               echo "::warning::Could not diff ${BASE_SHA:-HEAD^}..${HEAD_SHA}; checking all packages."
-            elif echo "$CHANGED" | grep -qE "$SHARED_RE"; then
+            elif grep -qE "$SHARED_RE" <<< "$CHANGED"; then
               SELECTED=("${ALL[@]}")
               echo "Scope: ALL (shared root file changed)"
             else
               # Only the plugins whose files were touched
               SELECTED=()
               for p in "${ALL[@]}"; do
-                if echo "$CHANGED" | grep -q "^${p}/"; then
+                if grep -q "^${p}/" <<< "$CHANGED"; then
                   SELECTED+=("$p")
                 fi
               done
@@ -245,8 +245,9 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   coverage-report:
     needs: [discover-plugins, test]
-    # Always run even if test jobs failed, so we still see partial coverage.
-    if: always() && needs.discover-plugins.outputs.any == 'true'
+    # Always run even if test jobs failed, so we still see partial coverage,
+    # and when nothing was selected, so the PR comment reflects the latest commit.
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -257,6 +258,7 @@ jobs:
           persist-credentials: false
 
       - name: Download all Node 24 coverage artifacts
+        if: needs.discover-plugins.outputs.any == 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-*-node24
@@ -286,10 +288,23 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
           PLUGINS_JSON: ${{ needs.discover-plugins.outputs.plugins }}
+          ANY: ${{ needs.discover-plugins.outputs.any }}
         run: |
           set -euo pipefail
 
           TABLE_FILE="coverage-table.md"
+
+          if [[ "$ANY" != "true" ]]; then
+            {
+              echo "## Unit Test Coverage"
+              echo ""
+              echo "_Triggered by \`$EVENT_NAME\` · branch \`$REF_NAME\` · commit \`$COMMIT_SHA\`_"
+              echo ""
+              echo "⏭️ No unit tests were needed: this commit changes no plugin, package or shared root file."
+            } > "$TABLE_FILE"
+            { echo 'table<<COVERAGE_EOF'; cat "$TABLE_FILE"; echo 'COVERAGE_EOF'; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           {
             echo "## Unit Test Coverage"
