@@ -49,7 +49,13 @@ export class ConfigAppLanguageApi implements AppLanguageApi {
     this.#language = language;
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', event => {
-        if (event.key === STORAGE_KEY && event.newValue) {
+        // Another tab may offer languages this one doesn't; ignore those,
+        // as startup does for a stored language.
+        if (
+          event.key === STORAGE_KEY &&
+          event.newValue &&
+          this.#languages.includes(event.newValue)
+        ) {
           this.#apply(event.newValue, false);
         }
       });

@@ -1,8 +1,10 @@
 import { createTranslationRef } from '@backstage/frontend-plugin-api';
 
 /**
- * Text owned by the app itself (the sidebar and the home page widget). Plugin
- * text is translated through `translations/messages/*.json` instead.
+ * Text owned by the app itself (the sidebar and the home page widget).
+ * English lives here; `yarn translations:export` writes it to
+ * `translations/messages/app.en.json` next to the plugins' messages, and a
+ * translated `app.<lang>.json` is wired up by `yarn translations:import`.
  */
 export const appTranslationRef = createTranslationRef({
   id: 'app',

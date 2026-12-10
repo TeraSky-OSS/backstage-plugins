@@ -219,11 +219,32 @@ function collectRules(root) {
   return rules;
 }
 
+/** Physical side a logical inline property lands on in right-to-left. */
+const RTL_PHYSICAL = {
+  paddingInlineStart: 'paddingRight',
+  paddingInlineEnd: 'paddingLeft',
+  marginInlineStart: 'marginRight',
+  marginInlineEnd: 'marginLeft',
+  insetInlineStart: 'right',
+  insetInlineEnd: 'left',
+};
+
+/** Wraps a block in its @media / @supports / @container chain. */
+function wrap(block, chain) {
+  let result = block;
+  for (const wrapper of [...chain].reverse()) {
+    result = `${wrapper} {\n${result.replace(/^/gm, '  ')}\n}`;
+  }
+  return result;
+}
+
 function mirrorCss(css) {
   const out = [];
   const root = postcss.parse(css);
   const rules = collectRules(root);
   const byNode = new Map(rules.map(r => [r.node, r]));
+  // Physical properties the mirrored rules set, per selector.
+  const emitted = [];
   root.walkRules(rule => {
     const chain = wrappers(rule);
     if (!chain) return;
@@ -272,18 +293,55 @@ function mirrorCss(css) {
         }
       }
       if (lines.length === 0) continue;
+      emitted.push({
+        target,
+        chain,
+        props: new Set(
+          lines.flatMap(l => {
+            const prop = camel(l.slice(0, l.indexOf(':')));
+            // A box shorthand sets both physical sides.
+            if (prop === 'padding' || prop === 'margin') {
+              return [`${prop}Left`, `${prop}Right`];
+            }
+            return prop === 'inset' ? ['left', 'right'] : [prop];
+          }),
+        ),
+      });
       const body = lines.map(l => `  ${l}`).join('\n');
       blocks.set(body, [...(blocks.get(body) ?? []), target]);
     }
     for (const [body, sels] of blocks) {
       const selector = sels.map(sel => `[dir='rtl'] ${sel}`).join(',\n');
-      let block = `${selector} {\n${body}\n}`;
-      for (const wrapper of [...chain].reverse()) {
-        block = `${wrapper} {\n${block.replace(/^/gm, '  ')}\n}`;
-      }
-      out.push(block);
+      out.push(wrap(`${selector} {\n${body}\n}`, chain));
     }
   });
+  // A mirrored rule can set a physical side that a more specific BUI rule
+  // controls with a logical property (e.g. a size variant's
+  // `padding-inline-start`). The unlayered mirror would win over that
+  // layered declaration, so restate the logical value for RTL.
+  for (const rule of rules) {
+    for (const selector of rule.selectors) {
+      const lines = [];
+      for (const [logical, physical] of Object.entries(RTL_PHYSICAL)) {
+        if (!(logical in rule.decls)) continue;
+        const overridden = emitted.some(
+          e =>
+            e.props.has(physical) &&
+            e.chain.join() === rule.chain.join() &&
+            e.target !== selector &&
+            covers(e.target, selector),
+        );
+        if (overridden) {
+          lines.push(`  ${kebab(physical)}: ${rule.decls[logical]};`);
+        }
+      }
+      if (lines.length) {
+        out.push(
+          wrap(`[dir='rtl'] ${selector} {\n${lines.join('\n')}\n}`, rule.chain),
+        );
+      }
+    }
+  }
   return out;
 }
 
