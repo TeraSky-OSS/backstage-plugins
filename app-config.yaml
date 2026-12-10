@@ -59,6 +59,11 @@ app:
               width: 4
               height: 3
 
+# Languages users can pick under Settings. Hebrew switches the app to right-to-left.
+i18n:
+  availableLanguages: [en, he]
+  defaultLanguage: en
+
 organization:
   name: My Company
 

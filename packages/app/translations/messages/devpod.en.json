@@ -1,0 +1,10 @@
+{
+  "devpodCard.title": "Remote Development",
+  "devpodCard.ideLabel": "IDE",
+  "devpodCard.canBeOpened": "Your component can be opened in Devpod!",
+  "devpodCard.openButton": "Open With DevPod",
+  "devpodCard.openButtonHint": "(opens in Devpod)",
+  "devpodCard.commandLabel": "Command",
+  "devpodCard.copyCommandAriaLabel": "Copy command to clipboard",
+  "devpodCard.noGitUrl": "No Git source URL found for this component"
+}

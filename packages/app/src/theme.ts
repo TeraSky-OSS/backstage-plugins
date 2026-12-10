@@ -4,11 +4,19 @@ import {
   genPageTheme,
   palettes,
   shapes,
-  UnifiedThemeProvider,
+  themes,
+  UnifiedTheme,
 } from '@backstage/theme';
 import { ThemeBlueprint } from '@backstage/plugin-app-react';
 import { RiMoonLine, RiSunLine } from '@remixicon/react';
-import { createElement } from 'react';
+import { createElement, ReactNode } from 'react';
+import { DirectionalThemeProvider } from './modules/i18n/DirectionProvider';
+
+/** The theme provider, mirrored for right-to-left languages. */
+const directionalThemeProvider =
+  (theme: UnifiedTheme) =>
+  ({ children }: { children: ReactNode }) =>
+    createElement(DirectionalThemeProvider, { theme, children });
 
 const teraskyLightTheme = createUnifiedTheme({
   ...createBaseThemeOptions({
@@ -352,12 +360,7 @@ export const teraskyThemeDark = ThemeBlueprint.make({
       title: 'TeraSky Dark',
       variant: 'dark',
       icon: createElement(RiMoonLine),
-      Provider: ({ children }) => {
-        return createElement(UnifiedThemeProvider, {
-          theme: teraskyDarkTheme,
-          children,
-        });
-      },
+      Provider: directionalThemeProvider(teraskyDarkTheme),
     },
   },
 });
@@ -370,12 +373,40 @@ export const teraskyThemeLight = ThemeBlueprint.make({
       title: 'TeraSky Light',
       variant: 'light',
       icon: createElement(RiSunLine),
-      Provider: ({ children }) => {
-        return createElement(UnifiedThemeProvider, {
-          theme: teraskyLightTheme,
-          children,
-        });
-      },
+      Provider: directionalThemeProvider(teraskyLightTheme),
+    },
+  },
+});
+
+/*
+ * Backstage's built-in Light and Dark themes (`theme:app/light`,
+ * `theme:app/dark`), replaced with the same themes behind the
+ * direction-aware provider. Their stock providers don't mirror Material UI,
+ * so with one of them active (including "Auto") the sidebar would stay on
+ * the left in Hebrew.
+ */
+export const builtinThemeLight = ThemeBlueprint.make({
+  name: 'light',
+  params: {
+    theme: {
+      id: 'light',
+      title: 'Light Theme',
+      variant: 'light',
+      icon: createElement(RiSunLine),
+      Provider: directionalThemeProvider(themes.light),
+    },
+  },
+});
+
+export const builtinThemeDark = ThemeBlueprint.make({
+  name: 'dark',
+  params: {
+    theme: {
+      id: 'dark',
+      title: 'Dark Theme',
+      variant: 'dark',
+      icon: createElement(RiMoonLine),
+      Provider: directionalThemeProvider(themes.dark),
     },
   },
 });

@@ -1,0 +1,8 @@
+{
+  "entityContent.title": "EntityScaffolder",
+  "entityContent.crossplaneTitle": "Scaffolder Content",
+  "templateGroups.management": "Management Templates",
+  "templateGroups.crossplaneDay2": "Crossplane Day2 Templates",
+  "workflow.viewAllTemplates": "View All Templates",
+  "workflow.errorRunningWorkflow": "Error running workflow"
+}

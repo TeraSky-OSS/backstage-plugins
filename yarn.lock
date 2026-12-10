@@ -6618,7 +6618,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@emotion/react@npm:^11.10.5":
+"@emotion/react@npm:^11.10.5, @emotion/react@npm:^11.14.0":
   version: 11.14.0
   resolution: "@emotion/react@npm:11.14.0"
   dependencies:
@@ -16881,9 +16881,11 @@ __metadata:
     "@backstage/plugin-home": "npm:^0.9.12"
     "@backstage/plugin-home-react": "npm:^0.1.44"
     "@backstage/plugin-kubernetes": "npm:^0.12.25"
+    "@backstage/plugin-kubernetes-react": "npm:^0.6.2"
     "@backstage/plugin-notifications": "npm:^0.6.2"
     "@backstage/plugin-org": "npm:^0.8.1"
     "@backstage/plugin-scaffolder": "npm:^1.41.0"
+    "@backstage/plugin-scaffolder-react": "npm:^3.0.0"
     "@backstage/plugin-search": "npm:^1.8.0"
     "@backstage/plugin-search-react": "npm:^1.12.0"
     "@backstage/plugin-signals": "npm:^0.0.37"
@@ -16892,7 +16894,11 @@ __metadata:
     "@backstage/plugin-techdocs-react": "npm:^1.5.0"
     "@backstage/plugin-user-settings": "npm:^0.9.9"
     "@backstage/theme": "npm:^0.7.4"
+    "@backstage/types": "npm:^1.2.2"
     "@backstage/ui": "npm:^0.20.0"
+    "@emotion/cache": "npm:^11.14.0"
+    "@emotion/react": "npm:^11.14.0"
+    "@material-ui/core": "npm:^4.12.4"
     "@playwright/test": "npm:^1.32.3"
     "@remixicon/react": "npm:>=4.6.0 <4.9.0"
     "@terasky/backstage-plugin-ai-rules": "npm:^2.0.0"
@@ -16923,11 +16929,14 @@ __metadata:
     "@testing-library/user-event": "npm:^14.0.0"
     "@types/react-dom": "npm:*"
     cross-env: "npm:^7.0.0"
+    jss: "npm:^10.10.0"
+    jss-rtl: "npm:^0.3.0"
     react: "npm:^18.0.2"
     react-dom: "npm:^18.0.2"
     react-icons: "npm:^5.5.0"
     react-router: "npm:^6.3.0"
     react-router-dom: "npm:^6.3.0"
+    stylis-plugin-rtl: "npm:^2.1.1"
   languageName: unknown
   linkType: soft
 
@@ -19666,6 +19675,13 @@ __metadata:
   bin:
     cssesc: bin/cssesc
   checksum: 10c0/6bcfd898662671be15ae7827120472c5667afb3d7429f1f917737f3bf84c4176003228131b643ae74543f17a394446247df090c597bb9a728cce298606ed0aa7
+  languageName: node
+  linkType: hard
+
+"cssjanus@npm:^2.0.1":
+  version: 2.3.1
+  resolution: "cssjanus@npm:2.3.1"
+  checksum: 10c0/05b5044d5e98f53108c0c15c985f4f6cb0155509b1695f639c52f2055224c9afb96bf1de86943fc7aabfc3a61777b97970a84c36e8b335d6c8e73553ce6cc8dc
   languageName: node
   linkType: hard
 
@@ -26139,7 +26155,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jss@npm:10.10.0, jss@npm:^10.5.1, jss@npm:~10.10.0":
+"jss-rtl@npm:^0.3.0":
+  version: 0.3.0
+  resolution: "jss-rtl@npm:0.3.0"
+  dependencies:
+    rtl-css-js: "npm:^1.13.1"
+  peerDependencies:
+    jss: ^10.0.0
+  checksum: 10c0/7017ec841f7f9b32a0b8f48c94bf836bf4bf2160dbe2b624bb93c65d5be08858fc12ca2f76aedb6442b51edb6f828680a98cdf6b64476bf012d9cd2c022ce65b
+  languageName: node
+  linkType: hard
+
+"jss@npm:10.10.0, jss@npm:^10.10.0, jss@npm:^10.5.1, jss@npm:~10.10.0":
   version: 10.10.0
   resolution: "jss@npm:10.10.0"
   dependencies:
@@ -32761,7 +32788,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rtl-css-js@npm:^1.16.1":
+"rtl-css-js@npm:^1.13.1, rtl-css-js@npm:^1.16.1":
   version: 1.16.1
   resolution: "rtl-css-js@npm:1.16.1"
   dependencies:
@@ -34140,6 +34167,17 @@ __metadata:
   peerDependencies:
     postcss: ^8.2.15
   checksum: 10c0/402c2b545eeda0e972f125779adddc88df11bcf3a89de60c92026bd98cd49c1abffcd5bfe41766398835e0a1c7e5e72bdb6905809ecbb60716cd8d3a32ea7cd3
+  languageName: node
+  linkType: hard
+
+"stylis-plugin-rtl@npm:^2.1.1":
+  version: 2.1.1
+  resolution: "stylis-plugin-rtl@npm:2.1.1"
+  dependencies:
+    cssjanus: "npm:^2.0.1"
+  peerDependencies:
+    stylis: 4.x
+  checksum: 10c0/706640bba51ca75e3a824f781b59e8d8b8d034a10b839aa93daea166aac6cc67a4e7c063496ea8a09c396b639cff9859a42f5d03937d8f89f8922fd6c7435739
   languageName: node
   linkType: hard
 

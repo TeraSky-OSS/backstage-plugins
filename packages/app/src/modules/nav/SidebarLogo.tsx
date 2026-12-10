@@ -22,7 +22,7 @@ export const SidebarLogo = () => {
         aria-label="Home"
         style={{
           width: sidebarConfig.drawerWidthClosed,
-          marginLeft: 24,
+          marginInlineStart: 24,
           textDecoration: 'none',
         }}
       >

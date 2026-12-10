@@ -1,0 +1,22 @@
+{
+  "widget.parseFailed": "Failed to parse CRD definition",
+  "widget.emptySchema": "This CRD has an empty or unspecified schema.",
+  "widget.copyExampleYaml": "Copy Example YAML",
+  "widget.copied": "Copied!",
+  "widget.copyFailed": "Copy failed: clipboard unavailable",
+  "widget.collapseAll": "- collapse all",
+  "widget.expandAll": "+ expand all",
+  "widget.selectVersion": "Select Version",
+  "widget.versionOptionStorage": "{{name}} (storage)",
+  "widget.versionOptionServed": "{{name}} (served)",
+  "widget.storageBadge": "storage",
+  "widget.servedBadge": "served",
+  "partLabel.kind": "Kind",
+  "partLabel.group": "Group",
+  "partLabel.version": "Version",
+  "schema.required": "required",
+  "schema.default": "default: {{value}}",
+  "schema.allowedValues": "Allowed values:",
+  "schema.copyLink": "Copy link to this property",
+  "schema.noDescription": "_No Description Provided._"
+}
