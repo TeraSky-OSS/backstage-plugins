@@ -97,17 +97,22 @@ jobs:
             # Compute changed files between base and head.
             # Fallback to HEAD^ when base is unknown (first push to new branch,
             # orphan, or force-push that cleared history).
+            # A comparison that fails (e.g. the base commit is gone after a
+            # force-push) is not "nothing changed": fall back to everything.
             NULL_SHA="0000000000000000000000000000000000000000"
+            DIFF_OK=true
             if [[ -n "$BASE_SHA" && "$BASE_SHA" != "$NULL_SHA" ]]; then
-              CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)
+              CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA") || DIFF_OK=false
             else
-              CHANGED=$(git diff --name-only "${HEAD_SHA}^" "$HEAD_SHA" 2>/dev/null \
-                        || git ls-files)
+              CHANGED=$(git diff --name-only "${HEAD_SHA}^" "$HEAD_SHA") || DIFF_OK=false
             fi
 
             # Shared/root files → fan out to every plugin
             SHARED_RE='^(package\.json|yarn\.lock|tsconfig\.json|\.yarnrc\.yml|\.yarn/releases/.*|\.github/workflows/unit-tests\.yml)$'
-            if echo "$CHANGED" | grep -qE "$SHARED_RE"; then
+            if [[ "$DIFF_OK" != "true" ]]; then
+              SELECTED=("${ALL[@]}")
+              echo "::warning::Could not diff ${BASE_SHA:-HEAD^}..${HEAD_SHA}; checking all packages."
+            elif echo "$CHANGED" | grep -qE "$SHARED_RE"; then
               SELECTED=("${ALL[@]}")
               echo "Scope: ALL (shared root file changed)"
             else
@@ -178,6 +183,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Run tests with coverage
+        id: test
         working-directory: ${{ matrix.plugin.path }}
         run: |
           # coverageReporters and collectCoverageFrom come from the root
@@ -212,6 +218,18 @@ jobs:
           fi
           echo "coverage-summary.json present:"
           cat coverage/coverage-summary.json | head -c 400; echo
+
+      # The coverage report shows each package's test result from this file;
+      # Jest also writes coverage when tests fail, so coverage alone says
+      # nothing about whether the tests passed.
+      - name: Record test outcome (Node 24 only)
+        if: always() && matrix.node-version == 24
+        working-directory: ${{ matrix.plugin.path }}
+        env:
+          OUTCOME: ${{ steps.test.outcome }}
+        run: |
+          mkdir -p coverage
+          echo "$OUTCOME" > coverage/test-outcome.txt
 
       - name: Upload coverage artifact (Node 24 only)
         if: always() && matrix.node-version == 24
@@ -267,6 +285,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
+          PLUGINS_JSON: ${{ needs.discover-plugins.outputs.plugins }}
         run: |
           set -euo pipefail
 
@@ -277,19 +296,26 @@ jobs:
             echo ""
             echo "_Triggered by \`$EVENT_NAME\` · branch \`$REF_NAME\` · commit \`$COMMIT_SHA\`_"
             echo ""
-            echo "| Plugin | Statements | Branches | Functions | Lines | Status |"
-            echo "|--------|----------:|--------:|----------:|------:|--------|"
+            echo "| Package | Statements | Branches | Functions | Lines | Tests (Node 24) |"
+            echo "|---------|----------:|--------:|----------:|------:|-----------------|"
 
-            # Iterate over downloaded artifact directories — no hardcoded plugin
-            # list. Any plugin whose tests ran will have a coverage-*-node24/
-            # directory here; the table only shows plugins that were actually
-            # tested in this run.
-            for DIR in $(find artifacts/ -mindepth 1 -maxdepth 1 -type d -name 'coverage-*-node24' | sort); do
-              PLUGIN="${DIR#artifacts/coverage-}"
-              PLUGIN="${PLUGIN%-node24}"
+            # One row per package selected by discovery, so a package whose
+            # job failed before uploading anything still shows up.
+            for PLUGIN in $(echo "$PLUGINS_JSON" | jq -r '.[].name' | sort); do
+              DIR="artifacts/coverage-${PLUGIN}-node24"
               SUMMARY="${DIR}/coverage-summary.json"
-              if [ -f "$SUMMARY" ]; then
-                jq -r --arg p "$PLUGIN" '
+              if [[ ! -d "$DIR" ]]; then
+                echo "| \`${PLUGIN}\` | — | — | — | — | ⚠️ no artifact (job failed before upload) |"
+                continue
+              fi
+              case "$(cat "${DIR}/test-outcome.txt" 2>/dev/null || echo unknown)" in
+                success) STATUS="✅ passed" ;;
+                failure) STATUS="❌ failed" ;;
+                cancelled) STATUS="🚫 cancelled" ;;
+                *) STATUS="⚠️ unknown" ;;
+              esac
+              if [[ -f "$SUMMARY" ]]; then
+                jq -r --arg p "$PLUGIN" --arg status "$STATUS" '
                   .total as $t |
                   [
                     "| `\($p)`",
@@ -297,11 +323,11 @@ jobs:
                     "\($t.branches.pct)% (\($t.branches.covered)/\($t.branches.total))",
                     "\($t.functions.pct)% (\($t.functions.covered)/\($t.functions.total))",
                     "\($t.lines.pct)% (\($t.lines.covered)/\($t.lines.total))",
-                    "✅ |"
+                    "\($status) |"
                   ] | join(" | ")
                 ' "$SUMMARY"
               else
-                echo "| \`${PLUGIN}\` | — | — | — | — | ⚠️ no summary |"
+                echo "| \`${PLUGIN}\` | — | — | — | — | ${STATUS} (no coverage summary) |"
               fi
             done
 

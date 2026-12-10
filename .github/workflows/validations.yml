@@ -105,20 +105,25 @@ jobs:
             # Compute changed files between base and head.
             # Fallback to HEAD^ when base is unknown (first push to new branch,
             # orphan, or force-push that cleared history).
+            # A comparison that fails (e.g. the base commit is gone after a
+            # force-push) is not "nothing changed": fall back to everything.
             NULL_SHA="0000000000000000000000000000000000000000"
+            DIFF_OK=true
             if [[ -n "$BASE_SHA" && "$BASE_SHA" != "$NULL_SHA" ]]; then
-              CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)
+              CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA") || DIFF_OK=false
             else
-              CHANGED=$(git diff --name-only "${HEAD_SHA}^" "$HEAD_SHA" 2>/dev/null \
-                        || git ls-files)
+              CHANGED=$(git diff --name-only "${HEAD_SHA}^" "$HEAD_SHA") || DIFF_OK=false
             fi
 
             # Shared/root files → fan out to every plugin.
             # Mirrors unit-tests.yml: each workflow reacts only to its OWN file
             # (this workflow is included so changes to it trigger a full sweep);
             # a change to the unrelated unit-tests.yml must NOT sweep validations.
-            SHARED_RE='^(package\.json|yarn\.lock|tsconfig\.json|\.yarnrc\.yml|\.yarn/releases/.*|\.github/workflows/validations\.yml)$'
-            if echo "$CHANGED" | grep -qE "$SHARED_RE"; then
+            SHARED_RE='^(package\.json|yarn\.lock|tsconfig\.json|\.eslintrc\.js|\.yarnrc\.yml|\.yarn/releases/.*|\.github/workflows/validations\.yml)$'
+            if [[ "$DIFF_OK" != "true" ]]; then
+              SELECTED=("${ALL[@]}")
+              echo "::warning::Could not diff ${BASE_SHA:-HEAD^}..${HEAD_SHA}; checking all packages."
+            elif echo "$CHANGED" | grep -qE "$SHARED_RE"; then
               SELECTED=("${ALL[@]}")
               echo "Scope: ALL (shared root file changed)"
             else
@@ -133,7 +138,7 @@ jobs:
             fi
 
             # Dependency files changed? (controls whether the dedupe job runs)
-            if echo "$CHANGED" | grep -qE '^(yarn\.lock|package\.json|(plugins|packages)/[^/]+/package\.json)$'; then
+            if [[ "$DIFF_OK" != "true" ]] || echo "$CHANGED" | grep -qE '^(yarn\.lock|package\.json|(plugins|packages)/[^/]+/package\.json)$'; then
               DEPS_CHANGED="true"
             else
               DEPS_CHANGED="false"
@@ -199,10 +204,13 @@ jobs:
           set -uo pipefail
 
           # --noEmit avoids writing declaration files to dist-types/ in CI.
-          # The exit code is intentionally not propagated here — we do the
-          # gating ourselves below.
+          # --pretty false: the Backstage tsconfig enables colored output,
+          # which would prefix every diagnostic with escape codes and hide the
+          # file paths the gate below matches on.
+          # The exit code is not propagated directly — we gate below.
           set +e
-          yarn tsc --noEmit 2>&1 | tee tsc.log
+          yarn tsc --noEmit --pretty false 2>&1 | tee tsc.log
+          TSC_EXIT=${PIPESTATUS[0]}
           set -e
 
           # Build a bash array from the JSON list of changed plugins.
@@ -219,6 +227,17 @@ jobs:
               fail=1
             fi
           done
+
+          # Errors outside every package (root tsconfig.json, compiler
+          # options, a crash) mean the packages could not be checked at all.
+          if [[ $TSC_EXIT -ne 0 ]] && grep -E "error TS[0-9]+" tsc.log | grep -qvE "^(plugins|packages)/"; then
+            echo "::error::TypeScript failed outside any package (configuration or compiler error):"
+            grep -E "error TS[0-9]+" tsc.log | grep -vE "^(plugins|packages)/" | sed 's/^/  /'
+            fail=1
+          elif [[ $TSC_EXIT -ne 0 ]] && ! grep -qE "error TS[0-9]+" tsc.log; then
+            echo "::error::tsc exited with ${TSC_EXIT} without reporting diagnostics."
+            fail=1
+          fi
 
           if [[ $fail -eq 0 ]]; then
             echo "No TypeScript errors in changed plugins (${PLUGINS[*]:-none})."
