@@ -1,6 +1,6 @@
 {
   "name": "@terasky/backstage-plugin-spectrocloud-auth",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "SpectroCloud authentication frontend plugin for Backstage",
   "license": "Apache-2.0",
   "main": "src/index.ts",
@@ -34,11 +34,11 @@
     "postpack": "backstage-cli package postpack"
   },
   "dependencies": {
-    "@backstage/core-app-api": "^1.20.8",
-    "@backstage/frontend-plugin-api": "^1.0.0"
+    "@backstage/core-app-api": "^1.20.9",
+    "@backstage/frontend-plugin-api": "^1.1.0"
   },
   "devDependencies": {
-    "@backstage/cli": "^0.36.8",
+    "@backstage/cli": "^0.37.0",
     "@testing-library/dom": "^10.0.0",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^16.0.0",
