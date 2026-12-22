@@ -24,6 +24,7 @@ export const kyvernoPolicyReportsPlugin = createBackendPlugin({
         permissionsRegistry: coreServices.permissionsRegistry,
         discovery: coreServices.discovery,
         auth: coreServices.auth,
+        httpAuth: coreServices.httpAuth,
         config: coreServices.rootConfig,
         actionsRegistry: actionsRegistryServiceRef,
       },
@@ -34,6 +35,7 @@ export const kyvernoPolicyReportsPlugin = createBackendPlugin({
         permissionsRegistry,
         discovery,
         auth,
+        httpAuth,
         config,
         actionsRegistry,
       }) {
@@ -51,6 +53,7 @@ export const kyvernoPolicyReportsPlugin = createBackendPlugin({
             permissions,
             discovery,
             auth,
+            httpAuth,
             kubernetesService,
           }),
         );

@@ -1,5 +1,5 @@
 import { registerMcpActions } from './actions';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { InputError, ConflictError } from '@backstage/errors';
 import { KubernetesService } from './service/KubernetesService';
@@ -21,11 +21,32 @@ describe('registerMcpActions', () => {
 
   const mockPermissions = mockServices.permissions.mock();
   const mockAuth = mockServices.auth.mock();
+  const userCredentials = mockCredentials.user('user:default/jane');
+  const allowAll = () =>
+    mockPermissions.authorize.mockImplementation(async (requests: any[]) =>
+      requests.map(() => ({ result: AuthorizeResult.ALLOW })) as any,
+    );
+  const denyAll = () =>
+    mockPermissions.authorize.mockImplementation(async (requests: any[]) =>
+      requests.map(() => ({ result: AuthorizeResult.DENY })) as any,
+    );
+  const kroEntity = {
+    metadata: {
+      name: 'test-entity',
+      namespace: 'default',
+      annotations: {
+        'backstage.io/managed-by-location': 'cluster: test-cluster',
+        'terasky.backstage.io/kro-rgd-name': 'test-rgd',
+        'terasky.backstage.io/kro-rgd-id': 'rgd-123',
+        'terasky.backstage.io/kro-instance-uid': 'instance-123',
+        'terasky.backstage.io/kro-rgd-crd-name': 'tests.kro.run',
+      },
+    },
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockAuth.getOwnServiceCredentials.mockResolvedValue({ $$type: '@backstage/BackstageCredentials', principal: { type: 'service', subject: 'plugin:kro-resources-backend' } } as any);
-    mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.ALLOW }]);
+    allowAll();
   });
 
   it('should register all MCP actions', () => {
@@ -65,12 +86,12 @@ describe('registerMcpActions', () => {
     });
 
     it('should throw InputError when all permissions denied', async () => {
-      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+      denyAll();
 
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -81,7 +102,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'non-existent' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -97,7 +118,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'ambiguous' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(ConflictError);
     });
@@ -117,7 +138,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -144,7 +165,7 @@ describe('registerMcpActions', () => {
 
       const result = await resourcesAction.action({
         input: { backstageEntityName: 'test-entity' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getResources).toHaveBeenCalledWith(
@@ -155,6 +176,7 @@ describe('registerMcpActions', () => {
         'instance-123',
         'test-entity',
         'tests.kro.run',
+        userCredentials,
       );
       expect(result.output).toEqual(mockResult);
     });
@@ -172,7 +194,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow('Entity is missing required annotation');
     });
@@ -183,7 +205,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -206,7 +228,7 @@ describe('registerMcpActions', () => {
     });
 
     it('should throw InputError when permission denied', async () => {
-      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+      denyAll();
 
       await expect(
         eventsAction.action({
@@ -216,7 +238,7 @@ describe('registerMcpActions', () => {
             kubernetesResourceName: 'test-resource',
             kubernetesResourceKind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -248,7 +270,7 @@ describe('registerMcpActions', () => {
           kubernetesResourceName: 'test-resource',
           kubernetesResourceKind: 'Pod',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getEvents).toHaveBeenCalled();
@@ -282,7 +304,7 @@ describe('registerMcpActions', () => {
           kubernetesResourceName: 'test-rgd',
           kubernetesResourceKind: 'ResourceGraphDefinition',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockPermissions.authorize).toHaveBeenCalled();
@@ -315,7 +337,7 @@ describe('registerMcpActions', () => {
           kubernetesResourceName: 'test-app',
           kubernetesResourceKind: 'Application',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockPermissions.authorize).toHaveBeenCalled();
@@ -332,7 +354,7 @@ describe('registerMcpActions', () => {
             kubernetesResourceName: 'test-resource',
             kubernetesResourceKind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -355,12 +377,12 @@ describe('registerMcpActions', () => {
     });
 
     it('should throw InputError when permission denied', async () => {
-      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+      denyAll();
 
       await expect(
         graphAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -387,7 +409,7 @@ describe('registerMcpActions', () => {
 
       const result = await graphAction.action({
         input: { backstageEntityName: 'test-entity' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getResourceGraph).toHaveBeenCalled();
@@ -400,9 +422,139 @@ describe('registerMcpActions', () => {
       await expect(
         graphAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
+    });
+  });
+  describe('security', () => {
+    const getAction = (name: string) => {
+      registerMcpActions(
+        mockActionsRegistry as any,
+        mockService,
+        mockCatalog as any,
+        mockPermissions,
+        mockAuth,
+      );
+      return mockActionsRegistry.register.mock.calls.find(
+        (call: any[]) => call[0].name === name,
+      )?.[0];
+    };
+
+    beforeEach(() => {
+      mockCatalog.queryEntities.mockResolvedValue({ items: [kroEntity] });
+    });
+
+    it('authorizes get_kro_resources with the caller credentials and never uses service credentials', async () => {
+      (mockService.getResources as jest.Mock).mockResolvedValue({ resources: [], supportingResources: [] });
+
+      await getAction('get_kro_resources').action({
+        input: { backstageEntityName: 'test-entity' },
+        credentials: userCredentials,
+      });
+
+      for (const call of mockPermissions.authorize.mock.calls) {
+        expect(call[1]).toEqual({ credentials: userCredentials });
+      }
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+    });
+
+    it('denies get_kro_resources when every list permission is DENY', async () => {
+      denyAll();
+
+      await expect(
+        getAction('get_kro_resources').action({
+          input: { backstageEntityName: 'test-entity' },
+          credentials: userCredentials,
+        }),
+      ).rejects.toThrow(InputError);
+      expect(mockService.getResources).not.toHaveBeenCalled();
+    });
+
+    it('filters get_kro_resources output to the granted list permissions', async () => {
+      (mockService.getResources as jest.Mock).mockResolvedValue({
+        resources: [
+          { type: 'Instance', name: 'inst' },
+          { type: 'Resource', name: 'res' },
+        ],
+        supportingResources: [{ kind: 'ResourceGraphDefinition' }],
+      });
+      // instances: ALLOW, rgds: DENY, resources: DENY
+      mockPermissions.authorize.mockResolvedValueOnce([
+        { result: AuthorizeResult.ALLOW },
+        { result: AuthorizeResult.DENY },
+        { result: AuthorizeResult.DENY },
+      ]);
+
+      const result = await getAction('get_kro_resources').action({
+        input: { backstageEntityName: 'test-entity' },
+        credentials: userCredentials,
+      });
+
+      expect(result.output).toEqual({
+        resources: [{ type: 'Instance', name: 'inst' }],
+        supportingResources: [],
+      });
+    });
+
+    it('passes the caller credentials to getEvents and denies on DENY', async () => {
+      (mockService.getEvents as jest.Mock).mockResolvedValue([]);
+      const input = {
+        backstageEntityName: 'test-entity',
+        kubernetesNamespace: 'default',
+        kubernetesResourceName: 'test-resource',
+        kubernetesResourceKind: 'Pod',
+      };
+
+      await getAction('get_kro_resource_events').action({ input, credentials: userCredentials });
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(expect.anything(), {
+        credentials: userCredentials,
+      });
+      expect(mockService.getEvents).toHaveBeenCalledWith(
+        'test-cluster',
+        'default',
+        'test-resource',
+        'Pod',
+        userCredentials,
+      );
+
+      jest.clearAllMocks();
+      denyAll();
+      await expect(
+        getAction('get_kro_resource_events').action({ input, credentials: userCredentials }),
+      ).rejects.toThrow(InputError);
+      expect(mockService.getEvents).not.toHaveBeenCalled();
+    });
+
+    it('passes the caller credentials to getResourceGraph and denies on DENY', async () => {
+      (mockService.getResourceGraph as jest.Mock).mockResolvedValue([]);
+
+      await getAction('get_kro_resource_graph').action({
+        input: { backstageEntityName: 'test-entity' },
+        credentials: userCredentials,
+      });
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(expect.anything(), {
+        credentials: userCredentials,
+      });
+      expect(mockService.getResourceGraph).toHaveBeenCalledWith(
+        'test-cluster',
+        'default',
+        'test-rgd',
+        'rgd-123',
+        'instance-123',
+        'test-entity',
+        userCredentials,
+      );
+
+      jest.clearAllMocks();
+      denyAll();
+      await expect(
+        getAction('get_kro_resource_graph').action({
+          input: { backstageEntityName: 'test-entity' },
+          credentials: userCredentials,
+        }),
+      ).rejects.toThrow(InputError);
+      expect(mockService.getResourceGraph).not.toHaveBeenCalled();
     });
   });
 });

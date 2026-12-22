@@ -4,6 +4,7 @@ import {
 } from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { CatalogClient } from '@backstage/catalog-client';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { createRouter } from './router';
 import { registerMcpActions } from './actions';
 import { spectroCloudPermissions } from '@terasky/backstage-plugin-spectrocloud-common';
@@ -29,6 +30,9 @@ export const spectroCloudPlugin = createBackendPlugin({
         config: coreServices.rootConfig,
         actionsRegistry: actionsRegistryServiceRef,
         auth: coreServices.auth,
+        httpAuth: coreServices.httpAuth,
+        userInfo: coreServices.userInfo,
+        catalog: catalogServiceRef,
         discovery: coreServices.discovery,
         permissions: coreServices.permissions,
         permissionsRegistry: coreServices.permissionsRegistry,
@@ -39,6 +43,9 @@ export const spectroCloudPlugin = createBackendPlugin({
         config, 
         actionsRegistry, 
         auth, 
+        httpAuth,
+        userInfo,
+        catalog,
         discovery,
         permissions,
         permissionsRegistry,
@@ -49,7 +56,15 @@ export const spectroCloudPlugin = createBackendPlugin({
 
         // Register HTTP router for frontend API
         httpRouter.use(
-          await createRouter({ logger, config, permissions, auth }),
+          await createRouter({
+            logger,
+            config,
+            permissions,
+            auth,
+            httpAuth,
+            userInfo,
+            catalog,
+          }),
         );
         httpRouter.addAuthPolicy({
           path: '/health',

@@ -1,8 +1,46 @@
+import {
+  BackstageCredentials,
+  PermissionsService,
+} from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
-import { InputError } from '@backstage/errors';
+import { InputError, NotAllowedError } from '@backstage/errors';
+import { AuthorizeResult, BasicPermission } from '@backstage/plugin-permission-common';
+import {
+  showDeploymentResourcesDataPermission,
+  supervisorResourceEditPermission,
+  viewDeploymentHistoryPermission,
+  viewDeploymentsUserEventsPermission,
+  viewProjectDetailsPermission,
+  vmPowerManagementPermission,
+} from '@terasky/backstage-plugin-vcf-automation-common';
 import { VcfAutomationService } from './services/VcfAutomationService';
+import { validateManifestBody } from './services/manifestKinds';
 
-export function registerMcpActions(actionsRegistry: typeof actionsRegistryServiceRef.T, service: VcfAutomationService) {
+export function registerMcpActions(
+  actionsRegistry: typeof actionsRegistryServiceRef.T,
+  service: VcfAutomationService,
+  permissions: PermissionsService,
+) {
+  // Every action runs against VCF Automation with the configured service
+  // account, so the caller must hold all the given permissions. Throws
+  // NotAllowedError otherwise. This runs before each action's try/catch so
+  // the denial is never turned into a regular result.
+  const authorize = async (
+    credentials: BackstageCredentials,
+    requiredPermissions: BasicPermission[],
+  ) => {
+    const decisions = await permissions.authorize(
+      requiredPermissions.map(permission => ({ permission })),
+      { credentials },
+    );
+    if (
+      decisions.length !== requiredPermissions.length ||
+      decisions.some(d => d.result !== AuthorizeResult.ALLOW)
+    ) {
+      throw new NotAllowedError('Unauthorized');
+    }
+  };
+
   // Get VCFA Instances
   actionsRegistry.register({
     name: 'get_vcf_automation_instances',
@@ -20,7 +58,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         })),
       }),
     },
-    action: async ({ credentials: _credentials }) => {
+    action: async ({ credentials }) => {
+      await authorize(credentials, [viewProjectDetailsPermission]);
       // We can access the instances directly from the service's private field
       // since we're in the same package
       const instances = (service as any).instances;
@@ -59,7 +98,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         })),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [viewProjectDetailsPermission]);
       try {
         const result = await service.getProjects(input.instanceName);
         if ('error' in result) {
@@ -101,7 +141,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         project: z.object({}).passthrough().describe('The full project details'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [viewProjectDetailsPermission]);
       try {
         const result = await service.getProjectDetails(input.projectId, input.instanceName);
         if ('error' in result) {
@@ -139,7 +180,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         namespaces: z.array(z.object({}).passthrough()).describe('List of supervisor namespaces'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [showDeploymentResourcesDataPermission]);
       try {
         const result = await service.getSupervisorNamespaces(input.instanceName);
         if ('error' in result) {
@@ -178,7 +220,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         namespace: z.object({}).passthrough().describe('The full namespace details'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [showDeploymentResourcesDataPermission]);
       try {
         const result = await service.getSupervisorNamespace(input.namespaceId, input.instanceName);
         if ('error' in result) {
@@ -216,7 +259,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         deployments: z.array(z.object({}).passthrough()).describe('List of deployments'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [viewDeploymentHistoryPermission]);
       try {
         const result = await service.getDeployments(input.instanceName);
         if ('error' in result) {
@@ -258,7 +302,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         resources: z.array(z.object({}).passthrough()).describe('The deployment resources'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [viewDeploymentHistoryPermission, viewDeploymentsUserEventsPermission, showDeploymentResourcesDataPermission]);
       try {
         const [details, history, events, resources] = await Promise.all([
           service.getDeploymentDetails(input.deploymentId, input.instanceName),
@@ -319,7 +364,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         details: z.object({}).passthrough().optional().describe('Additional details about the operation'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [vmPowerManagementPermission]);
       try {
         // Validate input
         const hasDeploymentVm = input.resourceId !== undefined;
@@ -454,7 +500,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         resource: z.object({}).passthrough().describe('The full resource details'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [showDeploymentResourcesDataPermission]);
       try {
         const result = await service.getResourceDetails(input.deploymentId, input.resourceId, input.instanceName);
         if ('error' in result) {
@@ -492,7 +539,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         resources: z.array(z.object({}).passthrough()).describe('List of supervisor resources'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [showDeploymentResourcesDataPermission]);
       try {
         const result = await service.getSupervisorResources(input.instanceName);
         if ('error' in result) {
@@ -531,7 +579,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         resource: z.object({}).passthrough().describe('The full supervisor resource details'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [showDeploymentResourcesDataPermission]);
       try {
         const result = await service.getSupervisorResource(input.resourceId, input.instanceName);
         if ('error' in result) {
@@ -574,7 +623,8 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         manifest: z.object({}).passthrough().describe('The full resource manifest'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [supervisorResourceEditPermission]);
       try {
         const result = await service.getSupervisorResourceManifest(
           input.namespaceUrnId,
@@ -626,7 +676,17 @@ export function registerMcpActions(actionsRegistry: typeof actionsRegistryServic
         manifest: z.object({}).passthrough().describe('The updated resource manifest'),
       }),
     },
-    action: async ({ input, credentials: _credentials }) => {
+    action: async ({ input, credentials }) => {
+      await authorize(credentials, [supervisorResourceEditPermission]);
+      const bodyError = validateManifestBody(input.manifest, {
+        apiVersion: input.apiVersion,
+        kind: input.kind,
+        namespaceName: input.namespaceName,
+        resourceName: input.resourceName,
+      });
+      if (bodyError) {
+        throw new InputError(bodyError);
+      }
       try {
         const result = await service.updateSupervisorResourceManifest(
           input.namespaceUrnId,

@@ -13,7 +13,10 @@ import {
 import { Grid, Text, Link } from '@backstage/ui';
 import useAsync from 'react-use/lib/useAsync';
 import { usePermission } from '@backstage/plugin-permission-react';
-import { viewDeploymentHistoryPermission } from '@terasky/backstage-plugin-vcf-automation-common';
+import {
+  viewDeploymentHistoryPermission,
+  viewDeploymentsUserEventsPermission,
+} from '@terasky/backstage-plugin-vcf-automation-common';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import { useMemo } from 'react';
@@ -119,13 +122,18 @@ export const VCFAutomationDeploymentDetails = () => {
     return await api.getDeploymentDetails(deploymentId, instanceName);
   }, [deploymentId, hasViewPermission, instanceName]);
 
+  // The backend checks the user events permission on the events route.
+  const { allowed: hasEventsPermission } = usePermission({
+    permission: viewDeploymentsUserEventsPermission,
+  });
+
   const { value: eventsResponse, loading: eventsLoading, error: eventsError } = useAsync(async () => {
-    if (!deploymentId || !hasViewPermission) {
+    if (!deploymentId || !hasViewPermission || !hasEventsPermission) {
       return undefined;
     }
     const response = await api.getDeploymentEvents(deploymentId, instanceName);
     return response;
-  }, [deploymentId, hasViewPermission, instanceName]);
+  }, [deploymentId, hasViewPermission, hasEventsPermission, instanceName]);
 
   const { value: resources, loading: resourcesLoading, error: resourcesError } = useAsync(async () => {
     if (!deploymentId) {

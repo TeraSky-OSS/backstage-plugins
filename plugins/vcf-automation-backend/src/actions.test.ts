@@ -1,6 +1,18 @@
 import { registerMcpActions } from './actions';
-import { InputError } from '@backstage/errors';
+import { InputError, NotAllowedError } from '@backstage/errors';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import {
+  showDeploymentResourcesDataPermission,
+  supervisorResourceEditPermission,
+  viewDeploymentHistoryPermission,
+  viewDeploymentsUserEventsPermission,
+  viewProjectDetailsPermission,
+  vmPowerManagementPermission,
+} from '@terasky/backstage-plugin-vcf-automation-common';
 import { VcfAutomationService } from './services/VcfAutomationService';
+
+const userCredentials = mockCredentials.user('user:default/jane');
 
 describe('registerMcpActions', () => {
   const mockActionsRegistry = {
@@ -37,19 +49,24 @@ describe('registerMcpActions', () => {
     ],
   } as unknown as VcfAutomationService;
 
+  const mockPermissions = mockServices.permissions.mock();
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPermissions.authorize.mockImplementation(async requests =>
+      requests.map(() => ({ result: AuthorizeResult.ALLOW })),
+    );
   });
 
   const getAction = (name: string) => {
-    registerMcpActions(mockActionsRegistry as any, mockService);
+    registerMcpActions(mockActionsRegistry as any, mockService, mockPermissions);
     return mockActionsRegistry.register.mock.calls.find(
       (call: any[]) => call[0].name === name
     )?.[0];
   };
 
   it('should register all MCP actions', () => {
-    registerMcpActions(mockActionsRegistry as any, mockService);
+    registerMcpActions(mockActionsRegistry as any, mockService, mockPermissions);
 
     const registeredActions = mockActionsRegistry.register.mock.calls.map(
       (call: any[]) => call[0].name
@@ -73,7 +90,7 @@ describe('registerMcpActions', () => {
   describe('get_vcf_automation_instances action', () => {
     it('should return configured instances', async () => {
       const action = getAction('get_vcf_automation_instances');
-      const result = await action.action({ credentials: undefined });
+      const result = await action.action({ credentials: userCredentials });
 
       expect(result.output.instances).toHaveLength(1);
       expect(result.output.instances[0].name).toBe('test-instance');
@@ -96,7 +113,7 @@ describe('registerMcpActions', () => {
       const action = getAction('get_vcf_automation_projects');
       const result = await action.action({
         input: {},
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.projects).toHaveLength(2);
@@ -110,7 +127,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_projects');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -121,7 +138,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_projects');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -137,7 +154,7 @@ describe('registerMcpActions', () => {
       const action = getAction('get_vcf_automation_project_details');
       const result = await action.action({
         input: { projectId: 'project-1' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.project.name).toBe('Project 1');
@@ -150,7 +167,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_project_details');
       await expect(
-        action.action({ input: { projectId: 'non-existent' }, credentials: undefined })
+        action.action({ input: { projectId: 'non-existent' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -161,7 +178,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_project_details');
       await expect(
-        action.action({ input: { projectId: 'project-1' }, credentials: undefined })
+        action.action({ input: { projectId: 'project-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -173,7 +190,7 @@ describe('registerMcpActions', () => {
       });
 
       const action = getAction('get_supervisor_namespaces_from_vcf_automation');
-      const result = await action.action({ input: {}, credentials: undefined });
+      const result = await action.action({ input: {}, credentials: userCredentials });
 
       expect(result.output.namespaces).toHaveLength(1);
     });
@@ -185,7 +202,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_namespaces_from_vcf_automation');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -196,7 +213,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_namespaces_from_vcf_automation');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -211,7 +228,7 @@ describe('registerMcpActions', () => {
       const action = getAction('get_supervisor_namespace_from_vcf_automation');
       const result = await action.action({
         input: { namespaceId: 'ns-1' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.namespace.name).toBe('namespace-1');
@@ -224,7 +241,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_namespace_from_vcf_automation');
       await expect(
-        action.action({ input: { namespaceId: 'ns-1' }, credentials: undefined })
+        action.action({ input: { namespaceId: 'ns-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -235,7 +252,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_namespace_from_vcf_automation');
       await expect(
-        action.action({ input: { namespaceId: 'ns-1' }, credentials: undefined })
+        action.action({ input: { namespaceId: 'ns-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -247,7 +264,7 @@ describe('registerMcpActions', () => {
       });
 
       const action = getAction('get_vcf_automation_deployments');
-      const result = await action.action({ input: {}, credentials: undefined });
+      const result = await action.action({ input: {}, credentials: userCredentials });
 
       expect(result.output.deployments).toHaveLength(1);
     });
@@ -259,7 +276,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployments');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -270,7 +287,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployments');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -294,7 +311,7 @@ describe('registerMcpActions', () => {
       const action = getAction('get_vcf_automation_deployment_details');
       const result = await action.action({
         input: { deploymentId: 'dep-1' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.deployment.name).toBe('Deployment 1');
@@ -313,7 +330,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployment_details');
       await expect(
-        action.action({ input: { deploymentId: 'dep-1' }, credentials: undefined })
+        action.action({ input: { deploymentId: 'dep-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -325,7 +342,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployment_details');
       await expect(
-        action.action({ input: { deploymentId: 'dep-1' }, credentials: undefined })
+        action.action({ input: { deploymentId: 'dep-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -337,7 +354,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployment_details');
       await expect(
-        action.action({ input: { deploymentId: 'dep-1' }, credentials: undefined })
+        action.action({ input: { deploymentId: 'dep-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -349,7 +366,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployment_details');
       await expect(
-        action.action({ input: { deploymentId: 'dep-1' }, credentials: undefined })
+        action.action({ input: { deploymentId: 'dep-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -360,7 +377,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_vcf_automation_deployment_details');
       await expect(
-        action.action({ input: { deploymentId: 'dep-1' }, credentials: undefined })
+        action.action({ input: { deploymentId: 'dep-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -373,7 +390,7 @@ describe('registerMcpActions', () => {
       const action = getAction('vm_power_action_from_vcf_automation');
       const result = await action.action({
         input: { resourceId: 'res-1', action: 'PowerOn' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(true);
@@ -388,7 +405,7 @@ describe('registerMcpActions', () => {
       const action = getAction('vm_power_action_from_vcf_automation');
       const result = await action.action({
         input: { resourceId: 'res-1', action: 'PowerOff' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(false);
@@ -404,7 +421,7 @@ describe('registerMcpActions', () => {
       const action = getAction('vm_power_action_from_vcf_automation');
       const result = await action.action({
         input: { resourceId: 'res-1', action: 'PowerOn' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(false);
@@ -426,7 +443,7 @@ describe('registerMcpActions', () => {
           vmName: 'test-vm',
           action: 'PowerOn',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(true);
@@ -446,7 +463,7 @@ describe('registerMcpActions', () => {
           vmName: 'test-vm',
           action: 'PowerOn',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(false);
@@ -469,7 +486,7 @@ describe('registerMcpActions', () => {
           vmName: 'test-vm',
           action: 'PowerOff',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(false);
@@ -480,7 +497,7 @@ describe('registerMcpActions', () => {
       await expect(
         action.action({
           input: { action: 'PowerOn' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -496,7 +513,7 @@ describe('registerMcpActions', () => {
             vmName: 'test-vm',
             action: 'PowerOn',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -509,7 +526,7 @@ describe('registerMcpActions', () => {
       const action = getAction('vm_power_action_from_vcf_automation');
       const result = await action.action({
         input: { resourceId: 'res-1', action: 'PowerOn' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(false);
@@ -527,7 +544,7 @@ describe('registerMcpActions', () => {
       const action = getAction('get_resource_details_from_vcf_automation');
       const result = await action.action({
         input: { deploymentId: 'dep-1', resourceId: 'res-1' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.resource.name).toBe('Resource 1');
@@ -542,7 +559,7 @@ describe('registerMcpActions', () => {
       await expect(
         action.action({
           input: { deploymentId: 'dep-1', resourceId: 'res-1' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -556,7 +573,7 @@ describe('registerMcpActions', () => {
       await expect(
         action.action({
           input: { deploymentId: 'dep-1', resourceId: 'res-1' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -569,7 +586,7 @@ describe('registerMcpActions', () => {
       });
 
       const action = getAction('get_supervisor_resources_from_vcf_automation');
-      const result = await action.action({ input: {}, credentials: undefined });
+      const result = await action.action({ input: {}, credentials: userCredentials });
 
       expect(result.output.resources).toHaveLength(1);
     });
@@ -581,7 +598,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_resources_from_vcf_automation');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -592,7 +609,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_resources_from_vcf_automation');
       await expect(
-        action.action({ input: {}, credentials: undefined })
+        action.action({ input: {}, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -607,7 +624,7 @@ describe('registerMcpActions', () => {
       const action = getAction('get_supervisor_resource_from_vcf_automation');
       const result = await action.action({
         input: { resourceId: 'sres-1' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.resource.name).toBe('Supervisor Resource 1');
@@ -620,7 +637,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_resource_from_vcf_automation');
       await expect(
-        action.action({ input: { resourceId: 'sres-1' }, credentials: undefined })
+        action.action({ input: { resourceId: 'sres-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
 
@@ -631,7 +648,7 @@ describe('registerMcpActions', () => {
 
       const action = getAction('get_supervisor_resource_from_vcf_automation');
       await expect(
-        action.action({ input: { resourceId: 'sres-1' }, credentials: undefined })
+        action.action({ input: { resourceId: 'sres-1' }, credentials: userCredentials })
       ).rejects.toThrow(InputError);
     });
   });
@@ -653,7 +670,7 @@ describe('registerMcpActions', () => {
           apiVersion: 'v1',
           kind: 'Pod',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.manifest.kind).toBe('Pod');
@@ -674,7 +691,7 @@ describe('registerMcpActions', () => {
             apiVersion: 'v1',
             kind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -694,7 +711,7 @@ describe('registerMcpActions', () => {
             apiVersion: 'v1',
             kind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -718,7 +735,7 @@ describe('registerMcpActions', () => {
           kind: 'Pod',
           manifest: { spec: { replicas: 3 } },
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(result.output.success).toBe(true);
@@ -741,7 +758,7 @@ describe('registerMcpActions', () => {
             kind: 'Pod',
             manifest: {},
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -762,9 +779,92 @@ describe('registerMcpActions', () => {
             kind: 'Pod',
             manifest: {},
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
+    });
+  });
+
+  describe('authorization', () => {
+    const vmManifestInput = {
+      namespaceUrnId: 'urn-1',
+      namespaceName: 'ns-1',
+      resourceName: 'vm-1',
+      apiVersion: 'vmoperator.vmware.com/v1alpha3',
+      kind: 'VirtualMachine',
+    };
+    const cases: Array<{ name: string; input: any; permissions: Array<{ name: string }> }> = [
+      { name: 'get_vcf_automation_instances', input: {}, permissions: [viewProjectDetailsPermission] },
+      { name: 'get_vcf_automation_projects', input: {}, permissions: [viewProjectDetailsPermission] },
+      { name: 'get_vcf_automation_project_details', input: { projectId: 'p-1' }, permissions: [viewProjectDetailsPermission] },
+      { name: 'get_supervisor_namespaces_from_vcf_automation', input: {}, permissions: [showDeploymentResourcesDataPermission] },
+      { name: 'get_supervisor_namespace_from_vcf_automation', input: { namespaceId: 'ns-1' }, permissions: [showDeploymentResourcesDataPermission] },
+      { name: 'get_vcf_automation_deployments', input: {}, permissions: [viewDeploymentHistoryPermission] },
+      {
+        name: 'get_vcf_automation_deployment_details',
+        input: { deploymentId: 'dep-1' },
+        permissions: [viewDeploymentHistoryPermission, viewDeploymentsUserEventsPermission, showDeploymentResourcesDataPermission],
+      },
+      { name: 'vm_power_action_from_vcf_automation', input: { action: 'PowerOff', resourceId: 'res-1' }, permissions: [vmPowerManagementPermission] },
+      { name: 'get_resource_details_from_vcf_automation', input: { deploymentId: 'dep-1', resourceId: 'res-1' }, permissions: [showDeploymentResourcesDataPermission] },
+      { name: 'get_supervisor_resources_from_vcf_automation', input: {}, permissions: [showDeploymentResourcesDataPermission] },
+      { name: 'get_supervisor_resource_from_vcf_automation', input: { resourceId: 'sr-1' }, permissions: [showDeploymentResourcesDataPermission] },
+      { name: 'get_vcf_automation_supervisor_resource_manifest', input: vmManifestInput, permissions: [supervisorResourceEditPermission] },
+      {
+        name: 'update_vcf_automation_supervisor_resource_manifest',
+        input: { ...vmManifestInput, manifest: { kind: 'VirtualMachine' } },
+        permissions: [supervisorResourceEditPermission],
+      },
+    ];
+
+    it.each(cases)('$name authorizes the caller with the matching permission', async ({ name, input, permissions }) => {
+      const action = getAction(name);
+      await action.action({ input, credentials: userCredentials }).catch(() => undefined);
+
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        permissions.map(p => ({ permission: expect.objectContaining({ name: p.name }) })),
+        { credentials: userCredentials },
+      );
+    });
+
+    it.each(cases)('$name throws NotAllowedError and does not call VCF Automation when denied', async ({ name, input }) => {
+      mockPermissions.authorize.mockImplementation(async requests =>
+        requests.map(() => ({ result: AuthorizeResult.DENY })),
+      );
+      const action = getAction(name);
+
+      await expect(action.action({ input, credentials: userCredentials })).rejects.toThrow(NotAllowedError);
+      const serviceMethods = Object.values(mockService).filter(
+        (value): value is jest.Mock => typeof value === 'function',
+      );
+      expect(serviceMethods.length).toBeGreaterThan(0);
+      serviceMethods.forEach(method => expect(method).not.toHaveBeenCalled());
+    });
+
+    it('denies when only some of the required permissions are allowed', async () => {
+      mockPermissions.authorize.mockResolvedValue([
+        { result: AuthorizeResult.ALLOW },
+        { result: AuthorizeResult.DENY },
+        { result: AuthorizeResult.ALLOW },
+      ]);
+      const action = getAction('get_vcf_automation_deployment_details');
+
+      await expect(
+        action.action({ input: { deploymentId: 'dep-1' }, credentials: userCredentials }),
+      ).rejects.toThrow(NotAllowedError);
+      expect((mockService as any).getDeploymentDetails).not.toHaveBeenCalled();
+    });
+
+    it('rejects a manifest update whose body describes a different object', async () => {
+      const action = getAction('update_vcf_automation_supervisor_resource_manifest');
+
+      await expect(
+        action.action({
+          input: { ...vmManifestInput, manifest: { kind: 'Secret', metadata: { name: 'vm-1' } } },
+          credentials: userCredentials,
+        }),
+      ).rejects.toThrow(InputError);
+      expect((mockService as any).updateSupervisorResourceManifest).not.toHaveBeenCalled();
     });
   });
 });

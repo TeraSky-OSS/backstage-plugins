@@ -20,30 +20,45 @@ function getGlobalCache(): Map<string, TokenCacheEntry> {
 }
 
 /**
- * Store the HS256 session token for a user
+ * Emails are compared case-insensitively.
  */
-export function storeSessionToken(email: string, token: string, expiresAt: number): void {
-  const cache = getGlobalCache();
-  cache.set(email, { token, expiresAt });
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 /**
- * Get the HS256 session token for a user by email
+ * Store the HS256 session token for a user.
+ *
+ * Callers must only pass an email that was verified for the user the token
+ * belongs to (e.g. the Palette ID token claims after the OIDC code exchange).
+ */
+export function storeSessionToken(email: string, token: string, expiresAt: number): void {
+  const cache = getGlobalCache();
+  cache.set(normalizeEmail(email), { token, expiresAt });
+}
+
+/**
+ * Get the HS256 session token for a user by email.
+ *
+ * SECURITY: the email must come from the verified identity of the caller,
+ * never directly from client supplied input such as a request header.
  */
 export function getSessionTokenByEmail(email: string): string | undefined {
   const cache = getGlobalCache();
-  const entry = cache.get(email);
-  
+  // Entries written by older versions may not be normalized
+  const key = cache.has(email) ? email : normalizeEmail(email);
+  const entry = cache.get(key);
+
   if (!entry) {
     return undefined;
   }
-  
+
   // Check if expired
   const now = Math.floor(Date.now() / 1000);
   if (now > entry.expiresAt) {
-    cache.delete(email);
+    cache.delete(key);
     return undefined;
   }
-  
+
   return entry.token;
 }

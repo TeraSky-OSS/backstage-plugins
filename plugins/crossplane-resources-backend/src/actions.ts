@@ -143,7 +143,7 @@ export function registerMcpActions(
   service: KubernetesService,
   catalog: CatalogService,
   permissions: PermissionsService,
-  auth: AuthService,
+  _auth: AuthService,
   config: Config,
 ) {
   const annotationPrefix =
@@ -182,17 +182,16 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const authorized = await permissions.authorize(
           [
             { permission: listClaimsPermission },
             { permission: listCompositeResourcesPermission },
             { permission: listManagedResourcesPermission },
           ],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
-        if (authorized.every(a => a.result !== AuthorizeResult.ALLOW)) {
+        if (authorized.some(a => a.result !== AuthorizeResult.ALLOW)) {
           throw new InputError('Access denied. You do not have permission to list Crossplane resources.');
         }
 
@@ -227,7 +226,7 @@ export function registerMcpActions(
               version: compositeVersion,
               plural: compositePlural,
               name: compositeName,
-            });
+            }, credentials);
           } else {
             result = await service.getResources({
               clusterName,
@@ -235,7 +234,7 @@ export function registerMcpActions(
               group: compositeGroup,
               version: compositeVersion,
               plural: compositePlural,
-            });
+            }, credentials);
           }
         } else {
           const claimName = getAnnotation(annotations, annotationPrefix, 'claim-name');
@@ -254,7 +253,7 @@ export function registerMcpActions(
             group: claimGroup,
             version: claimVersion,
             plural: claimPlural,
-          });
+          }, credentials);
         }
 
         const plainResult = JSON.parse(JSON.stringify(result));
@@ -312,17 +311,16 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const authorized = await permissions.authorize(
           [
             { permission: showEventsClaimsPermission },
             { permission: showEventsCompositeResourcesPermission },
             { permission: showEventsManagedResourcesPermission },
           ],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
-        if (authorized.every(a => a.result !== AuthorizeResult.ALLOW)) {
+        if (authorized.some(a => a.result !== AuthorizeResult.ALLOW)) {
           throw new InputError('Access denied. You do not have permission to view Crossplane events.');
         }
 
@@ -340,7 +338,7 @@ export function registerMcpActions(
           namespace: input.kubernetesNamespace,
           resourceName: input.kubernetesResourceName,
           resourceKind: input.kubernetesResourceKind,
-        });
+        }, credentials);
         
         // Convert events to plain objects and ensure required fields are present
         const plainResult = JSON.parse(JSON.stringify(result));
@@ -378,16 +376,15 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const authorized = await permissions.authorize(
           [
             { permission: listCompositeResourcesPermission },
             { permission: listManagedResourcesPermission },
           ],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
-        if (authorized.every(a => a.result !== AuthorizeResult.ALLOW)) {
+        if (authorized.some(a => a.result !== AuthorizeResult.ALLOW)) {
           throw new InputError('Access denied. You do not have permission to view Crossplane resource graph.');
         }
 
@@ -424,7 +421,7 @@ export function registerMcpActions(
             version: compositeVersion,
             plural: compositePlural,
             scope,
-          });
+          }, credentials);
         } else {
           const claimName = getAnnotation(annotations, annotationPrefix, 'claim-name');
           const claimGroup = getAnnotation(annotations, annotationPrefix, 'claim-group');
@@ -445,7 +442,7 @@ export function registerMcpActions(
             claimGroup,
             claimVersion,
             claimPlural,
-          });
+          }, credentials);
         }
 
         const plainResult = JSON.parse(JSON.stringify(result));

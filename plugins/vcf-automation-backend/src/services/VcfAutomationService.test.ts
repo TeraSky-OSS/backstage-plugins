@@ -1,5 +1,6 @@
 import { VcfAutomationService } from './VcfAutomationService';
 import { mockServices } from '@backstage/backend-test-utils';
+import { InputError } from '@backstage/errors';
 import { ConfigReader } from '@backstage/config';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -820,19 +821,19 @@ describe('VcfAutomationService', () => {
         http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
           return HttpResponse.json({ cspAuthToken: 'test-token' });
         }),
-        http.get('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/pods/test-pod', () => {
+        http.get('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/persistentvolumeclaims/test-pvc', () => {
           return HttpResponse.json({ 
             apiVersion: 'v1',
-            kind: 'Pod',
-            metadata: { name: 'test-pod' }
+            kind: 'PersistentVolumeClaim',
+            metadata: { name: 'test-pvc' }
           });
         }),
       );
 
       const service = new VcfAutomationService(config, mockLogger);
-      const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-pod', 'v1', 'Pod');
+      const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-pvc', 'v1', 'PersistentVolumeClaim');
       
-      expect(result).toHaveProperty('kind', 'Pod');
+      expect(result).toHaveProperty('kind', 'PersistentVolumeClaim');
     });
 
     it('should return error on failure', async () => {
@@ -897,26 +898,42 @@ describe('VcfAutomationService', () => {
         http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
           return HttpResponse.json({ cspAuthToken: 'test-token' });
         }),
-        http.put('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/configmaps/test-cm', () => {
+        http.put('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/persistentvolumeclaims/test-pvc', () => {
           return HttpResponse.json({ 
             apiVersion: 'v1',
-            kind: 'ConfigMap',
-            metadata: { name: 'test-cm' },
-            data: { key: 'value' }
+            kind: 'PersistentVolumeClaim',
+            metadata: { name: 'test-pvc' },
+            spec: { resources: { requests: { storage: '2Gi' } } }
           });
         }),
       );
 
       const manifest = { 
         apiVersion: 'v1',
-        kind: 'ConfigMap',
-        metadata: { name: 'test-cm' },
-        data: { key: 'value' }
+        kind: 'PersistentVolumeClaim',
+        metadata: { name: 'test-pvc' },
+        spec: { resources: { requests: { storage: '2Gi' } } }
       };
       const service = new VcfAutomationService(config, mockLogger);
-      const result = await service.updateSupervisorResourceManifest('ns-urn', 'test-ns', 'test-cm', 'v1', 'ConfigMap', manifest);
+      const result = await service.updateSupervisorResourceManifest('ns-urn', 'test-ns', 'test-pvc', 'v1', 'PersistentVolumeClaim', manifest);
       
-      expect(result).toHaveProperty('data.key', 'value');
+      expect(result).toHaveProperty('spec.resources.requests.storage', '2Gi');
+    });
+
+    it.each(['Secret', 'ConfigMap'])('should refuse to update %s manifests without calling VCF Automation', async kind => {
+      let called = false;
+      mswServer.use(
+        http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
+          called = true;
+          return HttpResponse.json({ cspAuthToken: 'test-token' });
+        }),
+      );
+
+      const service = new VcfAutomationService(config, mockLogger);
+      await expect(
+        service.updateSupervisorResourceManifest('ns-urn', 'test-ns', 'x', 'v1', kind, { kind }),
+      ).rejects.toThrow(InputError);
+      expect(called).toBe(false);
     });
 
     it('should return error on failure', async () => {
@@ -1183,7 +1200,15 @@ describe('VcfAutomationService', () => {
         }),
       );
 
-      const service = new VcfAutomationService(config, mockLogger);
+      const service = new VcfAutomationService(
+        new ConfigReader({
+          vcfAutomation: {
+            ...config.getConfig('vcfAutomation').get<object>(),
+            supervisorResourceKinds: ['CustomThing'],
+          },
+        }),
+        mockLogger,
+      );
       const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-custom', 'custom.io/v1', 'CustomThing');
       
       expect(result).toHaveProperty('kind', 'CustomThing');
@@ -1209,84 +1234,49 @@ describe('VcfAutomationService', () => {
       expect(result).toHaveProperty('kind', 'TanzuKubernetesCluster');
     });
 
-    it('should handle Service kind', async () => {
+    it.each([
+      ['v1', 'Secret'],
+      ['v1', 'ConfigMap'],
+      ['v1', 'Namespace'],
+      ['v1', 'Service'],
+      ['apps/v1', 'Deployment'],
+      ['custom.io/v1', 'CustomThing'],
+    ])('should refuse to read %s %s manifests without calling VCF Automation', async (apiVersion, kind) => {
+      let called = false;
       mswServer.use(
         http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
+          called = true;
           return HttpResponse.json({ cspAuthToken: 'test-token' });
-        }),
-        http.get('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/services/test-svc', () => {
-          return HttpResponse.json({ 
-            apiVersion: 'v1',
-            kind: 'Service',
-            metadata: { name: 'test-svc' }
-          });
         }),
       );
 
       const service = new VcfAutomationService(config, mockLogger);
-      const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-svc', 'v1', 'Service');
-      
-      expect(result).toHaveProperty('kind', 'Service');
+      await expect(
+        service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'x', apiVersion, kind),
+      ).rejects.toThrow(InputError);
+      expect(called).toBe(false);
     });
 
-    it('should handle Deployment kind', async () => {
-      mswServer.use(
-        http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
-          return HttpResponse.json({ cspAuthToken: 'test-token' });
+    it('should never allow Secret even when configured as a supervisor resource kind', async () => {
+      const service = new VcfAutomationService(
+        new ConfigReader({
+          vcfAutomation: {
+            ...config.getConfig('vcfAutomation').get<object>(),
+            supervisorResourceKinds: ['Secret'],
+          },
         }),
-        http.get('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/apis/apps/v1/namespaces/test-ns/deployments/test-deploy', () => {
-          return HttpResponse.json({ 
-            apiVersion: 'apps/v1',
-            kind: 'Deployment',
-            metadata: { name: 'test-deploy' }
-          });
-        }),
+        mockLogger,
       );
-
-      const service = new VcfAutomationService(config, mockLogger);
-      const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-deploy', 'apps/v1', 'Deployment');
-      
-      expect(result).toHaveProperty('kind', 'Deployment');
+      await expect(
+        service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'x', 'v1', 'Secret'),
+      ).rejects.toThrow(InputError);
     });
 
-    it('should handle Secret kind', async () => {
-      mswServer.use(
-        http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
-          return HttpResponse.json({ cspAuthToken: 'test-token' });
-        }),
-        http.get('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/secrets/test-secret', () => {
-          return HttpResponse.json({ 
-            apiVersion: 'v1',
-            kind: 'Secret',
-            metadata: { name: 'test-secret' }
-          });
-        }),
-      );
-
+    it('should refuse an apiVersion that does not match the kind', async () => {
       const service = new VcfAutomationService(config, mockLogger);
-      const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-secret', 'v1', 'Secret');
-      
-      expect(result).toHaveProperty('kind', 'Secret');
-    });
-
-    it('should handle Namespace kind', async () => {
-      mswServer.use(
-        http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
-          return HttpResponse.json({ cspAuthToken: 'test-token' });
-        }),
-        http.get('http://vcf.example.com/proxy/k8s/namespaces/ns-urn/api/v1/namespaces/test-ns/namespaces/test-namespace', () => {
-          return HttpResponse.json({ 
-            apiVersion: 'v1',
-            kind: 'Namespace',
-            metadata: { name: 'test-namespace' }
-          });
-        }),
-      );
-
-      const service = new VcfAutomationService(config, mockLogger);
-      const result = await service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'test-namespace', 'v1', 'Namespace');
-      
-      expect(result).toHaveProperty('kind', 'Namespace');
+      await expect(
+        service.getSupervisorResourceManifest('ns-urn', 'test-ns', 'x', 'v1', 'VirtualMachine'),
+      ).rejects.toThrow(InputError);
     });
 
     it('should handle Cluster kind', async () => {
@@ -1421,6 +1411,108 @@ describe('VcfAutomationService', () => {
       const result = await service.getDeployments('non-existent-instance');
       
       expect(result).toEqual({ content: [], instance: 'vcf1' });
+    });
+  });
+
+  describe('path segment encoding', () => {
+    const config = new ConfigReader({
+      vcfAutomation: {
+        baseUrl: 'http://vcf.example.com',
+        majorVersion: 8,
+        authentication: {
+          username: 'admin',
+          password: 'password',
+          domain: 'test-domain',
+        },
+      },
+    });
+
+    const captureRequests = () => {
+      const urls: string[] = [];
+      mswServer.use(
+        http.post('http://vcf.example.com/csp/gateway/am/api/login', () => {
+          return HttpResponse.json({ cspAuthToken: 'test-token' });
+        }),
+        http.all('http://vcf.example.com/*', ({ request }) => {
+          urls.push(request.url);
+          return HttpResponse.json({ ok: true, spec: {} });
+        }),
+      );
+      return urls;
+    };
+
+    it('encodes deployment and resource ids as single path segments', async () => {
+      const urls = captureRequests();
+      const service = new VcfAutomationService(config, mockLogger);
+
+      await service.getResourceDetails('dep/../../iaas?x=1', 'res#1');
+
+      expect(urls).toEqual([
+        'http://vcf.example.com/deployment/api/deployments/dep%2F..%2F..%2Fiaas%3Fx%3D1/resources/res%231',
+      ]);
+    });
+
+    it('encodes project and namespace ids', async () => {
+      const urls = captureRequests();
+      const service = new VcfAutomationService(config, mockLogger);
+
+      await service.getProjectDetails('p/1');
+      await service.getSupervisorNamespace('ns/../x');
+      await service.getSupervisorResource('a b');
+
+      expect(urls).toEqual([
+        'http://vcf.example.com/iaas/api/projects/p%2F1',
+        'http://vcf.example.com/cci/kubernetes/apis/infrastructure.cci.vmware.com/v1alpha2/supervisornamespaces/ns%2F..%2Fx',
+        'http://vcf.example.com/deployment/api/supervisor-resources/a%20b',
+      ]);
+    });
+
+    it('encodes standalone VM path segments and power action resource ids', async () => {
+      const urls = captureRequests();
+      const service = new VcfAutomationService(config, mockLogger);
+
+      await service.getStandaloneVmStatus('urn:1/x', 'ns/../kube-system', 'vm?x');
+      await service.executeStandaloneVmPowerAction('urn', 'ns', 'vm/../../secrets/s', 'PoweredOff', { spec: {} });
+      await service.checkVmPowerAction('r/1', 'PowerOn');
+      await service.executeVmPowerAction('r/1', 'PowerOff');
+
+      expect(urls).toEqual([
+        'http://vcf.example.com/proxy/k8s/namespaces/urn%3A1%2Fx/apis/vmoperator.vmware.com/v1alpha3/namespaces/ns%2F..%2Fkube-system/virtualmachines/vm%3Fx',
+        'http://vcf.example.com/proxy/k8s/namespaces/urn/apis/vmoperator.vmware.com/v1alpha3/namespaces/ns/virtualmachines/vm%2F..%2F..%2Fsecrets%2Fs',
+        'http://vcf.example.com/deployment/api/resources/r%2F1/actions/CCI.Supervisor.Resource.VirtualMachine.PowerOn?apiVersion=2020-08-25',
+        'http://vcf.example.com/deployment/api/resources/r%2F1/requests?apiVersion=2020-08-25',
+      ]);
+    });
+
+    it('encodes supervisor resource manifest path segments', async () => {
+      const urls = captureRequests();
+      const service = new VcfAutomationService(config, mockLogger);
+
+      await service.getSupervisorResourceManifest('urn', 'ns', 'vm/../../../api/v1/namespaces/ns/secrets/s', 'vmoperator.vmware.com/v1alpha3', 'VirtualMachine');
+
+      expect(urls).toEqual([
+        'http://vcf.example.com/proxy/k8s/namespaces/urn/apis/vmoperator.vmware.com/v1alpha3/namespaces/ns/virtualmachines/vm%2F..%2F..%2F..%2Fapi%2Fv1%2Fnamespaces%2Fns%2Fsecrets%2Fs',
+      ]);
+    });
+
+    it.each(['.', '..', ''])('rejects the path segment "%s" without calling VCF Automation', async segment => {
+      const urls = captureRequests();
+      const service = new VcfAutomationService(config, mockLogger);
+
+      await expect(service.getDeploymentDetails(segment)).rejects.toThrow(InputError);
+      await expect(service.getStandaloneVmStatus('urn', segment, 'vm')).rejects.toThrow(InputError);
+      await expect(
+        service.updateSupervisorResourceManifest('urn', 'ns', segment, 'v1', 'PersistentVolumeClaim', {}),
+      ).rejects.toThrow(InputError);
+      expect(urls).toEqual([]);
+    });
+
+    it('rejects invalid power actions and states', async () => {
+      const service = new VcfAutomationService(config, mockLogger);
+      await expect(service.executeVmPowerAction('r', 'Destroy' as any)).rejects.toThrow(InputError);
+      await expect(
+        service.executeStandaloneVmPowerAction('u', 'n', 'v', 'Deleted' as any, {}),
+      ).rejects.toThrow(InputError);
     });
   });
 });

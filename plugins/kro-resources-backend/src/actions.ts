@@ -13,6 +13,7 @@ import {
   showResourceGraph,
 } from '@terasky/backstage-plugin-kro-common';
 import { KubernetesService } from './service/KubernetesService';
+import { filterResourcesByPermission } from './service/permissionFilter';
 
 async function getEntityAndKroInfo(catalog: CatalogService, name: string, kind: string = 'component', namespace: string = 'default', credentials?: any): Promise<{ entity: any; kroInfo: { clusterName: string; rgdName: string; rgdId: string; instanceId: string; instanceName: string; crdName: string; namespace: string } }> {
   const filter: Record<string, string> = { 'metadata.name': name };
@@ -70,7 +71,7 @@ export function registerMcpActions(
   service: KubernetesService,
   catalog: CatalogService,
   permissions: PermissionsService,
-  auth: AuthService
+  _auth: AuthService
 ) {
   // Get Resources
   actionsRegistry.register({
@@ -105,16 +106,21 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
-        const [canListInstances, canListRGDs, canListResources] = await Promise.all([
-          permissions.authorize([{ permission: listInstancesPermission }], { credentials: credentials || serviceCredentials }),
-          permissions.authorize([{ permission: listRGDsPermission }], { credentials: credentials || serviceCredentials }),
-          permissions.authorize([{ permission: listResourcesPermission }], { credentials: credentials || serviceCredentials }),
-        ]);
+        const decisions = await permissions.authorize(
+          [
+            { permission: listInstancesPermission },
+            { permission: listRGDsPermission },
+            { permission: listResourcesPermission },
+          ],
+          { credentials },
+        );
+        const [canListInstances, canListRGDs, canListResources] = decisions.map(
+          d => d.result === AuthorizeResult.ALLOW,
+        );
 
-        if (canListInstances[0].result !== AuthorizeResult.ALLOW && 
-            canListRGDs[0].result !== AuthorizeResult.ALLOW && 
-            canListResources[0].result !== AuthorizeResult.ALLOW) {
+        // At least one list permission is needed; the result is then filtered
+        // to the parts covered by a granted permission.
+        if (!canListInstances && !canListRGDs && !canListResources) {
           throw new InputError('Access denied. You do not have permission to list KRO resources.');
         }
 
@@ -134,11 +140,17 @@ export function registerMcpActions(
           kroInfo.instanceId,
           kroInfo.instanceName,
           kroInfo.crdName,
+          credentials,
         );
+        const filtered = filterResourcesByPermission(result, {
+          instances: canListInstances,
+          rgds: canListRGDs,
+          resources: canListResources,
+        });
         return {
           output: {
-            resources: result.resources as unknown as { [k: string]: unknown }[],
-            supportingResources: result.supportingResources as unknown as { [k: string]: unknown }[],
+            resources: filtered.resources as unknown as { [k: string]: unknown }[],
+            supportingResources: filtered.supportingResources as unknown as { [k: string]: unknown }[],
           },
         };
       } catch (error) {
@@ -192,8 +204,6 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
-        
         // Determine which permission to check based on resource kind
         let permission;
         switch (input.kubernetesResourceKind) {
@@ -209,7 +219,7 @@ export function registerMcpActions(
 
         const decision = await permissions.authorize(
           [{ permission }],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
         if (decision[0].result !== AuthorizeResult.ALLOW) {
@@ -229,6 +239,7 @@ export function registerMcpActions(
           input.kubernetesNamespace,
           input.kubernetesResourceName,
           input.kubernetesResourceKind,
+          credentials,
         );
         return {
           output: {
@@ -266,10 +277,9 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const decision = await permissions.authorize(
           [{ permission: showResourceGraph }],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
         if (decision[0].result !== AuthorizeResult.ALLOW) {
@@ -291,6 +301,7 @@ export function registerMcpActions(
           kroInfo.rgdId,
           kroInfo.instanceId,
           kroInfo.instanceName,
+          credentials,
         );
         return {
           output: {

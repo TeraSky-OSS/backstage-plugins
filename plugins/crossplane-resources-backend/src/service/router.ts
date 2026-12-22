@@ -1,6 +1,13 @@
 import express from 'express';
 import Router from 'express-promise-router';
-import { LoggerService, PermissionsService, DiscoveryService, AuthService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  PermissionsService,
+  DiscoveryService,
+  AuthService,
+  HttpAuthService,
+} from '@backstage/backend-plugin-api';
+import { AuthorizeResult, BasicPermission } from '@backstage/plugin-permission-common';
 import { KubernetesService } from './KubernetesService';
 import {
   listClaimsPermission,
@@ -17,51 +24,56 @@ export interface RouterOptions {
   permissions: PermissionsService;
   discovery: DiscoveryService;
   auth: AuthService;
+  httpAuth: HttpAuthService;
   kubernetesService: KubernetesService;
 }
 
 export async function createRouter(
   options: RouterOptions,
 ): Promise<express.Router> {
-  const { permissions, auth, kubernetesService } = options;
+  const { permissions, httpAuth, kubernetesService } = options;
   const router = Router();
   router.use(express.json());
 
-  router.post('/resources', async (req, res) => {
-    const credentials = await auth.getOwnServiceCredentials();
-    const authorized = await permissions.authorize(
-      [
-        { permission: listClaimsPermission },
-        { permission: listCompositeResourcesPermission },
-        { permission: listManagedResourcesPermission },
-      ],
-      { credentials }
+  // Resolves the calling user's credentials and checks that every given
+  // permission is allowed for them. Responds with 403 and returns undefined
+  // otherwise.
+  const authorizeRequest = async (
+    req: express.Request,
+    res: express.Response,
+    requiredPermissions: BasicPermission[],
+  ) => {
+    const credentials = await httpAuth.credentials(req);
+    const decisions = await permissions.authorize(
+      requiredPermissions.map(permission => ({ permission })),
+      { credentials },
     );
-
-    if (authorized.some(a => a.result !== 'ALLOW')) {
+    if (decisions.some(d => d.result !== AuthorizeResult.ALLOW)) {
       res.status(403).json({ error: 'Unauthorized' });
-      return;
+      return undefined;
     }
+    return credentials;
+  };
 
-    const resources = await kubernetesService.getResources(req.body);
+  router.post('/resources', async (req, res) => {
+    const credentials = await authorizeRequest(req, res, [
+      listClaimsPermission,
+      listCompositeResourcesPermission,
+      listManagedResourcesPermission,
+    ]);
+    if (!credentials) return;
+
+    const resources = await kubernetesService.getResources(req.body, credentials);
     res.json(resources);
   });
 
   router.get('/events', async (req, res) => {
-    const credentials = await auth.getOwnServiceCredentials();
-    const authorized = await permissions.authorize(
-      [
-        { permission: showEventsClaimsPermission },
-        { permission: showEventsCompositeResourcesPermission },
-        { permission: showEventsManagedResourcesPermission },
-      ],
-      { credentials }
-    );
-
-    if (authorized.some(a => a.result !== 'ALLOW')) {
-      res.status(403).json({ error: 'Unauthorized' });
-      return;
-    }
+    const credentials = await authorizeRequest(req, res, [
+      showEventsClaimsPermission,
+      showEventsCompositeResourcesPermission,
+      showEventsManagedResourcesPermission,
+    ]);
+    if (!credentials) return;
 
     const { clusterName, namespace, resourceName, resourceKind } = req.query;
     if (!clusterName || !namespace || !resourceName || !resourceKind ||
@@ -76,25 +88,17 @@ export async function createRouter(
       namespace,
       resourceName,
       resourceKind,
-    });
+    }, credentials);
     res.json(events);
   });
 
   router.get('/graph', async (req, res) => {
-    const credentials = await auth.getOwnServiceCredentials();
-    const authorized = await permissions.authorize(
-      [
-        { permission: listClaimsPermission },
-        { permission: listCompositeResourcesPermission },
-        { permission: listManagedResourcesPermission },
-      ],
-      { credentials }
-    );
-
-    if (authorized.some(a => a.result !== 'ALLOW')) {
-      res.status(403).json({ error: 'Unauthorized' });
-      return;
-    }
+    const credentials = await authorizeRequest(req, res, [
+      listClaimsPermission,
+      listCompositeResourcesPermission,
+      listManagedResourcesPermission,
+    ]);
+    if (!credentials) return;
 
     const { 
       clusterName, 
@@ -128,24 +132,16 @@ export async function createRouter(
       claimGroup,
       claimVersion,
       claimPlural,
-    });
+    }, credentials);
     res.json(graph);
   });
 
   router.get('/v2/graph', async (req, res) => {
-    const credentials = await auth.getOwnServiceCredentials();
-    const authorized = await permissions.authorize(
-      [
-        { permission: listCompositeResourcesPermission },
-        { permission: listManagedResourcesPermission },
-      ],
-      { credentials }
-    );
-
-    if (authorized.some(a => a.result !== 'ALLOW')) {
-      res.status(403).json({ error: 'Unauthorized' });
-      return;
-    }
+    const credentials = await authorizeRequest(req, res, [
+      listCompositeResourcesPermission,
+      listManagedResourcesPermission,
+    ]);
+    if (!credentials) return;
 
     const { 
       clusterName, 
@@ -174,21 +170,15 @@ export async function createRouter(
       version,
       plural,
       scope: scope as 'Namespaced' | 'Cluster',
-    });
+    }, credentials);
     res.json(graph);
   });
 
   router.get('/managed-resource-definitions', async (req, res) => {
-    const credentials = await auth.getOwnServiceCredentials();
-    const authorized = await permissions.authorize(
-      [{ permission: listManagedResourceDefinitionsPermission }],
-      { credentials },
-    );
-
-    if (authorized.some(a => a.result !== 'ALLOW')) {
-      res.status(403).json({ error: 'Unauthorized' });
-      return;
-    }
+    const credentials = await authorizeRequest(req, res, [
+      listManagedResourceDefinitionsPermission,
+    ]);
+    if (!credentials) return;
 
     const { clusterName, providerName } = req.query;
     if (!clusterName || typeof clusterName !== 'string') {
@@ -198,6 +188,7 @@ export async function createRouter(
 
     const result = await kubernetesService.getManagedResourceDefinitions(
       clusterName,
+      credentials,
       typeof providerName === 'string' ? providerName : undefined,
     );
     res.json(result);

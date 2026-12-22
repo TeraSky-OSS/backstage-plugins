@@ -1,8 +1,10 @@
 import { registerMcpActions } from './actions';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { InputError } from '@backstage/errors';
 import { KubernetesService } from './service/KubernetesService';
+
+const userCredentials = mockCredentials.user('user:default/jane');
 
 describe('registerMcpActions', () => {
   const mockActionsRegistry = {
@@ -20,7 +22,6 @@ describe('registerMcpActions', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockAuth.getOwnServiceCredentials.mockResolvedValue({ $$type: '@backstage/BackstageCredentials', principal: { type: 'service', subject: 'test-service' } } as any);
     mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.ALLOW }]);
   });
 
@@ -68,9 +69,37 @@ describe('registerMcpActions', () => {
               metadata: { name: 'test-entity', namespace: 'default' },
             },
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
+    });
+
+    it('authorizes with the caller credentials, never the plugin service credentials', async () => {
+      (mockService.getPolicyReports as jest.Mock).mockResolvedValue([]);
+
+      await reportsAction.action({
+        input: { entity: { kind: 'Component', metadata: { name: 'e', namespace: 'default' } } },
+        credentials: userCredentials,
+      });
+
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        [{ permission: expect.objectContaining({ name: 'kyverno.reports.view' }) }],
+        { credentials: userCredentials },
+      );
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+      expect(mockService.getPolicyReports).toHaveBeenCalledWith(expect.anything(), userCredentials);
+    });
+
+    it('should not call the service when permission is denied', async () => {
+      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+
+      await expect(
+        reportsAction.action({
+          input: { entity: { kind: 'Component', metadata: { name: 'e', namespace: 'default' } } },
+          credentials: userCredentials,
+        }),
+      ).rejects.toThrow(InputError);
+      expect(mockService.getPolicyReports).not.toHaveBeenCalled();
     });
 
     it('should fetch policy reports successfully', async () => {
@@ -92,14 +121,14 @@ describe('registerMcpActions', () => {
             metadata: { name: 'test-entity', namespace: 'default' },
           },
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getPolicyReports).toHaveBeenCalledWith({
         entity: {
           metadata: { name: 'test-entity', namespace: 'default' },
         },
-      });
+      }, userCredentials);
       expect(result.output.reports).toEqual(mockReports);
     });
 
@@ -115,7 +144,7 @@ describe('registerMcpActions', () => {
               metadata: { name: 'test-entity', namespace: 'default' },
             },
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -145,7 +174,7 @@ describe('registerMcpActions', () => {
             clusterName: 'test-cluster',
             policyName: 'test-policy',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -169,10 +198,11 @@ describe('registerMcpActions', () => {
           clusterName: 'test-cluster',
           policyName: 'test-policy',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getPolicy).toHaveBeenCalledWith(
+        userCredentials,
         'test-cluster',
         undefined,
         'test-policy'
@@ -198,10 +228,11 @@ describe('registerMcpActions', () => {
           namespace: 'default',
           policyName: 'test-policy',
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getPolicy).toHaveBeenCalledWith(
+        userCredentials,
         'test-cluster',
         'default',
         'test-policy'
@@ -220,7 +251,7 @@ describe('registerMcpActions', () => {
             clusterName: 'test-cluster',
             policyName: 'non-existent',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -255,7 +286,7 @@ describe('registerMcpActions', () => {
               },
             },
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -285,10 +316,16 @@ describe('registerMcpActions', () => {
             },
           },
         },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
-      expect(mockService.getCrossplanePolicyReports).toHaveBeenCalled();
+      expect(mockService.getCrossplanePolicyReports).toHaveBeenCalledWith(
+        expect.anything(),
+        userCredentials,
+      );
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(expect.any(Array), {
+        credentials: userCredentials,
+      });
       expect(result.output.reports).toEqual(mockReports);
     });
 
@@ -308,7 +345,7 @@ describe('registerMcpActions', () => {
               },
             },
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });

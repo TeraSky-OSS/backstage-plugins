@@ -1,6 +1,15 @@
 import { Config } from '@backstage/config';
 import express from 'express';
-import { LoggerService, PermissionsService, AuthService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  PermissionsService,
+  AuthService,
+  HttpAuthService,
+  UserInfoService,
+  BackstageCredentials,
+} from '@backstage/backend-plugin-api';
+import { CatalogService } from '@backstage/plugin-catalog-node';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { SpectroCloudClient } from './client/SpectroCloudClient';
 import {
   downloadKubeconfigPermission,
@@ -17,7 +26,13 @@ export interface RouterOptions {
   config: Config;
   permissions: PermissionsService;
   auth: AuthService;
+  httpAuth: HttpAuthService;
+  userInfo: UserInfoService;
+  catalog: CatalogService;
 }
+
+// How long a resolved userEntityRef -> email mapping is kept in memory
+const USER_EMAIL_CACHE_TTL_MS = 5 * 60 * 1000;
 
 interface SpectroCloudClientConfig {
   url: string;
@@ -29,7 +44,7 @@ interface SpectroCloudClientConfig {
 export async function createRouter(
   options: RouterOptions,
 ): Promise<express.Router> {
-  const { logger, config, permissions, auth } = options;
+  const { logger, config, permissions, auth, httpAuth, userInfo, catalog } = options;
   
   const router = express.Router();
   router.use(express.json());
@@ -52,6 +67,52 @@ export async function createRouter(
     }
   }
 
+  const getHeader = (req: express.Request, name: string): string | undefined => {
+    const value = req.headers[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+
+  // Cache of userEntityRef -> verified (lower-cased) emails
+  const userEmailCache = new Map<string, { emails: string[]; expiresAt: number }>();
+
+  /**
+   * Resolve the email addresses that belong to the authenticated Backstage
+   * user of this request. The identity comes from the verified Backstage
+   * credentials; the email comes from the user's catalog entity. Returns an
+   * empty list for non-user principals or when nothing can be resolved.
+   */
+  const getVerifiedUserEmails = async (req: express.Request): Promise<string[]> => {
+    try {
+      const credentials = await httpAuth.credentials(req, { allow: ['user'] });
+      const { userEntityRef } = await userInfo.getUserInfo(credentials);
+
+      const cached = userEmailCache.get(userEntityRef);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.emails;
+      }
+
+      // Reading the caller's own user entity is an identity lookup, not an
+      // authorization decision, so the plugin's own credentials are used to
+      // make sure it is readable.
+      const entity = await catalog.getEntityByRef(userEntityRef, {
+        credentials: await auth.getOwnServiceCredentials(),
+      });
+      const email = (entity?.spec as { profile?: { email?: unknown } } | undefined)
+        ?.profile?.email;
+      const emails =
+        typeof email === 'string' && email.trim() ? [email.trim().toLowerCase()] : [];
+
+      userEmailCache.set(userEntityRef, {
+        emails,
+        expiresAt: Date.now() + USER_EMAIL_CACHE_TTL_MS,
+      });
+      return emails;
+    } catch (error) {
+      logger.debug(`Could not resolve email of the authenticated user: ${error}`);
+      return [];
+    }
+  };
+
   // Helper to get client for a request
   const getClient = async (req: express.Request, res: express.Response, instanceName?: string): Promise<SpectroCloudClient | undefined> => {
     if (spectroCloudConfigs.length === 0) {
@@ -67,27 +128,38 @@ export async function createRouter(
       }
     }
 
-    // Extract user's HS256 token from the global cache using email sent by frontend
+    // Look up the user's cached Palette (HS256) session token.
+    //
+    // The frontend sends the Palette email in `x-spectrocloud-user-email`.
+    // That header is client controlled, so it is only used when it matches
+    // an email that belongs to the verified Backstage user making the
+    // request (from the catalog user entity's spec.profile.email). Otherwise
+    // it is ignored, so a caller can never select another user's session.
     let userToken: string | undefined;
     let needsReAuth = false;
-    
-    // Get user email from custom header (sent by frontend)
-    const userEmail = req.headers['x-spectrocloud-user-email'] as string | undefined;
-    
-    if (userEmail) {
-      // Get HS256 token from shared global cache
-      const cachedToken = getSessionTokenByEmail(userEmail);
-      if (cachedToken) {
-        userToken = cachedToken;
+
+    const headerEmail = getHeader(req, 'x-spectrocloud-user-email');
+
+    if (headerEmail) {
+      const verifiedEmails = await getVerifiedUserEmails(req);
+      if (verifiedEmails.includes(headerEmail.trim().toLowerCase())) {
+        const cachedToken = getSessionTokenByEmail(headerEmail.trim());
+        if (cachedToken) {
+          userToken = cachedToken;
+        } else {
+          logger.warn(`No cached token found for user: ${headerEmail} - user needs to re-authenticate`);
+          needsReAuth = true;
+        }
       } else {
-        logger.warn(`No cached token found for user: ${userEmail} - user needs to re-authenticate`);
-        needsReAuth = true;
+        logger.warn(
+          'Ignoring x-spectrocloud-user-email header: it does not match the email of the authenticated Backstage user',
+        );
       }
     }
-    
+
     // Fallback: Try custom header
     if (!userToken) {
-      const oidcToken = req.headers['x-spectrocloud-token'] as string | undefined;
+      const oidcToken = getHeader(req, 'x-spectrocloud-token');
       if (oidcToken) {
         userToken = oidcToken;
         needsReAuth = false; // Token provided directly
@@ -121,21 +193,24 @@ export async function createRouter(
     );
   };
 
-  // Helper to check permission
+  // Helper to check permission against the credentials of the caller.
+  // Never authorize with the plugin's own service credentials: service
+  // principals are always allowed by the permission framework.
   const checkPermission = async (
+    req: express.Request,
     permission: typeof downloadKubeconfigPermission,
   ): Promise<boolean> => {
     if (!enablePermissions) {
       return true;
     }
-    
+
     try {
-      const credentials = await auth.getOwnServiceCredentials();
+      const credentials: BackstageCredentials = await httpAuth.credentials(req);
       const authorized = await permissions.authorize(
         [{ permission }],
         { credentials }
       );
-      return authorized.every(a => a.result === 'ALLOW');
+      return authorized.every(a => a.result === AuthorizeResult.ALLOW);
     } catch (error) {
       logger.warn(`Permission check failed: ${error}`);
       return false;
@@ -161,6 +236,11 @@ export async function createRouter(
 
   // Get user's accessible projects
   router.get('/users/me/projects', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
+    }
+
     const instanceName = req.query.instance as string | undefined;
 
     const client = await getClient(req, res, instanceName);
@@ -171,8 +251,8 @@ export async function createRouter(
     }
 
     try {
-      const userInfo = await client.getUserInfo();
-      const projectPermissions = userInfo.status?.projectPermissions || {};
+      const paletteUser = await client.getUserInfo();
+      const projectPermissions = paletteUser.status?.projectPermissions || {};
       const projectUids = Object.keys(projectPermissions);
       
       // Get project names from the projects API
@@ -197,7 +277,7 @@ export async function createRouter(
   // Get all clusters (basic metadata)
   router.get('/clusters', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
     }
 
@@ -226,7 +306,7 @@ export async function createRouter(
   // Get kubeconfig for a cluster
   router.get('/clusters/:clusterUid/kubeconfig', async (req, res) => {
     // Check permission
-    if (!await checkPermission(downloadKubeconfigPermission)) {
+    if (!await checkPermission(req, downloadKubeconfigPermission)) {
       return res.status(403).json({ error: 'Permission denied: kubeconfig download not allowed' });
     }
 
@@ -263,7 +343,7 @@ export async function createRouter(
   // Get cluster details
   router.get('/clusters/:clusterUid', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
     }
 
@@ -299,7 +379,7 @@ export async function createRouter(
   // Get all virtual clusters (filtered by user permissions)
   router.get('/virtualclusters', async (req, res) => {
     // Check permission (reuse cluster permission for now)
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: virtual cluster info view not allowed' });
     }
 
@@ -328,7 +408,7 @@ export async function createRouter(
   // Get virtual cluster details
   router.get('/virtualclusters/:clusterUid', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: virtual cluster info view not allowed' });
     }
 
@@ -364,7 +444,7 @@ export async function createRouter(
    */
   router.get('/clustergroups/:clusterGroupUid', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster group view not allowed' });
     }
 
@@ -398,7 +478,7 @@ export async function createRouter(
   // Get kubeconfig for a virtual cluster
   router.get('/virtualclusters/:clusterUid/kubeconfig', async (req, res) => {
     // Check permission
-    if (!await checkPermission(downloadKubeconfigPermission)) {
+    if (!await checkPermission(req, downloadKubeconfigPermission)) {
       return res.status(403).json({ error: 'Permission denied: kubeconfig download not allowed' });
     }
 
@@ -436,7 +516,7 @@ export async function createRouter(
   // Get cluster profile details
   router.get('/profiles/:profileUid', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewProfileInfoPermission)) {
+    if (!await checkPermission(req, viewProfileInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: profile info view not allowed' });
     }
 
@@ -470,7 +550,7 @@ export async function createRouter(
   // Search profiles by names (POST with body containing names array)
   router.post('/profiles/search', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewProfileInfoPermission)) {
+    if (!await checkPermission(req, viewProfileInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: profile info view not allowed' });
     }
 
@@ -503,7 +583,7 @@ export async function createRouter(
   // Get cluster profiles with pack metadata (values, schema, presets)
   router.get('/clusters/:clusterUid/profiles', async (req, res) => {
     // Check permission - need pack values permission to see full pack details
-    if (!await checkPermission(viewPackValuesPermission)) {
+    if (!await checkPermission(req, viewPackValuesPermission)) {
       return res.status(403).json({ error: 'Permission denied: pack values view not allowed' });
     }
 
@@ -532,7 +612,7 @@ export async function createRouter(
   // Get pack manifest content
   router.get('/clusters/:clusterUid/pack/manifests/:manifestUid', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewPackManifestsPermission)) {
+    if (!await checkPermission(req, viewPackManifestsPermission)) {
       return res.status(403).json({ error: 'Permission denied: pack manifests view not allowed' });
     }
 
@@ -570,7 +650,7 @@ export async function createRouter(
   // Get all projects
   router.get('/projects', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
     }
 
@@ -596,7 +676,7 @@ export async function createRouter(
   // Get cloud accounts for a cloud type
   router.get('/cloudaccounts/:cloudType', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
     }
 
@@ -625,7 +705,7 @@ export async function createRouter(
   // Get profiles for a project
   router.get('/projects/:projectUid/profiles', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewProfileInfoPermission)) {
+    if (!await checkPermission(req, viewProfileInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: profile info view not allowed' });
     }
 
@@ -655,7 +735,7 @@ export async function createRouter(
   // Get profile with pack details
   router.get('/profiles/:profileUid/packs', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewPackValuesPermission)) {
+    if (!await checkPermission(req, viewPackValuesPermission)) {
       return res.status(403).json({ error: 'Permission denied: pack values view not allowed' });
     }
 
@@ -690,7 +770,7 @@ export async function createRouter(
   // Create cluster (cloud type determined from request body)
   router.post('/clusters', async (req, res) => {
     // Check permission
-    if (!await checkPermission(createClusterPermission)) {
+    if (!await checkPermission(req, createClusterPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
     }
 
@@ -749,7 +829,7 @@ export async function createRouter(
   // Create a virtual cluster
   router.post('/virtualclusters', async (req, res) => {
     // Check permission
-    if (!await checkPermission(createClusterPermission)) {
+    if (!await checkPermission(req, createClusterPermission)) {
       return res.status(403).json({ error: 'Permission denied: virtual cluster creation not allowed' });
     }
 
@@ -788,6 +868,11 @@ export async function createRouter(
 
   // List cluster groups
   router.get('/clustergroups', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
+    }
+
     const projectUid = req.query.projectUid as string | undefined;
     const instanceName = req.query.instance as string | undefined;
 
@@ -811,6 +896,11 @@ export async function createRouter(
 
   // Get profile variables
   router.get('/profiles/:profileUid/variables', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, createClusterPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
+    }
+
     const { profileUid } = req.params;
     const projectUid = req.query.projectUid as string | undefined;
     const instanceName = req.query.instance as string | undefined;
@@ -835,6 +925,11 @@ export async function createRouter(
 
   // Get vSphere cloud account metadata (must come before generic route)
   router.get('/cloudaccounts/vsphere/:accountUid/metadata', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, createClusterPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
+    }
+
     const { accountUid } = req.params;
     const projectUid = req.query.projectUid as string | undefined;
     const instanceName = req.query.instance as string | undefined;
@@ -859,6 +954,11 @@ export async function createRouter(
 
   // Get vSphere compute cluster resources
   router.get('/cloudaccounts/vsphere/:accountUid/computecluster/resources', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, createClusterPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
+    }
+
     const { accountUid } = req.params;
     const datacenter = req.query.datacenter as string;
     const computecluster = req.query.computecluster as string;
@@ -890,7 +990,7 @@ export async function createRouter(
   // Get specific cloud account details (generic route, must come after specific routes)
   router.get('/cloudaccounts/:cloudType/:accountUid', async (req, res) => {
     // Check permission
-    if (!await checkPermission(viewClusterInfoPermission)) {
+    if (!await checkPermission(req, viewClusterInfoPermission)) {
       return res.status(403).json({ error: 'Permission denied: cluster info view not allowed' });
     }
 
@@ -918,6 +1018,11 @@ export async function createRouter(
 
   // Get user SSH keys
   router.get('/users/sshkeys', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, createClusterPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
+    }
+
     const projectUid = req.query.projectUid as string | undefined;
     const instanceName = req.query.instance as string | undefined;
 
@@ -941,6 +1046,11 @@ export async function createRouter(
 
   // Get overlords
   router.get('/overlords', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, createClusterPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
+    }
+
     const projectUid = req.query.projectUid as string | undefined;
     const instanceName = req.query.instance as string | undefined;
 
@@ -964,6 +1074,11 @@ export async function createRouter(
 
   // Get vSphere IP pools
   router.get('/overlords/vsphere/:overlordUid/pools', async (req, res) => {
+    // Check permission
+    if (!await checkPermission(req, createClusterPermission)) {
+      return res.status(403).json({ error: 'Permission denied: cluster creation not allowed' });
+    }
+
     const { overlordUid } = req.params;
     const projectUid = req.query.projectUid as string | undefined;
     const instanceName = req.query.instance as string | undefined;

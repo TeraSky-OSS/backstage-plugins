@@ -1,5 +1,5 @@
 import { KubernetesService } from './KubernetesService';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 
@@ -12,6 +12,7 @@ describe('KubernetesService', () => {
   const mockLogger = mockServices.logger.mock();
   const mockDiscovery = mockServices.discovery.mock();
   const mockAuth = mockServices.auth.mock();
+  const userCredentials = mockCredentials.user('user:default/jane');
 
   let service: KubernetesService;
 
@@ -22,6 +23,70 @@ describe('KubernetesService', () => {
     mockAuth.getPluginRequestToken.mockResolvedValue({ token: 'test-token' });
 
     service = new KubernetesService(mockLogger, mockDiscovery, mockAuth);
+  });
+
+  describe('security', () => {
+    it('calls the Kubernetes proxy on behalf of the calling user', async () => {
+      server.use(
+        http.get('http://kubernetes-backend/proxy/api/v1/namespaces/default/events', () =>
+          HttpResponse.json({ items: [] }),
+        ),
+      );
+
+      await service.getEvents(
+        { clusterName: 'c', namespace: 'default', resourceName: 'r', resourceKind: 'K' },
+        userCredentials,
+      );
+
+      expect(mockAuth.getPluginRequestToken).toHaveBeenCalledWith({
+        onBehalfOf: userCredentials,
+        targetPluginId: 'kubernetes',
+      });
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+    });
+
+    it('encodes path segments so they cannot change the request path', async () => {
+      let requestedUrl = '';
+      server.use(
+        http.get('http://kubernetes-backend/*', ({ request }) => {
+          requestedUrl = request.url;
+          return HttpResponse.json({ items: [] });
+        }),
+      );
+
+      await service.getEvents(
+        { clusterName: 'c', namespace: 'kube-system/secrets#', resourceName: 'r', resourceKind: 'K' },
+        userCredentials,
+      );
+
+      expect(requestedUrl).toContain('/proxy/api/v1/namespaces/kube-system%2Fsecrets%23/events?');
+    });
+
+    it('rejects dot segments', async () => {
+      await expect(
+        service.getEvents(
+          { clusterName: 'c', namespace: '..', resourceName: 'r', resourceKind: 'K' },
+          userCredentials,
+        ),
+      ).rejects.toThrow('Invalid Kubernetes path segment');
+    });
+
+    it('refuses to read Secrets', async () => {
+      await expect(
+        service.getResources(
+          {
+            clusterName: 'c',
+            namespace: 'crossplane-system',
+            group: '',
+            version: 'v1',
+            plural: 'secrets',
+            name: 'aws-creds',
+            kind: 'Secret',
+          },
+          userCredentials,
+        ),
+      ).rejects.toThrow('Reading Secrets is not supported');
+    });
   });
 
   describe('getResources', () => {
@@ -54,7 +119,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
       expect(result.resources[0].type).toBe('Claim');
@@ -129,7 +194,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
       expect(result.resources[0].type).toBe('Claim');
@@ -161,7 +226,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testresources',
         name: 'my-resource',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
       expect(result.resources[0].type).toBe('Resource');
@@ -193,7 +258,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'pods',
         name: 'my-pod',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
     });
@@ -219,7 +284,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'namespaces',
         name: 'my-namespace',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
     });
@@ -249,7 +314,7 @@ describe('KubernetesService', () => {
         plural: 'compositeresources',
         name: 'my-composite',
         kind: 'CompositeResource',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
       expect(result.resources[0].type).toBe('Resource');
@@ -279,7 +344,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'compositeresourcedefinitions',
         name: 'my-xrd',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
       expect(result.resources[0].type).toBe('XRD');
@@ -335,7 +400,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(2);
     });
@@ -405,7 +470,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
     });
@@ -476,7 +541,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
     });
@@ -539,7 +604,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       // Should still return claim and composite, even if managed resource fails
       expect(result.resources).toHaveLength(2);
@@ -579,7 +644,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'testclaims',
         name: 'my-claim',
-      });
+      }, userCredentials);
 
       // Should still return claim, even if composite fetch fails
       expect(result.resources).toHaveLength(1);
@@ -600,7 +665,7 @@ describe('KubernetesService', () => {
           version: 'v1',
           plural: 'testclaims',
           name: 'non-existent',
-        })
+        }, userCredentials)
       ).rejects.toThrow('Failed to fetch Kubernetes resources');
     });
   });
@@ -628,7 +693,7 @@ describe('KubernetesService', () => {
         namespace: 'default',
         resourceName: 'my-pod',
         resourceKind: 'Pod',
-      });
+      }, userCredentials);
 
       expect(result.events).toHaveLength(1);
       expect(result.events[0].reason).toBe('Created');
@@ -646,7 +711,7 @@ describe('KubernetesService', () => {
         namespace: 'default',
         resourceName: 'my-pod',
         resourceKind: 'Pod',
-      });
+      }, userCredentials);
 
       expect(result.events).toHaveLength(0);
     });
@@ -664,7 +729,7 @@ describe('KubernetesService', () => {
           namespace: 'default',
           resourceName: 'my-pod',
           resourceKind: 'Pod',
-        })
+        }, userCredentials)
       ).rejects.toThrow();
     });
   });
@@ -713,7 +778,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(2);
     });
@@ -743,7 +808,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
     });
@@ -791,7 +856,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(2);
     });
@@ -843,7 +908,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
     });
@@ -904,7 +969,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(4);
       const syntheticResource = result.resources[3];
@@ -962,7 +1027,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
     });
@@ -1014,7 +1079,7 @@ describe('KubernetesService', () => {
         claimGroup: 'test.example.com',
         claimVersion: 'v1',
         claimPlural: 'testclaims',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
     });
@@ -1037,7 +1102,7 @@ describe('KubernetesService', () => {
           claimGroup: 'test.example.com',
           claimVersion: 'v1',
           claimPlural: 'testclaims',
-        })
+        }, userCredentials)
       ).rejects.toThrow();
     });
   });
@@ -1070,7 +1135,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'composites',
         scope: 'Namespaced',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
     });
@@ -1101,7 +1166,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'composites',
         scope: 'Cluster',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(1);
     });
@@ -1139,7 +1204,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'composites',
         scope: 'Namespaced',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(2);
     });
@@ -1186,7 +1251,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'composites',
         scope: 'Namespaced',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(3);
     });
@@ -1226,7 +1291,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'composites',
         scope: 'Namespaced',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(2);
     });
@@ -1267,7 +1332,7 @@ describe('KubernetesService', () => {
         version: 'v1',
         plural: 'composites',
         scope: 'Namespaced',
-      });
+      }, userCredentials);
 
       expect(result.resources).toHaveLength(2);
     });
@@ -1288,7 +1353,7 @@ describe('KubernetesService', () => {
           version: 'v1',
           plural: 'composites',
           scope: 'Namespaced',
-        })
+        }, userCredentials)
       ).rejects.toThrow();
     });
   });

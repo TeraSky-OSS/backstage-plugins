@@ -114,8 +114,8 @@ const KyvernoPolicyReportsTable = () => {
   const canSeeReportsTemp = usePermission({ permission: showKyvernoReportsPermission }).allowed;
   const canViewYamlTemp = usePermission({ permission: viewPolicyYAMLPermission }).allowed;
 
-  const canSeeReports = !enablePermissions ? canSeeReportsTemp : true;
-  const canViewYaml = !enablePermissions ? canViewYamlTemp : true;
+  const canSeeReports = enablePermissions ? canSeeReportsTemp : true;
+  const canViewYaml = enablePermissions ? canViewYamlTemp : true;
 
   useEffect(() => {
     if (!canSeeReports) {

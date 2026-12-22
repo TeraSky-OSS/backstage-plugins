@@ -47,5 +47,35 @@ describe('kyverno-common', () => {
       expect(paths).toContainEqual({ path: '/apis/admissionregistration.k8s.io/v1/mutatingadmissionpolicies/deny-svc-binding' });
     });
   });
-});
+  describe('path segment safety', () => {
+    const traversal = '../../../../api/v1/secrets';
 
+    it('encodes policy names so they cannot add path segments', () => {
+      const paths = [
+        ...getAllPolicyFallbackPaths(traversal, 'default'),
+        ...(getPolicyPathsForSource('kyverno', traversal, 'default') ?? []),
+      ];
+      expect(paths.length).toBeGreaterThan(0);
+      for (const { path } of paths) {
+        expect(path).not.toContain('../');
+        expect(path).toContain(encodeURIComponent(traversal));
+        expect(new URL(path, 'http://k8s.local').pathname).not.toMatch(/^\/api\/v1\/secrets/);
+      }
+    });
+
+    it('encodes namespaces', () => {
+      const paths = getAllPolicyFallbackPaths('p', 'a/b?c');
+      expect(paths).toContainEqual({
+        path: '/apis/kyverno.io/v1/namespaces/a%2Fb%3Fc/policies/p',
+      });
+    });
+
+    it.each(['.', '..'])('rejects the dot segment %p', segment => {
+      expect(() => getAllPolicyFallbackPaths(segment)).toThrow(/Invalid Kubernetes path segment/);
+      expect(() => getAllPolicyFallbackPaths('p', segment)).toThrow(/Invalid Kubernetes path segment/);
+      expect(() => getPolicyPathsForSource('KyvernoValidatingPolicy', segment)).toThrow(
+        /Invalid Kubernetes path segment/,
+      );
+    });
+  });
+});

@@ -27,7 +27,7 @@ const KyvernoOverviewCard = () => {
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
   const canViewOverviewTemp = usePermission({ permission: viewOverviewPermission }).allowed;
-  const canViewOverview = !enablePermissions ? canViewOverviewTemp : true;
+  const canViewOverview = enablePermissions ? canViewOverviewTemp : true;
 
   const [loading, setLoading] = useState(true);
   const [overviewData, setOverviewData] = useState({
