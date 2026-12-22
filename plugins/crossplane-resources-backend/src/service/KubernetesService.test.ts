@@ -87,6 +87,54 @@ describe('KubernetesService', () => {
         ),
       ).rejects.toThrow('Reading Secrets is not supported');
     });
+
+    it('does not fetch Secrets that a composite references', async () => {
+      const requested: string[] = [];
+      server.use(
+        http.get('http://kubernetes-backend/proxy/apis/test.example.com/v1/namespaces/default/composites/my-composite', () =>
+          HttpResponse.json({
+            apiVersion: 'test.example.com/v1',
+            kind: 'Composite',
+            metadata: { name: 'my-composite', namespace: 'default', uid: 'composite-uid' },
+            spec: {
+              crossplane: {
+                resourceRefs: [
+                  { apiVersion: 'v1', kind: 'Secret', name: 'db-creds', namespace: 'default' },
+                  { apiVersion: 'managed.example.com/v1', kind: 'ManagedResource', name: 'mr-1', namespace: 'default' },
+                ],
+              },
+            },
+          }),
+        ),
+        http.get('http://kubernetes-backend/proxy/apis/managed.example.com/v1/namespaces/default/managedresources/mr-1', () =>
+          HttpResponse.json({
+            apiVersion: 'managed.example.com/v1',
+            kind: 'ManagedResource',
+            metadata: { name: 'mr-1', namespace: 'default', uid: 'mr-uid' },
+          }),
+        ),
+        http.get('http://kubernetes-backend/proxy/api/v1/*', ({ request }) => {
+          requested.push(request.url);
+          return HttpResponse.json({ kind: 'Secret', data: { password: 'c2VjcmV0' } });
+        }),
+      );
+
+      const result = await service.getV2ResourceGraph(
+        {
+          clusterName: 'test-cluster',
+          namespace: 'default',
+          name: 'my-composite',
+          group: 'test.example.com',
+          version: 'v1',
+          plural: 'composites',
+          scope: 'Namespaced',
+        },
+        userCredentials,
+      );
+
+      expect(requested).toEqual([]);
+      expect(result.resources.map(r => r.kind)).toEqual(['Composite', 'ManagedResource']);
+    });
   });
 
   describe('getResources', () => {

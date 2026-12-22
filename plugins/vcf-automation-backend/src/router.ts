@@ -206,7 +206,9 @@ export async function createRouter(
     // client-supplied `vmData` (which could carry any other spec change).
     const currentVm = await vcfService.getStandaloneVmStatus(namespaceUrnId, namespaceName, vmName, instanceName);
     if (!currentVm || 'error' in currentVm) {
-      return res.json(currentVm);
+      // Reading the current VM failed, so nothing is written. Report it as a
+      // failure so the frontend shows an error instead of success.
+      return res.status(502).json(currentVm ?? { error: 'Failed to read the current VM' });
     }
 
     const result = await vcfService.executeStandaloneVmPowerAction(namespaceUrnId, namespaceName, vmName, powerState, currentVm, instanceName);

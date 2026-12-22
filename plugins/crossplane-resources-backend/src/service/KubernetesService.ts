@@ -22,6 +22,9 @@ import fetch from 'node-fetch';
 import pluralize from 'pluralize';
 import { k8sPath } from './k8sPath';
 
+/** Matches core API paths for one Secret or a list of Secrets. */
+const SECRET_PATH = /^\/api\/v1\/(namespaces\/[^/]+\/)?secrets(\/|$)/i;
+
 export class KubernetesService {
   constructor(
     private readonly logger: LoggerService,
@@ -34,6 +37,13 @@ export class KubernetesService {
     clusterName: string,
     path: string,
   ) {
+    // Crossplane never needs core Secrets, and returning them would hand out
+    // credentials. This check covers every read, including resources that a
+    // claim or composite references.
+    if (SECRET_PATH.test(path.split('?')[0])) {
+      throw new InputError('Reading Secrets is not supported');
+    }
+
     // Forward the caller's identity so that the Kubernetes backend applies
     // the kubernetes.proxy permission to the user, not to this plugin.
     const baseUrl = await this.discovery.getBaseUrl('kubernetes');
@@ -92,11 +102,6 @@ export class KubernetesService {
       if (kind?.startsWith('Composite') || kind?.endsWith('Composite')) {
         url = k8sPath`/apis/${group}/${version}/${plural}/${name}`;
       } else if (!group || group === 'v1') {
-        // Core API group. Crossplane never needs Secrets through this route,
-        // and returning them would hand out credentials.
-        if (String(plural).toLowerCase() === 'secrets') {
-          throw new InputError('Reading Secrets is not supported');
-        }
         if (namespace) {
           url = k8sPath`/api/v1/namespaces/${namespace}/${plural}/${name}`;
         } else {

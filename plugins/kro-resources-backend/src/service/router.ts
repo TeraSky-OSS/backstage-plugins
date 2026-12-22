@@ -9,14 +9,11 @@ import { AuthorizeResult, BasicPermission } from '@backstage/plugin-permission-c
 import express from 'express';
 import Router from 'express-promise-router';
 import { KubernetesService } from './KubernetesService';
-import { filterResourcesByPermission } from './permissionFilter';
+import { eventsPermissionFor, filterResourcesByPermission } from './permissionFilter';
 import {
   listInstancesPermission,
   listRGDsPermission,
   listResourcesPermission,
-  showEventsInstancesPermission,
-  showEventsRGDsPermission,
-  showEventsResourcesPermission,
   showResourceGraph,
 } from '@terasky/backstage-plugin-kro-common';
 
@@ -166,18 +163,12 @@ export async function createRouter(
       return;
     }
 
-    // Check permissions based on resource kind
-    let permission;
-    switch (resourceKind) {
-      case 'ResourceGraphDefinition':
-        permission = showEventsRGDsPermission;
-        break;
-      case 'Application':
-        permission = showEventsInstancesPermission;
-        break;
-      default:
-        permission = showEventsResourcesPermission;
-    }
+    // The frontend sends the row type it shows (RGD, Instance or Resource),
+    // because an instance's kind alone does not identify it as an instance.
+    const permission = eventsPermissionFor(
+      resourceKind as string,
+      req.query.resourceType === 'Instance',
+    );
 
     const {
       credentials,

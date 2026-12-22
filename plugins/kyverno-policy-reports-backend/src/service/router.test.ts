@@ -55,7 +55,10 @@ describe('createRouter', () => {
       await request(app).post('/reports').send({ entity: { metadata: { name: 'e' } } });
 
       expect(permissions.authorize).toHaveBeenCalledWith(
-        [{ permission: expect.objectContaining({ name: 'kyverno.reports.view' }) }],
+        [
+          { permission: expect.objectContaining({ name: 'kyverno.reports.view' }) },
+          { permission: expect.objectContaining({ name: 'kyverno.overview.view' }) },
+        ],
         { credentials: userCredentials },
       );
       expect(auth.getOwnServiceCredentials).not.toHaveBeenCalled();
@@ -64,6 +67,36 @@ describe('createRouter', () => {
         userCredentials,
       );
     });
+
+    it.each(['/reports', '/crossplane-reports'])(
+      'allows %s with only the overview permission, for the overview cards',
+      async path => {
+        permissions.authorize = jest.fn().mockResolvedValue([
+          { result: AuthorizeResult.DENY },
+          { result: AuthorizeResult.ALLOW },
+        ]);
+
+        const response = await request(app).post(path).send({ entity: { metadata: { name: 'e' } } });
+
+        expect(response.status).toBe(200);
+      },
+    );
+
+    it.each(['/reports', '/crossplane-reports'])(
+      'denies %s when neither the reports nor the overview permission is allowed',
+      async path => {
+        permissions.authorize = jest.fn().mockResolvedValue([
+          { result: AuthorizeResult.DENY },
+          { result: AuthorizeResult.DENY },
+        ]);
+
+        const response = await request(app).post(path).send({ entity: { metadata: { name: 'e' } } });
+
+        expect(response.status).toBe(403);
+        expect(mockKubernetesService.getPolicyReports).not.toHaveBeenCalled();
+        expect(mockKubernetesService.getCrossplanePolicyReports).not.toHaveBeenCalled();
+      },
+    );
 
     it('passes the user credentials to getPolicy and getCrossplanePolicyReports', async () => {
       await request(app)

@@ -7,7 +7,9 @@ import {
   listInstancesPermission,
   listRGDsPermission,
   listResourcesPermission,
+  showEventsInstancesPermission,
   showEventsRGDsPermission,
+  showEventsResourcesPermission,
   showResourceGraph,
 } from '@terasky/backstage-plugin-kro-common';
 
@@ -171,6 +173,21 @@ describe('kro-resources router', () => {
 
       expect(response.status).toBe(403);
       expect(response.body.error).toBe('Insufficient permissions');
+    });
+
+    it.each([
+      ['an instance of any kind', { resourceKind: 'Test', resourceType: 'Instance' }, showEventsInstancesPermission],
+      ['the legacy Application kind', { resourceKind: 'Application' }, showEventsInstancesPermission],
+      ['a managed resource', { resourceKind: 'Test', resourceType: 'Resource' }, showEventsResourcesPermission],
+    ])('checks the matching events permission for %s', async (_, query, permission) => {
+      await request(app)
+        .get('/events')
+        .query({ clusterName: 'test-cluster', namespace: 'default', resourceName: 'r', ...query });
+
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        [{ permission }],
+        expect.anything(),
+      );
     });
 
     it('should use RGD permission for ResourceGraphDefinition kind', async () => {

@@ -3,6 +3,10 @@ import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { InputError, ConflictError } from '@backstage/errors';
 import { KubernetesService } from './service/KubernetesService';
+import {
+  showEventsInstancesPermission,
+  showEventsResourcesPermission,
+} from '@terasky/backstage-plugin-kro-common';
 
 describe('registerMcpActions', () => {
   const mockActionsRegistry = {
@@ -225,6 +229,29 @@ describe('registerMcpActions', () => {
       eventsAction = mockActionsRegistry.register.mock.calls.find(
         (call: any[]) => call[0].name === 'get_kro_resource_events'
       )?.[0];
+    });
+
+    it.each([
+      ["the entity's own instance", 'Test', showEventsInstancesPermission],
+      ['a managed resource with the same name', 'Deployment', showEventsResourcesPermission],
+    ])('checks the events permission for %s from the catalog entity', async (_, kind, permission) => {
+      mockCatalog.queryEntities.mockResolvedValue({ items: [kroEntity] });
+      (mockService.getEvents as jest.Mock).mockResolvedValue([]);
+
+      await eventsAction.action({
+        input: {
+          backstageEntityName: 'test-entity',
+          kubernetesNamespace: 'default',
+          kubernetesResourceName: 'test-entity',
+          kubernetesResourceKind: kind,
+        },
+        credentials: userCredentials,
+      });
+
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        [{ permission }],
+        { credentials: userCredentials },
+      );
     });
 
     it('should throw InputError when permission denied', async () => {

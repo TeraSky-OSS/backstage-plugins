@@ -7,13 +7,13 @@ import {
   listInstancesPermission,
   listRGDsPermission,
   listResourcesPermission,
-  showEventsInstancesPermission,
-  showEventsRGDsPermission,
-  showEventsResourcesPermission,
   showResourceGraph,
 } from '@terasky/backstage-plugin-kro-common';
 import { KubernetesService } from './service/KubernetesService';
-import { filterResourcesByPermission } from './service/permissionFilter';
+import {
+  eventsPermissionFor,
+  filterResourcesByPermission,
+} from './service/permissionFilter';
 
 async function getEntityAndKroInfo(catalog: CatalogService, name: string, kind: string = 'component', namespace: string = 'default', credentials?: any): Promise<{ entity: any; kroInfo: { clusterName: string; rgdName: string; rgdId: string; instanceId: string; instanceName: string; crdName: string; namespace: string } }> {
   const filter: Record<string, string> = { 'metadata.name': name };
@@ -204,18 +204,24 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        // Determine which permission to check based on resource kind
-        let permission;
-        switch (input.kubernetesResourceKind) {
-          case 'ResourceGraphDefinition':
-            permission = showEventsRGDsPermission;
-            break;
-          case 'Application':
-            permission = showEventsInstancesPermission;
-            break;
-          default:
-            permission = showEventsResourcesPermission;
-        }
+        const { kroInfo } = await getEntityAndKroInfo(
+          catalog,
+          input.backstageEntityName,
+          input.backstageEntityKind,
+          input.backstageEntityNamespace,
+          credentials
+        );
+
+        // The resource is this entity's KRO instance when its name, namespace
+        // and kind match the instance the catalog entity describes. The kind
+        // check uses the plural in the instance CRD name (e.g. webapps.kro.run).
+        const kind = input.kubernetesResourceKind;
+        const crdPlural = kroInfo.crdName.split('.')[0].toLowerCase();
+        const isInstance =
+          input.kubernetesResourceName === kroInfo.instanceName &&
+          input.kubernetesNamespace === kroInfo.namespace &&
+          crdPlural.startsWith(kind.toLowerCase());
+        const permission = eventsPermissionFor(kind, isInstance);
 
         const decision = await permissions.authorize(
           [{ permission }],
@@ -225,14 +231,6 @@ export function registerMcpActions(
         if (decision[0].result !== AuthorizeResult.ALLOW) {
           throw new InputError('Access denied. You do not have permission to view events for this resource type.');
         }
-
-        const { kroInfo } = await getEntityAndKroInfo(
-          catalog,
-          input.backstageEntityName,
-          input.backstageEntityKind,
-          input.backstageEntityNamespace,
-          credentials
-        );
 
         const events = await service.getEvents(
           kroInfo.clusterName,

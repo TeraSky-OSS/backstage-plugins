@@ -1,4 +1,5 @@
 import { KubernetesService } from './KubernetesService';
+import { NotAllowedError } from '@backstage/errors';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { setupServer } from 'msw/node';
@@ -215,6 +216,36 @@ describe('KubernetesService', () => {
   });
 
   describe('getPolicy', () => {
+    it('treats an empty namespace as a cluster-scoped lookup', async () => {
+      server.use(
+        http.get('http://kubernetes-backend/proxy/apis/kyverno.io/v1/clusterpolicies/test-policy', () =>
+          HttpResponse.json({ kind: 'ClusterPolicy', metadata: { name: 'test-policy' } }),
+        ),
+      );
+
+      const result = await service.getPolicy(userCredentials, 'test-cluster', '', 'test-policy');
+
+      expect(result.kind).toBe('ClusterPolicy');
+    });
+
+    it('still rejects an empty policy name', async () => {
+      await expect(
+        service.getPolicy(userCredentials, 'test-cluster', undefined, ''),
+      ).rejects.toThrow('Invalid policy name');
+    });
+
+    it('reports a Kubernetes access denial instead of "not found"', async () => {
+      server.use(
+        http.get(/http:\/\/kubernetes-backend\/proxy\/.*/, () =>
+          new HttpResponse('Forbidden', { status: 403 }),
+        ),
+      );
+
+      await expect(
+        service.getPolicy(userCredentials, 'test-cluster', undefined, 'test-policy'),
+      ).rejects.toThrow(NotAllowedError);
+    });
+
     it('should fetch cluster policy', async () => {
       server.use(
         http.get('http://kubernetes-backend/proxy/apis/kyverno.io/v1/clusterpolicies/test-policy', () => {
@@ -371,6 +402,32 @@ describe('KubernetesService', () => {
   });
 
   describe('getCrossplanePolicyReports', () => {
+    it('reports a Kubernetes access denial instead of returning no reports', async () => {
+      const entity = {
+        metadata: {
+          name: 'test-entity',
+          annotations: {
+            'backstage.io/managed-by-location': 'cluster: test-cluster',
+            'backstage.io/kubernetes-label-selector': 'crossplane.io/claim-namespace=default',
+            'terasky.backstage.io/crossplane-version': 'v1',
+            'terasky.backstage.io/claim-plural': 'testclaims',
+            'terasky.backstage.io/claim-group': 'test.example.com',
+            'terasky.backstage.io/claim-version': 'v1alpha1',
+            'terasky.backstage.io/claim-name': 'my-claim',
+          },
+        },
+      };
+      server.use(
+        http.get(/http:\/\/kubernetes-backend\/proxy\/.*/, () =>
+          new HttpResponse('Forbidden', { status: 403 }),
+        ),
+      );
+
+      await expect(
+        service.getCrossplanePolicyReports({ entity }, userCredentials),
+      ).rejects.toThrow(NotAllowedError);
+    });
+
     it('should fetch policy reports for v1 crossplane resources', async () => {
       const entity = {
         metadata: {

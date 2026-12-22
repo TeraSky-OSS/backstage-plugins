@@ -94,6 +94,11 @@ export interface GetEventsRequest {
   namespace: string;
   resourceName: string;
   resourceKind: string;
+  /**
+   * The type of row the events are for. The backend uses it to pick the
+   * events permission, because an instance's kind alone does not identify it.
+   */
+  resourceType?: 'RGD' | 'Instance' | 'Resource';
 }
 
 export interface GetResourceGraphRequest {

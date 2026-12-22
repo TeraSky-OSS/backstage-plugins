@@ -9,7 +9,11 @@ import {
 } from '@backstage/backend-plugin-api';
 import { AuthorizeResult, BasicPermission } from '@backstage/plugin-permission-common';
 import { KubernetesService } from './KubernetesService';
-import { showKyvernoReportsPermission, viewPolicyYAMLPermission } from '@terasky/backstage-plugin-kyverno-common';
+import {
+  showKyvernoReportsPermission,
+  viewOverviewPermission,
+  viewPolicyYAMLPermission,
+} from '@terasky/backstage-plugin-kyverno-common';
 
 export interface RouterOptions {
   logger: LoggerService;
@@ -27,20 +31,22 @@ export async function createRouter(
   const router = Router();
   router.use(express.json());
 
-  // Resolves the calling user's credentials and checks that every given
-  // permission is allowed for them. Responds with 403 and returns undefined
-  // otherwise.
+  // Resolves the calling user's credentials and checks the given permissions
+  // for them: all of them by default, or at least one with `anyOf`. Responds
+  // with 403 and returns undefined otherwise.
   const authorizeRequest = async (
     req: express.Request,
     res: express.Response,
     requiredPermissions: BasicPermission[],
+    { anyOf = false }: { anyOf?: boolean } = {},
   ) => {
     const credentials = await httpAuth.credentials(req);
     const decisions = await permissions.authorize(
       requiredPermissions.map(permission => ({ permission })),
       { credentials },
     );
-    if (decisions.some(d => d.result !== AuthorizeResult.ALLOW)) {
+    const allowed = decisions.map(d => d.result === AuthorizeResult.ALLOW);
+    if (anyOf ? !allowed.some(Boolean) : !allowed.every(Boolean)) {
       res.status(403).json({ error: 'Unauthorized' });
       return undefined;
     }
@@ -48,7 +54,13 @@ export async function createRouter(
   };
 
   router.post('/reports', async (req, res) => {
-    const credentials = await authorizeRequest(req, res, [showKyvernoReportsPermission]);
+    // The overview cards load the same reports, so either permission works.
+    const credentials = await authorizeRequest(
+      req,
+      res,
+      [showKyvernoReportsPermission, viewOverviewPermission],
+      { anyOf: true },
+    );
     if (!credentials) return;
 
     const reports = await kubernetesService.getPolicyReports(req.body, credentials);
@@ -80,7 +92,13 @@ export async function createRouter(
   });
 
   router.post('/crossplane-reports', async (req, res) => {
-    const credentials = await authorizeRequest(req, res, [showKyvernoReportsPermission]);
+    // The overview cards load the same reports, so either permission works.
+    const credentials = await authorizeRequest(
+      req,
+      res,
+      [showKyvernoReportsPermission, viewOverviewPermission],
+      { anyOf: true },
+    );
     if (!credentials) return;
 
     const reports = await kubernetesService.getCrossplanePolicyReports(req.body, credentials);

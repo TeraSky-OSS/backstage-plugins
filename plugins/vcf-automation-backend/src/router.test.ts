@@ -360,11 +360,12 @@ describe('createRouter', () => {
       );
     });
 
-    it('does not write when the current VM cannot be read', async () => {
+    it('does not write and returns an error status when the current VM cannot be read', async () => {
       mockVcfService.getStandaloneVmStatus.mockResolvedValue({ error: 'Service temporarily unavailable', status: 'error' });
       const response = await request(app)
         .put('/standalone-vms/urn-1/ns-1/vm-1/power-state')
         .send({ powerState: 'PoweredOff' });
+      expect(response.status).toBe(502);
       expect(response.body.error).toBe('Service temporarily unavailable');
       expect(mockVcfService.executeStandaloneVmPowerAction).not.toHaveBeenCalled();
     });
