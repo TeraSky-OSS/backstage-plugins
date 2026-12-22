@@ -25,6 +25,7 @@ export const kroResourcesBackendPlugin = createBackendPlugin({
         permissionsRegistry: coreServices.permissionsRegistry,
         discovery: coreServices.discovery,
         auth: coreServices.auth,
+        httpAuth: coreServices.httpAuth,
         actionsRegistry: actionsRegistryServiceRef,
         catalogService: catalogServiceRef,
       },
@@ -35,6 +36,7 @@ export const kroResourcesBackendPlugin = createBackendPlugin({
         permissionsRegistry,
         discovery,
         auth,
+        httpAuth,
         actionsRegistry,
         catalogService,
       }) {
@@ -52,6 +54,7 @@ export const kroResourcesBackendPlugin = createBackendPlugin({
             permissions,
             discovery,
             auth,
+            httpAuth,
           }),
         );
         httpRouter.addAuthPolicy({

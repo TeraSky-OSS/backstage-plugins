@@ -1,4 +1,10 @@
-import { LoggerService, DiscoveryService, AuthService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  DiscoveryService,
+  AuthService,
+  BackstageCredentials,
+} from '@backstage/backend-plugin-api';
+import { InputError, NotAllowedError } from '@backstage/errors';
 import { Config } from '@backstage/config';
 import {
   PolicyReport,
@@ -8,6 +14,7 @@ import {
   getAllPolicyFallbackPaths,
 } from '@terasky/backstage-plugin-kyverno-common';
 import fetch from 'node-fetch';
+import { k8sPath } from './k8sPath';
 
 export class KubernetesService {
   constructor(
@@ -38,9 +45,23 @@ export class KubernetesService {
     );
   }
 
-  private async proxyKubernetesRequest(clusterName: string, path: string) {
+  // Rejects values that would change the meaning of a Kubernetes API path.
+  // k8sPath also encodes and rejects these, this gives a clear 400 up front.
+  private validatePathSegment(name: string, value: string | undefined) {
+    if (value === undefined) return;
+    if (value === '' || value === '.' || value === '..' || /[/?#%\\]/.test(value)) {
+      throw new InputError(`Invalid ${name}: "${value}"`);
+    }
+  }
+
+  private async proxyKubernetesRequest(
+    credentials: BackstageCredentials,
+    clusterName: string,
+    path: string,
+  ) {
+    // Forward the caller's identity so that the Kubernetes backend applies
+    // the kubernetes.proxy permission to the user, not to this plugin.
     const baseUrl = await this.discovery.getBaseUrl('kubernetes');
-    const credentials = await this.auth.getOwnServiceCredentials();
     const { token } = await this.auth.getPluginRequestToken({
       onBehalfOf: credentials,
       targetPluginId: 'kubernetes',
@@ -53,6 +74,11 @@ export class KubernetesService {
       },
     });
 
+    if (response.status === 401 || response.status === 403) {
+      // The user is not allowed to read this through the Kubernetes backend.
+      // Surface that instead of treating it as a missing resource.
+      throw new NotAllowedError('Not allowed to read this Kubernetes resource');
+    }
     if (!response.ok) {
       const err = new Error(`Failed to fetch Kubernetes resources: ${response.statusText}`) as Error & { statusCode: number };
       err.statusCode = response.status;
@@ -62,20 +88,22 @@ export class KubernetesService {
     return await response.json();
   }
 
-  async getPolicyReports(request: GetPolicyReportsRequest): Promise<PolicyReport[]> {
+  async getPolicyReports(
+    request: GetPolicyReportsRequest,
+    credentials: BackstageCredentials,
+  ): Promise<PolicyReport[]> {
     const { entity } = request;
     const reports: PolicyReport[] = [];
 
     try {
       // First get all workloads for the entity
       const baseUrl = await this.discovery.getBaseUrl('kubernetes');
-      const credentials = await this.auth.getOwnServiceCredentials();
       const { token } = await this.auth.getPluginRequestToken({
         onBehalfOf: credentials,
         targetPluginId: 'kubernetes',
       });
 
-      const workloadsResponse = await fetch(`${baseUrl}/services/${entity.metadata.name}`, {
+      const workloadsResponse = await fetch(`${baseUrl}/services/${encodeURIComponent(entity.metadata.name)}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -84,6 +112,9 @@ export class KubernetesService {
         body: JSON.stringify({ entity, auth: {} }),
       });
 
+      if (workloadsResponse.status === 401 || workloadsResponse.status === 403) {
+        throw new NotAllowedError('Not allowed to read workloads for this entity');
+      }
       if (!workloadsResponse.ok) {
         throw new Error(`Failed to fetch workloads: ${workloadsResponse.statusText}`);
       }
@@ -101,11 +132,13 @@ export class KubernetesService {
 
             try {
               const report = await this.proxyKubernetesRequest(
+                credentials,
                 clusterName,
-                `/apis/wgpolicyk8s.io/v1alpha2/namespaces/${namespace}/policyreports/${uid}`,
+                k8sPath`/apis/wgpolicyk8s.io/v1alpha2/namespaces/${namespace}/policyreports/${uid}`,
               );
               reports.push({ ...report, clusterName });
             } catch (error) {
+              if (error instanceof NotAllowedError) throw error;
               if ((error as any)?.statusCode !== 404) {
                 this.logger.error(`Failed to fetch policy report for ${uid}: ${error}`);
               }
@@ -122,20 +155,27 @@ export class KubernetesService {
   }
 
   async getPolicy(
+    credentials: BackstageCredentials,
     clusterName: string,
     namespace: string | undefined,
     policyName: string,
     source?: string,
   ): Promise<any> {
+    // An empty namespace means a cluster-scoped policy, as on the HTTP route.
+    const policyNamespace = namespace || undefined;
+    this.validatePathSegment('policy name', policyName);
+    this.validatePathSegment('namespace', policyNamespace);
+
     // When source is provided, try the known path(s) for that source first.
     if (source) {
-      const sourcePaths = getPolicyPathsForSource(source, policyName, namespace);
+      const sourcePaths = getPolicyPathsForSource(source, policyName, policyNamespace);
       if (sourcePaths) {
         for (const { path } of sourcePaths) {
           try {
-            const policy = await this.proxyKubernetesRequest(clusterName, path);
+            const policy = await this.proxyKubernetesRequest(credentials, clusterName, path);
             return policy;
-          } catch {
+          } catch (error) {
+            if (error instanceof NotAllowedError) throw error;
             // continue to next path
           }
         }
@@ -143,12 +183,13 @@ export class KubernetesService {
     }
 
     // Full fallback: try all known policy types in order.
-    const fallbackPaths = getAllPolicyFallbackPaths(policyName, namespace);
+    const fallbackPaths = getAllPolicyFallbackPaths(policyName, policyNamespace);
     for (const { path } of fallbackPaths) {
       try {
-        const policy = await this.proxyKubernetesRequest(clusterName, path);
+        const policy = await this.proxyKubernetesRequest(credentials, clusterName, path);
         return policy;
-      } catch {
+      } catch (error) {
+        if (error instanceof NotAllowedError) throw error;
         // continue to next path
       }
     }
@@ -158,7 +199,10 @@ export class KubernetesService {
     throw err;
   }
 
-  async getCrossplanePolicyReports(request: GetCrossplanePolicyReportsRequest): Promise<PolicyReport[]> {
+  async getCrossplanePolicyReports(
+    request: GetCrossplanePolicyReportsRequest,
+    credentials: BackstageCredentials,
+  ): Promise<PolicyReport[]> {
     const { entity } = request;
     const reports: PolicyReport[] = [];
 
@@ -184,10 +228,11 @@ export class KubernetesService {
 
         if (claimPlural && claimGroup && claimVersion && claimName && namespace) {
           try {
-            const claimUrl = `/apis/${claimGroup}/${claimVersion}/namespaces/${namespace}/${claimPlural}/${claimName}`;
-            const claim = await this.proxyKubernetesRequest(cluster, claimUrl);
+            const claimUrl = k8sPath`/apis/${claimGroup}/${claimVersion}/namespaces/${namespace}/${claimPlural}/${claimName}`;
+            const claim = await this.proxyKubernetesRequest(credentials, cluster, claimUrl);
             resourcesToFetch.push(claim);
           } catch (error) {
+            if (error instanceof NotAllowedError) throw error;
             this.logger.warn(`Failed to fetch claim ${claimName}: ${error}`);
           }
         }
@@ -210,13 +255,14 @@ export class KubernetesService {
             )?.split('=')[1] ||
               this.getAnnotation(annotations, 'composite-namespace') ||
               'default';
-            compositeUrl = `/apis/${compositeGroup}/${compositeVersion}/namespaces/${ns}/${compositePlural}/${compositeName}`;
+            compositeUrl = k8sPath`/apis/${compositeGroup}/${compositeVersion}/namespaces/${ns}/${compositePlural}/${compositeName}`;
           } else {
-            compositeUrl = `/apis/${compositeGroup}/${compositeVersion}/${compositePlural}/${compositeName}`;
+            compositeUrl = k8sPath`/apis/${compositeGroup}/${compositeVersion}/${compositePlural}/${compositeName}`;
           }
-          const composite = await this.proxyKubernetesRequest(cluster, compositeUrl);
+          const composite = await this.proxyKubernetesRequest(credentials, cluster, compositeUrl);
           resourcesToFetch.push(composite);
         } catch (error) {
+          if (error instanceof NotAllowedError) throw error;
           this.logger.warn(`Failed to fetch composite ${compositeName}: ${error}`);
         }
       }
@@ -231,14 +277,15 @@ export class KubernetesService {
         try {
           let reportUrl;
           if (namespace) {
-            reportUrl = `/apis/wgpolicyk8s.io/v1alpha2/namespaces/${namespace}/policyreports/${uid}`;
+            reportUrl = k8sPath`/apis/wgpolicyk8s.io/v1alpha2/namespaces/${namespace}/policyreports/${uid}`;
           } else {
-            reportUrl = `/apis/wgpolicyk8s.io/v1alpha2/clusterpolicyreports/${uid}`;
+            reportUrl = k8sPath`/apis/wgpolicyk8s.io/v1alpha2/clusterpolicyreports/${uid}`;
           }
 
-          const report = await this.proxyKubernetesRequest(cluster, reportUrl);
+          const report = await this.proxyKubernetesRequest(credentials, cluster, reportUrl);
           reports.push({ ...report, clusterName: cluster });
         } catch (error) {
+          if (error instanceof NotAllowedError) throw error;
           if ((error as any)?.statusCode !== 404) {
             this.logger.error(`Failed to fetch policy report for ${uid}: ${error}`);
           }

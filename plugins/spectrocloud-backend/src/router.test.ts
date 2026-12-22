@@ -2,7 +2,11 @@ import express from 'express';
 import request from 'supertest';
 import { createRouter } from './router';
 import { ConfigReader } from '@backstage/config';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import { SpectroCloudClient } from './client/SpectroCloudClient';
+import { storeSessionToken } from './tokenCache';
 
 // Mock SpectroCloudClient
 jest.mock('./client/SpectroCloudClient', () => ({
@@ -13,6 +17,7 @@ jest.mock('./client/SpectroCloudClient', () => ({
     searchClusterProfilesByName: jest.fn().mockResolvedValue([{ uid: 'profile-1' }]),
     getClusterProfiles: jest.fn().mockResolvedValue([{ uid: 'profile-1' }]),
     getPackManifest: jest.fn().mockResolvedValue({ content: 'manifest content' }),
+    createAWSCluster: jest.fn().mockResolvedValue({ uid: 'new-cluster' }),
   })),
 }));
 
@@ -21,6 +26,31 @@ describe('createRouter', () => {
   const mockLogger = mockServices.logger.mock();
   const mockPermissions = mockServices.permissions.mock();
   const mockAuth = mockServices.auth.mock();
+  const userCredentials = mockCredentials.user('user:default/jane');
+  const mockHttpAuth = mockServices.httpAuth.mock({
+    credentials: jest.fn().mockResolvedValue(userCredentials),
+  });
+  const mockCatalog = catalogServiceMock({
+    entities: [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'User',
+        metadata: { name: 'jane', namespace: 'default' },
+        spec: { profile: { email: 'Jane@Example.com' } },
+      },
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'User',
+        metadata: { name: 'bob', namespace: 'default' },
+        spec: { profile: { email: 'bob@example.com' } },
+      },
+    ],
+  });
+  const extraDeps = () => ({
+    httpAuth: mockHttpAuth,
+    userInfo: mockServices.userInfo(),
+    catalog: mockCatalog,
+  });
 
   const validConfig = new ConfigReader({
     spectrocloud: {
@@ -44,6 +74,7 @@ describe('createRouter', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockHttpAuth.credentials.mockResolvedValue(userCredentials);
     mockAuth.getOwnServiceCredentials.mockResolvedValue({ $$type: '@backstage/BackstageCredentials', principal: { type: 'service', subject: 'plugin:spectrocloud-backend' } } as any);
     mockPermissions.authorize.mockResolvedValue([{ result: 'ALLOW' }]);
 
@@ -52,6 +83,7 @@ describe('createRouter', () => {
       config: validConfig,
       permissions: mockPermissions,
       auth: mockAuth,
+      ...extraDeps(),
     });
 
     app = express();
@@ -96,6 +128,7 @@ describe('createRouter', () => {
         config,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const emptyApp = express();
       emptyApp.use(router);
@@ -119,6 +152,7 @@ describe('createRouter', () => {
         config: configWithPermissions,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const permApp = express();
       permApp.use(router);
@@ -147,6 +181,7 @@ describe('createRouter', () => {
         config,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const emptyApp = express();
       emptyApp.use(router);
@@ -175,6 +210,7 @@ describe('createRouter', () => {
         config,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const emptyApp = express();
       emptyApp.use(router);
@@ -229,6 +265,7 @@ describe('createRouter', () => {
         config,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const emptyApp = express();
       emptyApp.use(router);
@@ -259,6 +296,7 @@ describe('createRouter', () => {
         config,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const emptyApp = express();
       emptyApp.use(router);
@@ -287,6 +325,7 @@ describe('createRouter', () => {
         config,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const emptyApp = express();
       emptyApp.use(router);
@@ -317,6 +356,7 @@ describe('createRouter', () => {
         config: configWithPermissions,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const permApp = express();
       permApp.use(router);
@@ -340,12 +380,145 @@ describe('createRouter', () => {
         config: configWithPermissions,
         permissions: mockPermissions,
         auth: mockAuth,
+        ...extraDeps(),
       });
       const permApp = express();
       permApp.use(router);
 
       const response = await request(permApp).get('/clusters/test-cluster');
       expect(response.status).toBe(403);
+    });
+  });
+  describe('permission enforcement with caller credentials', () => {
+    const MockedClient = SpectroCloudClient as unknown as jest.Mock;
+    let permApp: express.Express;
+
+    beforeEach(async () => {
+      const configWithPermissions = new ConfigReader({
+        spectrocloud: {
+          enablePermissions: true,
+          environments: [{ name: 'test', url: 'https://api.spectrocloud.com', tenant: 'test', apiToken: 'token' }],
+        },
+      });
+      const router = await createRouter({
+        logger: mockLogger,
+        config: configWithPermissions,
+        permissions: mockPermissions,
+        auth: mockAuth,
+        ...extraDeps(),
+      });
+      permApp = express();
+      permApp.use(router);
+      MockedClient.mockClear();
+    });
+
+    it('authorizes with the request user credentials', async () => {
+      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.ALLOW }]);
+
+      const response = await request(permApp).get('/clusters/test-cluster/kubeconfig');
+
+      expect(response.status).toBe(200);
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        [{ permission: expect.objectContaining({ name: 'spectrocloud.cluster.download-kubeconfig' }) }],
+        { credentials: userCredentials },
+      );
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for kubeconfig download on DENY and never builds a client', async () => {
+      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+
+      const response = await request(permApp).get('/clusters/test-cluster/kubeconfig');
+
+      expect(response.status).toBe(403);
+      expect(MockedClient).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for cluster creation on DENY and never builds a client', async () => {
+      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+
+      const response = await request(permApp)
+        .post('/clusters')
+        .send({ metadata: { name: 'x' }, spec: { cloudType: 'aws' } });
+
+      expect(response.status).toBe(403);
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        [{ permission: expect.objectContaining({ name: 'spectrocloud.cluster.create' }) }],
+        { credentials: userCredentials },
+      );
+      expect(MockedClient).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      '/users/me/projects',
+      '/clustergroups',
+      '/profiles/p1/variables',
+      '/cloudaccounts/vsphere/a1/metadata',
+      '/cloudaccounts/vsphere/a1/computecluster/resources?datacenter=d&computecluster=c',
+      '/users/sshkeys',
+      '/overlords',
+      '/overlords/vsphere/o1/pools',
+    ])('previously unchecked route %s returns 403 on DENY', async path => {
+      mockPermissions.authorize.mockResolvedValue([{ result: AuthorizeResult.DENY }]);
+
+      const response = await request(permApp).get(path);
+
+      expect(response.status).toBe(403);
+      expect(MockedClient).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cached Palette session token selection', () => {
+    const MockedClient = SpectroCloudClient as unknown as jest.Mock;
+    const future = Math.floor(Date.now() / 1000) + 3600;
+
+    beforeEach(() => {
+      storeSessionToken('bob@example.com', 'bob-session-token', future);
+      storeSessionToken('jane@example.com', 'jane-session-token', future);
+      MockedClient.mockClear();
+    });
+
+    const lastUserToken = () =>
+      MockedClient.mock.calls[MockedClient.mock.calls.length - 1][0].userToken;
+
+    it('ignores a spoofed x-spectrocloud-user-email for another user', async () => {
+      const response = await request(app)
+        .get('/clusters/test-cluster')
+        .set('x-spectrocloud-user-email', 'bob@example.com');
+
+      expect(response.status).toBe(200);
+      expect(lastUserToken()).toBeUndefined();
+      expect(response.headers['x-spectrocloud-reauth-required']).toBeUndefined();
+    });
+
+    it('uses the cached token when the header matches the verified user (case-insensitive)', async () => {
+      const response = await request(app)
+        .get('/clusters/test-cluster')
+        .set('x-spectrocloud-user-email', 'JANE@example.com');
+
+      expect(response.status).toBe(200);
+      expect(lastUserToken()).toBe('jane-session-token');
+    });
+
+    it('still accepts a token the user supplies directly', async () => {
+      const response = await request(app)
+        .get('/clusters/test-cluster')
+        .set('x-spectrocloud-user-email', 'bob@example.com')
+        .set('x-spectrocloud-token', 'my-own-token');
+
+      expect(response.status).toBe(200);
+      expect(lastUserToken()).toBe('my-own-token');
+    });
+
+    it('ignores the header for non-user principals', async () => {
+      mockHttpAuth.credentials.mockRejectedValue(new Error('not a user'));
+
+      const response = await request(app)
+        .get('/clusters/test-cluster')
+        .set('x-spectrocloud-user-email', 'bob@example.com');
+
+      expect(response.status).toBe(200);
+      expect(lastUserToken()).toBeUndefined();
     });
   });
 });

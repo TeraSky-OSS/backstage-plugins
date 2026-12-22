@@ -1,6 +1,12 @@
-import { LoggerService, DiscoveryService, AuthService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  DiscoveryService,
+  AuthService,
+  BackstageCredentials,
+} from '@backstage/backend-plugin-api';
 import { KroResource, KroEvent, KroResourceTableRow } from '@terasky/backstage-plugin-kro-common';
 import fetch from 'node-fetch';
+import { k8sPath } from './k8sPath';
 
 export class KubernetesService {
   constructor(
@@ -9,9 +15,16 @@ export class KubernetesService {
     private readonly auth: AuthService,
   ) {}
 
-  async proxyKubernetesRequest(clusterName: string, path: string) {
+  /**
+   * Calls the Kubernetes backend proxy on behalf of the calling user, so that
+   * the core kubernetes.proxy permission is enforced for that user.
+   */
+  async proxyKubernetesRequest(
+    credentials: BackstageCredentials,
+    clusterName: string,
+    path: string,
+  ) {
     const baseUrl = await this.discovery.getBaseUrl('kubernetes');
-    const credentials = await this.auth.getOwnServiceCredentials();
     const { token } = await this.auth.getPluginRequestToken({
       onBehalfOf: credentials,
       targetPluginId: 'kubernetes',
@@ -69,10 +82,13 @@ export class KubernetesService {
    * instead of throwing when the server returns a 404-class response, which
    * happens on older kro versions that do not have the requested API kind yet.
    */
-  private async tryProxyKubernetesRequest(clusterName: string, path: string): Promise<any | null> {
+  private async tryProxyKubernetesRequest(
+    credentials: BackstageCredentials,
+    clusterName: string,
+    path: string,
+  ): Promise<any | null> {
     try {
       const baseUrl = await this.discovery.getBaseUrl('kubernetes');
-      const credentials = await this.auth.getOwnServiceCredentials();
       const { token } = await this.auth.getPluginRequestToken({
         onBehalfOf: credentials,
         targetPluginId: 'kubernetes',
@@ -116,12 +132,12 @@ export class KubernetesService {
   ): string {
     if (isCoreAPI) {
       return scope === 'Cluster'
-        ? `/api/v1/${plural}`
-        : `/api/v1/namespaces/${namespace}/${plural}`;
+        ? k8sPath`/api/v1/${plural}`
+        : k8sPath`/api/v1/namespaces/${namespace}/${plural}`;
     }
     return scope === 'Cluster'
-      ? `/apis/${group}/${version}/${plural}`
-      : `/apis/${group}/${version}/namespaces/${namespace}/${plural}`;
+      ? k8sPath`/apis/${group}/${version}/${plural}`
+      : k8sPath`/apis/${group}/${version}/namespaces/${namespace}/${plural}`;
   }
 
   async getResources(
@@ -132,6 +148,7 @@ export class KubernetesService {
     instanceId: string,
     instanceName: string,
     crdName: string,
+    credentials: BackstageCredentials,
   ): Promise<{ resources: KroResourceTableRow[]; supportingResources: KroResource[] }> {
     const resources: KroResourceTableRow[] = [];
     const supportingResources: KroResource[] = [];
@@ -139,14 +156,16 @@ export class KubernetesService {
     try {
       // Fetch RGD
       const rgd = await this.proxyKubernetesRequest(
+        credentials,
         clusterName,
-        `/apis/kro.run/v1alpha1/resourcegraphdefinitions/${rgdName}`,
+        k8sPath`/apis/kro.run/v1alpha1/resourcegraphdefinitions/${rgdName}`,
       );
       supportingResources.push(rgd);
 
       // Fetch GraphRevisions for this RGD (kro 0.9.0+). Gracefully skip on
       // older clusters where the GraphRevision CRD does not exist yet.
       const graphRevisionList = await this.tryProxyKubernetesRequest(
+        credentials,
         clusterName,
         `/apis/kro.run/v1alpha1/graphrevisions?labelSelector=${encodeURIComponent(`kro.run/resource-graph-definition-name=${rgdName}`)}`,
       );
@@ -159,8 +178,9 @@ export class KubernetesService {
 
       // Get CRD using the provided name
       const crd = await this.proxyKubernetesRequest(
+        credentials,
         clusterName,
-        `/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${crdName}`,
+        k8sPath`/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${crdName}`,
       );
       supportingResources.push(crd);
 
@@ -174,10 +194,10 @@ export class KubernetesService {
       // Fetch the instance — path depends on CRD scope
       const instancePath =
         crdScope === 'Cluster'
-          ? `/apis/${crd.spec.group}/${version}/${crd.spec.names.plural}/${instanceName}`
-          : `/apis/${crd.spec.group}/${version}/namespaces/${namespace}/${crd.spec.names.plural}/${instanceName}`;
+          ? k8sPath`/apis/${crd.spec.group}/${version}/${crd.spec.names.plural}/${instanceName}`
+          : k8sPath`/apis/${crd.spec.group}/${version}/namespaces/${namespace}/${crd.spec.names.plural}/${instanceName}`;
 
-      const instance = await this.proxyKubernetesRequest(clusterName, instancePath);
+      const instance = await this.proxyKubernetesRequest(credentials, clusterName, instancePath);
 
       // Check for Ready condition (kro v0.8+) or InstanceSynced (older versions)
       const isReady = instance.status?.conditions?.find((c: any) => 
@@ -277,10 +297,10 @@ export class KubernetesService {
             const matchLabels: Record<string, string> = extRef.selector?.matchLabels || {};
             const labelSelector = this.buildMatchLabelsSelector(matchLabels);
             const listPath = isCoreAPI
-              ? `/api/v1/namespaces/${extRef.namespace}/${pluralKind}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`
-              : `/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`;
+              ? `${k8sPath`/api/v1/namespaces/${extRef.namespace}/${pluralKind}`}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`
+              : `${k8sPath`/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}`}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`;
 
-            const list = await this.proxyKubernetesRequest(clusterName, listPath);
+            const list = await this.proxyKubernetesRequest(credentials, clusterName, listPath);
             for (const item of list.items || []) {
               // Kubernetes list responses omit apiVersion/kind on each item;
               // inject them from the externalRef definition so the manifest
@@ -307,10 +327,10 @@ export class KubernetesService {
             }
           } else {
             const resourcePath = isCoreAPI
-              ? `/api/v1/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`
-              : `/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`;
+              ? k8sPath`/api/v1/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`
+              : k8sPath`/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`;
 
-            const fullResource = await this.proxyKubernetesRequest(clusterName, resourcePath);
+            const fullResource = await this.proxyKubernetesRequest(credentials, clusterName, resourcePath);
 
             resources.push({
               type: 'Resource',
@@ -372,14 +392,14 @@ export class KubernetesService {
             if (resourceName.includes('${') || resourceName.includes('+') || !resourceName) {
               path = `${basePath}?labelSelector=${kroLabelSelector}`;
             } else {
-              path = `${basePath}?labelSelector=${kroLabelSelector}&fieldSelector=metadata.name=${resourceName}`;
+              path = `${basePath}?labelSelector=${kroLabelSelector}&fieldSelector=${encodeURIComponent(`metadata.name=${resourceName}`)}`;
             }
           }
 
           let resourceList;
           try {
             this.logger.info(`Querying for ${resource.kind} at path: ${path}`);
-            resourceList = await this.proxyKubernetesRequest(clusterName, path);
+            resourceList = await this.proxyKubernetesRequest(credentials, clusterName, path);
           } catch (error) {
             this.logger.debug(`Label selector query failed for ${resource.kind}, trying direct fetch: ${error}`);
             resourceList = { items: [] };
@@ -400,8 +420,8 @@ export class KubernetesService {
               if (!resourceName.includes('${') && !resourceName.includes('+')) {
                 this.logger.info(`Attempting direct fetch for ${resource.kind}/${resourceName}`);
                 const directBasePath = this.resourceBasePath(isCoreAPI, group, resVersion, pluralKind, namespace, 'Namespaced');
-                const directResourcePath = `${directBasePath}/${resourceName}`;
-                const directResource = await this.proxyKubernetesRequest(clusterName, directResourcePath);
+                const directResourcePath = `${directBasePath}${k8sPath`/${resourceName}`}`;
+                const directResource = await this.proxyKubernetesRequest(credentials, clusterName, directResourcePath);
                 items = [directResource];
               }
             } catch (error) {
@@ -411,7 +431,7 @@ export class KubernetesService {
 
           for (const item of items) {
             const itemBasePath = this.resourceBasePath(isCoreAPI, group, resVersion, pluralKind, item.metadata?.namespace || namespace, 'Namespaced');
-            const fullResource = await this.proxyKubernetesRequest(clusterName, `${itemBasePath}/${item.metadata.name}`);
+            const fullResource = await this.proxyKubernetesRequest(credentials, clusterName, `${itemBasePath}${k8sPath`/${item.metadata.name}`}`);
 
             const resourceGroup = this.getApiGroup(fullResource.apiVersion || '');
             const hasRgdLabel = !!fullResource.metadata?.labels?.['kro.run/resource-graph-definition-id'];
@@ -455,13 +475,14 @@ export class KubernetesService {
     namespace: string,
     resourceName: string,
     resourceKind: string,
+    credentials: BackstageCredentials,
   ): Promise<KroEvent[]> {
     try {
-      const path = `/api/v1/namespaces/${namespace}/events?fieldSelector=${encodeURIComponent(
+      const path = `${k8sPath`/api/v1/namespaces/${namespace}/events`}?fieldSelector=${encodeURIComponent(
         `involvedObject.name=${resourceName},involvedObject.kind=${resourceKind}`,
       )}`;
 
-      const response = await this.proxyKubernetesRequest(clusterName, path);
+      const response = await this.proxyKubernetesRequest(credentials, clusterName, path);
       return response.items || [];
     } catch (error) {
       this.logger.error(`Failed to fetch events: ${error}`);
@@ -476,14 +497,16 @@ export class KubernetesService {
     _rgdId: string,
     instanceId: string,
     instanceName: string,
+    credentials: BackstageCredentials,
   ): Promise<KroResource[]> {
     const resources: KroResource[] = [];
 
     try {
       // Fetch RGD
       const rgd = await this.proxyKubernetesRequest(
+        credentials,
         clusterName,
-        `/apis/kro.run/v1alpha1/resourcegraphdefinitions/${rgdName}`,
+        k8sPath`/apis/kro.run/v1alpha1/resourcegraphdefinitions/${rgdName}`,
       );
       resources.push(rgd);
 
@@ -505,8 +528,9 @@ export class KubernetesService {
 
       // Get CRD
       const crd = await this.proxyKubernetesRequest(
+        credentials,
         clusterName,
-        `/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${crdName}`,
+        k8sPath`/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${crdName}`,
       );
       resources.push(crd);
 
@@ -520,10 +544,10 @@ export class KubernetesService {
       // Fetch the instance — path depends on CRD scope
       const instancePath =
         crdScope === 'Cluster'
-          ? `/apis/${schemaGroup}/${version}/${plural}/${instanceName}`
-          : `/apis/${schemaGroup}/${version}/namespaces/${namespace}/${plural}/${instanceName}`;
+          ? k8sPath`/apis/${schemaGroup}/${version}/${plural}/${instanceName}`
+          : k8sPath`/apis/${schemaGroup}/${version}/namespaces/${namespace}/${plural}/${instanceName}`;
 
-      const instance = await this.proxyKubernetesRequest(clusterName, instancePath);
+      const instance = await this.proxyKubernetesRequest(credentials, clusterName, instancePath);
       resources.push(instance);
 
       // Separate external refs from managed resources
@@ -581,10 +605,10 @@ export class KubernetesService {
             const matchLabels: Record<string, string> = extRef.selector?.matchLabels || {};
             const labelSelector = this.buildMatchLabelsSelector(matchLabels);
             const listPath = isCoreAPI
-              ? `/api/v1/namespaces/${extRef.namespace}/${pluralKind}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`
-              : `/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`;
+              ? `${k8sPath`/api/v1/namespaces/${extRef.namespace}/${pluralKind}`}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`
+              : `${k8sPath`/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}`}${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`;
 
-            const list = await this.proxyKubernetesRequest(clusterName, listPath);
+            const list = await this.proxyKubernetesRequest(credentials, clusterName, listPath);
             for (const item of list.items || []) {
               // Inject apiVersion/kind — omitted by Kubernetes on list items
               if (!item.apiVersion) item.apiVersion = extRef.apiVersion;
@@ -593,10 +617,10 @@ export class KubernetesService {
             }
           } else {
             const resourcePath = isCoreAPI
-              ? `/api/v1/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`
-              : `/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`;
+              ? k8sPath`/api/v1/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`
+              : k8sPath`/apis/${extGroup}/${extVersion}/namespaces/${extRef.namespace}/${pluralKind}/${extRef.name}`;
 
-            const fullResource = await this.proxyKubernetesRequest(clusterName, resourcePath);
+            const fullResource = await this.proxyKubernetesRequest(credentials, clusterName, resourcePath);
             resources.push(fullResource);
           }
         } catch (error) {
@@ -637,16 +661,16 @@ export class KubernetesService {
             if (resourceName.includes('${') || resourceName.includes('+') || !resourceName) {
               path = `${basePath}?labelSelector=${kroLabelSelector}`;
             } else {
-              path = `${basePath}?labelSelector=${kroLabelSelector}&fieldSelector=metadata.name=${resourceName}`;
+              path = `${basePath}?labelSelector=${kroLabelSelector}&fieldSelector=${encodeURIComponent(`metadata.name=${resourceName}`)}`;
             }
           }
 
-          const resourceList = await this.proxyKubernetesRequest(clusterName, path);
+          const resourceList = await this.proxyKubernetesRequest(credentials, clusterName, path);
           const items = resourceList.items || [];
 
           for (const item of items) {
             const itemBasePath = this.resourceBasePath(isCoreAPI, group, resVersion, pluralKind, item.metadata?.namespace || namespace, 'Namespaced');
-            const fullResource = await this.proxyKubernetesRequest(clusterName, `${itemBasePath}/${item.metadata.name}`);
+            const fullResource = await this.proxyKubernetesRequest(credentials, clusterName, `${itemBasePath}${k8sPath`/${item.metadata.name}`}`);
             resources.push(fullResource);
           }
         } catch (error) {

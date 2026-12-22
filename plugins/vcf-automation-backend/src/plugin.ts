@@ -19,6 +19,7 @@ export const vcfAutomationPlugin = createBackendPlugin({
         httpRouter: coreServices.httpRouter,
         logger: coreServices.logger,
         permissions: coreServices.permissions,
+        httpAuth: coreServices.httpAuth,
         config: coreServices.rootConfig,
         permissionsRegistry: coreServices.permissionsRegistry,
         actionsRegistry: actionsRegistryServiceRef,
@@ -27,6 +28,7 @@ export const vcfAutomationPlugin = createBackendPlugin({
         httpRouter,
         logger,
         permissions,
+        httpAuth,
         config,
         permissionsRegistry,
         actionsRegistry,
@@ -37,12 +39,13 @@ export const vcfAutomationPlugin = createBackendPlugin({
         const service = new VcfAutomationService(config, logger);
         
         // Register MCP actions
-        registerMcpActions(actionsRegistry, service);
+        registerMcpActions(actionsRegistry, service, permissions);
         
         httpRouter.use(
           await createRouter({
             logger,
             permissions,
+            httpAuth,
             config,
           }),
         );

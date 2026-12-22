@@ -24,6 +24,7 @@ export const crossplaneResourcesBackendPlugin = createBackendPlugin({
         permissionsRegistry: coreServices.permissionsRegistry,
         discovery: coreServices.discovery,
         auth: coreServices.auth,
+        httpAuth: coreServices.httpAuth,
         config: coreServices.rootConfig,
         actionsRegistry: actionsRegistryServiceRef,
         catalogService: catalogServiceRef,
@@ -35,6 +36,7 @@ export const crossplaneResourcesBackendPlugin = createBackendPlugin({
         permissionsRegistry,
         discovery,
         auth,
+        httpAuth,
         config,
         actionsRegistry,
         catalogService,
@@ -60,6 +62,7 @@ export const crossplaneResourcesBackendPlugin = createBackendPlugin({
             permissions,
             discovery,
             auth,
+            httpAuth,
             kubernetesService,
           }),
         );

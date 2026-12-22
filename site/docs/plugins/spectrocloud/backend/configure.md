@@ -192,17 +192,20 @@ X-SpectroCloud-Token: <hs256-session-token>
 ```
 
 **Token Resolution Flow**:
-1. Backend reads `X-SpectroCloud-User-Email` header
-2. Looks up HS256 session token in shared cache by email
-3. Falls back to `X-SpectroCloud-Token` if provided directly
-4. Falls back to static `apiToken` from config if no user token
-5. Returns `X-SpectroCloud-ReAuth-Required: true` if cache miss
+1. Backend reads the `X-SpectroCloud-User-Email` header.
+2. It accepts that email only if it matches the signed-in user's catalog email (`spec.profile.email` on their User entity), ignoring case. Otherwise the header is ignored and a warning is logged.
+3. For a matching email, it looks up the HS256 session token in the shared cache. If there is no cached token, it sets `X-SpectroCloud-ReAuth-Required: true` on the response.
+4. Without a cached token, it uses `X-SpectroCloud-Token` if the request provides one.
+5. Otherwise it uses the static `apiToken` from config.
+
+!!! note
+    The cached Palette session is only used when the user's Palette email matches their Backstage catalog email. If they differ, requests still work with the token from `X-SpectroCloud-Token`, but they don't use the cached session.
 
 ### Token Cache
 
 The backend shares a global in-memory token cache with the auth backend:
 
-- **Storage**: Global `Map` keyed by user email
+- **Storage**: Global `Map` keyed by lower-cased user email
 - **Values**: `{ token: string, expiresAt: number }`
 - **Expiration**: Automatic removal of expired tokens
 - **Scope**: Process-local (not distributed)

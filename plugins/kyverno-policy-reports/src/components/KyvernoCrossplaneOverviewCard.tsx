@@ -26,8 +26,10 @@ const KyvernoCrossplaneOverviewCard = () => {
   const kyvernoApi = useApi(kyvernoApiRef);
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
-  const canViewOverviewTemp = usePermission({ permission: viewOverviewPermission }).allowed;
-  const canViewOverview = !enablePermissions ? canViewOverviewTemp : true;
+  const { allowed: canViewOverviewTemp, loading: canViewOverviewLoading } = usePermission({ permission: viewOverviewPermission });
+  const canViewOverview = enablePermissions ? canViewOverviewTemp : true;
+  // Wait for the permission decision before loading or showing a denial.
+  const permissionPending = enablePermissions && canViewOverviewLoading;
 
   const [loading, setLoading] = useState(true);
   const [overviewData, setOverviewData] = useState({
@@ -42,6 +44,9 @@ const KyvernoCrossplaneOverviewCard = () => {
   const [policyReports, setPolicyReports] = useState<PolicyReport[]>([]);
 
   useEffect(() => {
+    if (permissionPending) {
+      return;
+    }
     if (!canViewOverview) {
       setLoading(false);
       return;
@@ -83,7 +88,7 @@ const KyvernoCrossplaneOverviewCard = () => {
     };
 
     fetchOverviewData();
-  }, [kyvernoApi, entity, canViewOverview]);
+  }, [kyvernoApi, entity, canViewOverview, permissionPending]);
 
   const renderTooltipContent = (type: ResultType) => {
     const relevantResults = policyReports.flatMap(report => report.results?.filter(result => result.result === type).map(result => ({
@@ -140,7 +145,7 @@ const KyvernoCrossplaneOverviewCard = () => {
     );
   };
 
-  if (!canViewOverview) {
+  if (!permissionPending && !canViewOverview) {
     return (
       <Card>
         <CardBody>

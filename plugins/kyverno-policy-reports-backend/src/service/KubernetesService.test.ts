@@ -1,5 +1,6 @@
 import { KubernetesService } from './KubernetesService';
-import { mockServices } from '@backstage/backend-test-utils';
+import { NotAllowedError } from '@backstage/errors';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -8,6 +9,8 @@ const server = setupServer();
 beforeAll(() => server.listen());
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+
+const userCredentials = mockCredentials.user('user:default/jane');
 
 describe('KubernetesService', () => {
   const mockLogger = mockServices.logger.mock();
@@ -24,6 +27,97 @@ describe('KubernetesService', () => {
     mockAuth.getPluginRequestToken.mockResolvedValue({ token: 'test-token' });
 
     service = new KubernetesService(mockLogger, mockDiscovery, mockAuth, mockConfig);
+  });
+
+  describe('caller identity and path safety', () => {
+    it('requests the kubernetes token on behalf of the calling user', async () => {
+      server.use(
+        http.get('http://kubernetes-backend/proxy/apis/kyverno.io/v1/clusterpolicies/test-policy', () =>
+          HttpResponse.json({ kind: 'ClusterPolicy' }),
+        ),
+      );
+
+      await service.getPolicy(userCredentials, 'test-cluster', undefined, 'test-policy');
+
+      expect(mockAuth.getPluginRequestToken).toHaveBeenCalledWith({
+        onBehalfOf: userCredentials,
+        targetPluginId: 'kubernetes',
+      });
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+    });
+
+    it('fetches workloads on behalf of the calling user and encodes the entity name', async () => {
+      const seen: string[] = [];
+      server.use(
+        http.post('http://kubernetes-backend/services/*', ({ request }) => {
+          seen.push(new URL(request.url).pathname);
+          return HttpResponse.json({ items: [] });
+        }),
+      );
+
+      await service.getPolicyReports(
+        { entity: { kind: 'Component', metadata: { name: 'a/b?c', namespace: 'default' } } },
+        userCredentials,
+      );
+
+      expect(seen).toEqual(['/services/a%2Fb%3Fc']);
+      expect(mockAuth.getPluginRequestToken).toHaveBeenCalledWith({
+        onBehalfOf: userCredentials,
+        targetPluginId: 'kubernetes',
+      });
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['../../../../api/v1/secrets', undefined],
+      ['..', undefined],
+      ['test-policy', '..'],
+      ['test-policy', '../../api/v1/secrets'],
+    ])('does not let policyName=%p namespace=%p escape the policy APIs', async (policyName, namespace) => {
+      const seen: string[] = [];
+      server.use(
+        http.all('http://kubernetes-backend/*', ({ request }) => {
+          seen.push(request.url);
+          return HttpResponse.json({ kind: 'SecretList', items: [] });
+        }),
+      );
+
+      await expect(
+        service.getPolicy(userCredentials, 'test-cluster', namespace, policyName),
+      ).rejects.toThrow(/Invalid/);
+      expect(seen).toEqual([]);
+    });
+
+    it('encodes annotation values used to build crossplane paths', async () => {
+      const seen: string[] = [];
+      server.use(
+        http.get('http://kubernetes-backend/proxy/*', ({ request }) => {
+          seen.push(new URL(request.url).pathname);
+          return new HttpResponse(null, { status: 404 });
+        }),
+      );
+
+      await service.getCrossplanePolicyReports(
+        {
+          entity: {
+            metadata: {
+              name: 'e',
+              annotations: {
+                'backstage.io/managed-by-location': 'cluster: test-cluster',
+                'terasky.backstage.io/crossplane-version': 'v2',
+                'terasky.backstage.io/composite-plural': 'secrets',
+                'terasky.backstage.io/composite-group': '../../api',
+                'terasky.backstage.io/composite-version': 'v1',
+                'terasky.backstage.io/composite-name': 'x/../../y',
+              },
+            },
+          },
+        },
+        userCredentials,
+      );
+
+      expect(seen).toEqual(['/proxy/apis/..%2F..%2Fapi/v1/secrets/x%2F..%2F..%2Fy']);
+    });
   });
 
   describe('getPolicyReports', () => {
@@ -65,7 +159,7 @@ describe('KubernetesService', () => {
           kind: 'Component',
           metadata: { name: 'test-entity', namespace: 'default' },
         },
-      });
+      }, userCredentials);
 
       expect(result).toHaveLength(1);
       expect(result[0].clusterName).toBe('test-cluster');
@@ -98,7 +192,7 @@ describe('KubernetesService', () => {
           kind: 'Component',
           metadata: { name: 'test-entity', namespace: 'default' },
         },
-      });
+      }, userCredentials);
 
       expect(result).toHaveLength(0);
     });
@@ -116,12 +210,42 @@ describe('KubernetesService', () => {
             kind: 'Component',
             metadata: { name: 'test-entity', namespace: 'default' },
           },
-        })
+        }, userCredentials)
       ).rejects.toThrow('Failed to fetch workloads');
     });
   });
 
   describe('getPolicy', () => {
+    it('treats an empty namespace as a cluster-scoped lookup', async () => {
+      server.use(
+        http.get('http://kubernetes-backend/proxy/apis/kyverno.io/v1/clusterpolicies/test-policy', () =>
+          HttpResponse.json({ kind: 'ClusterPolicy', metadata: { name: 'test-policy' } }),
+        ),
+      );
+
+      const result = await service.getPolicy(userCredentials, 'test-cluster', '', 'test-policy');
+
+      expect(result.kind).toBe('ClusterPolicy');
+    });
+
+    it('still rejects an empty policy name', async () => {
+      await expect(
+        service.getPolicy(userCredentials, 'test-cluster', undefined, ''),
+      ).rejects.toThrow('Invalid policy name');
+    });
+
+    it('reports a Kubernetes access denial instead of "not found"', async () => {
+      server.use(
+        http.get(/http:\/\/kubernetes-backend\/proxy\/.*/, () =>
+          new HttpResponse('Forbidden', { status: 403 }),
+        ),
+      );
+
+      await expect(
+        service.getPolicy(userCredentials, 'test-cluster', undefined, 'test-policy'),
+      ).rejects.toThrow(NotAllowedError);
+    });
+
     it('should fetch cluster policy', async () => {
       server.use(
         http.get('http://kubernetes-backend/proxy/apis/kyverno.io/v1/clusterpolicies/test-policy', () => {
@@ -134,7 +258,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', undefined, 'test-policy');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', undefined, 'test-policy');
 
       expect(result.kind).toBe('ClusterPolicy');
       expect(result.metadata.name).toBe('test-policy');
@@ -155,7 +279,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', 'default', 'test-policy');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', 'default', 'test-policy');
 
       expect(result.kind).toBe('Policy');
       expect(result.metadata.namespace).toBe('default');
@@ -169,7 +293,7 @@ describe('KubernetesService', () => {
       );
 
       await expect(
-        service.getPolicy('test-cluster', undefined, 'non-existent')
+        service.getPolicy(userCredentials, 'test-cluster', undefined, 'non-existent')
       ).rejects.toThrow();
     });
 
@@ -185,7 +309,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', undefined, 'allowed-annotations', 'KyvernoValidatingPolicy');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', undefined, 'allowed-annotations', 'KyvernoValidatingPolicy');
 
       expect(result.kind).toBe('ValidatingPolicy');
       expect(result.apiVersion).toBe('policies.kyverno.io/v1');
@@ -203,7 +327,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', 'default', 'my-policy', 'KyvernoNamespacedValidatingPolicy');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', 'default', 'my-policy', 'KyvernoNamespacedValidatingPolicy');
 
       expect(result.kind).toBe('NamespacedValidatingPolicy');
       expect(result.metadata.namespace).toBe('default');
@@ -224,7 +348,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', undefined, 'my-policy', 'KyvernoValidatingPolicy');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', undefined, 'my-policy', 'KyvernoValidatingPolicy');
 
       expect(result.kind).toBe('ClusterPolicy');
     });
@@ -237,7 +361,7 @@ describe('KubernetesService', () => {
       );
 
       await expect(
-        service.getPolicy('test-cluster', 'default', 'non-existent-policy')
+        service.getPolicy(userCredentials, 'test-cluster', 'default', 'non-existent-policy')
       ).rejects.toThrow('Policy non-existent-policy not found');
     });
 
@@ -253,7 +377,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', undefined, 'add-labels', 'KyvernoMutatingPolicy');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', undefined, 'add-labels', 'KyvernoMutatingPolicy');
 
       expect(result.kind).toBe('MutatingPolicy');
     });
@@ -270,7 +394,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getPolicy('test-cluster', undefined, 'old-policy', 'kyverno');
+      const result = await service.getPolicy(userCredentials, 'test-cluster', undefined, 'old-policy', 'kyverno');
 
       expect(result.kind).toBe('ClusterPolicy');
       expect(result.apiVersion).toBe('kyverno.io/v1');
@@ -278,6 +402,32 @@ describe('KubernetesService', () => {
   });
 
   describe('getCrossplanePolicyReports', () => {
+    it('reports a Kubernetes access denial instead of returning no reports', async () => {
+      const entity = {
+        metadata: {
+          name: 'test-entity',
+          annotations: {
+            'backstage.io/managed-by-location': 'cluster: test-cluster',
+            'backstage.io/kubernetes-label-selector': 'crossplane.io/claim-namespace=default',
+            'terasky.backstage.io/crossplane-version': 'v1',
+            'terasky.backstage.io/claim-plural': 'testclaims',
+            'terasky.backstage.io/claim-group': 'test.example.com',
+            'terasky.backstage.io/claim-version': 'v1alpha1',
+            'terasky.backstage.io/claim-name': 'my-claim',
+          },
+        },
+      };
+      server.use(
+        http.get(/http:\/\/kubernetes-backend\/proxy\/.*/, () =>
+          new HttpResponse('Forbidden', { status: 403 }),
+        ),
+      );
+
+      await expect(
+        service.getCrossplanePolicyReports({ entity }, userCredentials),
+      ).rejects.toThrow(NotAllowedError);
+    });
+
     it('should fetch policy reports for v1 crossplane resources', async () => {
       const entity = {
         metadata: {
@@ -315,7 +465,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getCrossplanePolicyReports({ entity });
+      const result = await service.getCrossplanePolicyReports({ entity }, userCredentials);
 
       expect(result).toHaveLength(1);
       expect(result[0].clusterName).toBe('test-cluster');
@@ -359,7 +509,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getCrossplanePolicyReports({ entity });
+      const result = await service.getCrossplanePolicyReports({ entity }, userCredentials);
 
       expect(result).toHaveLength(1);
     });
@@ -400,7 +550,7 @@ describe('KubernetesService', () => {
         }),
       );
 
-      const result = await service.getCrossplanePolicyReports({ entity });
+      const result = await service.getCrossplanePolicyReports({ entity }, userCredentials);
 
       expect(result).toHaveLength(1);
     });
@@ -414,7 +564,7 @@ describe('KubernetesService', () => {
       };
 
       await expect(
-        service.getCrossplanePolicyReports({ entity })
+        service.getCrossplanePolicyReports({ entity }, userCredentials)
       ).rejects.toThrow('Missing cluster annotation');
     });
   });

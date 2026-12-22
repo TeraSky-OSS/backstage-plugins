@@ -1,4 +1,10 @@
-import { LoggerService, DiscoveryService, AuthService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  DiscoveryService,
+  AuthService,
+  BackstageCredentials,
+} from '@backstage/backend-plugin-api';
+import { InputError } from '@backstage/errors';
 import {
   CrossplaneResource,
   CrossplaneResourceTableRow,
@@ -14,6 +20,10 @@ import {
 } from '@terasky/backstage-plugin-crossplane-common';
 import fetch from 'node-fetch';
 import pluralize from 'pluralize';
+import { k8sPath } from './k8sPath';
+
+/** Matches core API paths for one Secret or a list of Secrets. */
+const SECRET_PATH = /^\/api\/v1\/(namespaces\/[^/]+\/)?secrets(\/|$)/i;
 
 export class KubernetesService {
   constructor(
@@ -22,9 +32,21 @@ export class KubernetesService {
     private readonly auth: AuthService,
   ) {}
 
-  private async proxyKubernetesRequest(clusterName: string, path: string) {
+  private async proxyKubernetesRequest(
+    credentials: BackstageCredentials,
+    clusterName: string,
+    path: string,
+  ) {
+    // Crossplane never needs core Secrets, and returning them would hand out
+    // credentials. This check covers every read, including resources that a
+    // claim or composite references.
+    if (SECRET_PATH.test(path.split('?')[0])) {
+      throw new InputError('Reading Secrets is not supported');
+    }
+
+    // Forward the caller's identity so that the Kubernetes backend applies
+    // the kubernetes.proxy permission to the user, not to this plugin.
     const baseUrl = await this.discovery.getBaseUrl('kubernetes');
-    const credentials = await this.auth.getOwnServiceCredentials();
     const { token } = await this.auth.getPluginRequestToken({
       onBehalfOf: credentials,
       targetPluginId: 'kubernetes',
@@ -56,7 +78,10 @@ export class KubernetesService {
     
   }
 
-  async getResources(request: GetResourcesRequest): Promise<CrossplaneResourceListResponse> {
+  async getResources(
+    request: GetResourcesRequest,
+    credentials: BackstageCredentials,
+  ): Promise<CrossplaneResourceListResponse> {
       const {
         clusterName,
         namespace,
@@ -75,24 +100,23 @@ export class KubernetesService {
       let url: string;
       // Special handling for V1 composite resources - they are always cluster-scoped
       if (kind?.startsWith('Composite') || kind?.endsWith('Composite')) {
-        url = `/apis/${group}/${version}/${plural}/${name}`;
+        url = k8sPath`/apis/${group}/${version}/${plural}/${name}`;
       } else if (!group || group === 'v1') {
-        // Core API group
         if (namespace) {
-          url = `/api/v1/namespaces/${namespace}/${plural}/${name}`;
+          url = k8sPath`/api/v1/namespaces/${namespace}/${plural}/${name}`;
         } else {
-          url = `/api/v1/${plural}/${name}`;
+          url = k8sPath`/api/v1/${plural}/${name}`;
         }
       } else {
         // Other API groups
         if (namespace) {
-          url = `/apis/${group}/${version}/namespaces/${namespace}/${plural}/${name}`;
+          url = k8sPath`/apis/${group}/${version}/namespaces/${namespace}/${plural}/${name}`;
         } else {
-          url = `/apis/${group}/${version}/${plural}/${name}`;
+          url = k8sPath`/apis/${group}/${version}/${plural}/${name}`;
         }
       }
 
-      const resource = await this.proxyKubernetesRequest(clusterName, url);
+      const resource = await this.proxyKubernetesRequest(credentials, clusterName, url);
       this.logger.info('Fetched resource:', resource);
 
       // Determine resource type based on kind and spec
@@ -133,9 +157,9 @@ export class KubernetesService {
           const compositeRefPluralKind = pluralize(compositeRefKind.toLowerCase());
 
           try {
-            const composite = await this.proxyKubernetesRequest(
+            const composite = await this.proxyKubernetesRequest(credentials, 
               clusterName,
-              `/apis/${compositeRefGroup}/${compositeRefVersion}/${compositeRefPluralKind}/${compositeRefName}`,
+              k8sPath`/apis/${compositeRefGroup}/${compositeRefVersion}/${compositeRefPluralKind}/${compositeRefName}`,
             );
             this.logger.info('Composite resource fetched:', composite);
             resources.push({
@@ -182,30 +206,30 @@ export class KubernetesService {
                     // Handle core API group resources (like Service, Pod, etc.)
                     if (!mrGroup && mrVersion === 'v1') {
                       this.logger.info(`Trying core API group namespaced resource: /api/v1/namespaces/${targetNamespace}/${mrPluralKind}/${mrName}`);
-                      managed = await this.proxyKubernetesRequest(
+                      managed = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/api/v1/namespaces/${targetNamespace}/${mrPluralKind}/${mrName}`,
+                        k8sPath`/api/v1/namespaces/${targetNamespace}/${mrPluralKind}/${mrName}`,
                       );
                     } else {
                       this.logger.info(`Trying namespaced managed resource: /apis/${mrGroup}/${mrVersion}/namespaces/${targetNamespace}/${mrPluralKind}/${mrName}`);
-                      managed = await this.proxyKubernetesRequest(
+                      managed = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/apis/${mrGroup}/${mrVersion}/namespaces/${targetNamespace}/${mrPluralKind}/${mrName}`,
+                        k8sPath`/apis/${mrGroup}/${mrVersion}/namespaces/${targetNamespace}/${mrPluralKind}/${mrName}`,
                       );
                     }
                   } catch (error) {
                     // If not found in namespace, try cluster-scoped
                     if (!mrGroup && mrVersion === 'v1') {
                       this.logger.info(`Trying core API group cluster-scoped resource: /api/v1/${mrPluralKind}/${mrName}`);
-                      managed = await this.proxyKubernetesRequest(
+                      managed = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/api/v1/${mrPluralKind}/${mrName}`,
+                        k8sPath`/api/v1/${mrPluralKind}/${mrName}`,
                       );
                     } else {
                       this.logger.info(`Trying cluster-scoped managed resource: /apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`);
-                      managed = await this.proxyKubernetesRequest(
+                      managed = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`,
+                        k8sPath`/apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`,
                       );
                     }
                   }
@@ -244,15 +268,18 @@ export class KubernetesService {
     }
   }
 
-  async getEvents(request: GetEventsRequest): Promise<CrossplaneEventsResponse> {
+  async getEvents(
+    request: GetEventsRequest,
+    credentials: BackstageCredentials,
+  ): Promise<CrossplaneEventsResponse> {
     const { clusterName, namespace, resourceName, resourceKind } = request;
 
     try {
-      const path = `/api/v1/namespaces/${namespace}/events?fieldSelector=${encodeURIComponent(
+      const path = `${k8sPath`/api/v1/namespaces/${namespace}/events`}?fieldSelector=${encodeURIComponent(
         `involvedObject.name=${resourceName},involvedObject.kind=${resourceKind}`,
       )}`;
 
-      const response = await this.proxyKubernetesRequest(clusterName, path);
+      const response = await this.proxyKubernetesRequest(credentials, clusterName, path);
       return { events: response.items || [] };
     } catch (error) {
       this.logger.error(`Failed to fetch events: ${error}`);
@@ -260,7 +287,10 @@ export class KubernetesService {
     }
   }
 
-  async getResourceGraph(request: GetResourceGraphRequest): Promise<CrossplaneResourceGraphResponse> {
+  async getResourceGraph(
+    request: GetResourceGraphRequest,
+    credentials: BackstageCredentials,
+  ): Promise<CrossplaneResourceGraphResponse> {
     const {
       clusterName,
       namespace,
@@ -275,9 +305,9 @@ export class KubernetesService {
     try {
       // Fetch the claim directly using the provided group, version, and plural
       this.logger.info(`Fetching claim: /apis/${claimGroup}/${claimVersion}/namespaces/${namespace}/${claimPlural}/${claimName}`);
-      const claim = await this.proxyKubernetesRequest(
+      const claim = await this.proxyKubernetesRequest(credentials, 
         clusterName,
-        `/apis/${claimGroup}/${claimVersion}/namespaces/${namespace}/${claimPlural}/${claimName}`,
+        k8sPath`/apis/${claimGroup}/${claimVersion}/namespaces/${namespace}/${claimPlural}/${claimName}`,
       );
       this.logger.info('Claim fetched:', claim);
       resources.push(claim);
@@ -293,9 +323,9 @@ export class KubernetesService {
 
         // Composite resources are cluster-scoped, so we don't include namespace in the path
         this.logger.info(`Fetching composite resource: /apis/${compGroup}/${compVersion}/${compPluralKind}/${compName}`);
-        const composite = await this.proxyKubernetesRequest(
+        const composite = await this.proxyKubernetesRequest(credentials, 
           clusterName,
-          `/apis/${compGroup}/${compVersion}/${compPluralKind}/${compName}`,
+          k8sPath`/apis/${compGroup}/${compVersion}/${compPluralKind}/${compName}`,
         );
         this.logger.info('Composite resource fetched:', composite);
         resources.push(composite);
@@ -327,30 +357,30 @@ export class KubernetesService {
               // Handle core API group resources (like Service, Pod, etc.)
               if (!mrGroup && mrVersion === 'v1') {
                 this.logger.info(`Trying core API group namespaced resource: /api/v1/namespaces/${namespace}/${mrPluralKind}/${mrName}`);
-                managed = await this.proxyKubernetesRequest(
+                managed = await this.proxyKubernetesRequest(credentials, 
                   clusterName,
-                  `/api/v1/namespaces/${namespace}/${mrPluralKind}/${mrName}`,
+                  k8sPath`/api/v1/namespaces/${namespace}/${mrPluralKind}/${mrName}`,
                 );
               } else {
                 this.logger.info(`Trying namespaced managed resource: /apis/${mrGroup}/${mrVersion}/namespaces/${namespace}/${mrPluralKind}/${mrName}`);
-                managed = await this.proxyKubernetesRequest(
+                managed = await this.proxyKubernetesRequest(credentials, 
                   clusterName,
-                  `/apis/${mrGroup}/${mrVersion}/namespaces/${namespace}/${mrPluralKind}/${mrName}`,
+                  k8sPath`/apis/${mrGroup}/${mrVersion}/namespaces/${namespace}/${mrPluralKind}/${mrName}`,
                 );
               }
               } catch (error) {
                 // If not found in namespace, try cluster-scoped
                 if (!mrGroup && mrVersion === 'v1') {
                   this.logger.info(`Trying core API group cluster-scoped resource: /api/v1/${mrPluralKind}/${mrName}`);
-                  managed = await this.proxyKubernetesRequest(
+                  managed = await this.proxyKubernetesRequest(credentials, 
                     clusterName,
-                    `/api/v1/${mrPluralKind}/${mrName}`,
+                    k8sPath`/api/v1/${mrPluralKind}/${mrName}`,
                   );
                 } else {
                   this.logger.info(`Trying cluster-scoped managed resource: /apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`);
-                  managed = await this.proxyKubernetesRequest(
+                  managed = await this.proxyKubernetesRequest(credentials, 
                     clusterName,
-                    `/apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`,
+                    k8sPath`/apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`,
                   );
                 }
               }
@@ -405,7 +435,10 @@ export class KubernetesService {
     }
   }
 
-  async getV2ResourceGraph(request: GetV2ResourceGraphRequest): Promise<CrossplaneResourceGraphResponse> {
+  async getV2ResourceGraph(
+    request: GetV2ResourceGraphRequest,
+    credentials: BackstageCredentials,
+  ): Promise<CrossplaneResourceGraphResponse> {
     const {
       clusterName,
       namespace,
@@ -421,11 +454,11 @@ export class KubernetesService {
     try {
       // Fetch the composite resource
       const url = scope === 'Namespaced'
-        ? `/apis/${group}/${version}/namespaces/${namespace}/${plural}/${name}`
-        : `/apis/${group}/${version}/${plural}/${name}`;
+        ? k8sPath`/apis/${group}/${version}/namespaces/${namespace}/${plural}/${name}`
+        : k8sPath`/apis/${group}/${version}/${plural}/${name}`;
 
       this.logger.info(`Fetching composite resource: ${url}`);
-      const composite = await this.proxyKubernetesRequest(clusterName, url);
+      const composite = await this.proxyKubernetesRequest(credentials, clusterName, url);
       this.logger.info('Composite resource fetched:', composite);
       resources.push(composite);
 
@@ -457,30 +490,30 @@ export class KubernetesService {
               const mrNamespace = refNamespace || namespace;
               if (!mrGroup && mrVersion === 'v1') {
                 this.logger.info(`Trying core API group namespaced resource: /api/v1/namespaces/${mrNamespace}/${mrPluralKind}/${mrName}`);
-                managed = await this.proxyKubernetesRequest(
+                managed = await this.proxyKubernetesRequest(credentials, 
                   clusterName,
-                  `/api/v1/namespaces/${mrNamespace}/${mrPluralKind}/${mrName}`,
+                  k8sPath`/api/v1/namespaces/${mrNamespace}/${mrPluralKind}/${mrName}`,
                 );
               } else {
                 this.logger.info(`Trying namespaced managed resource: /apis/${mrGroup}/${mrVersion}/namespaces/${mrNamespace}/${mrPluralKind}/${mrName}`);
-                managed = await this.proxyKubernetesRequest(
+                managed = await this.proxyKubernetesRequest(credentials, 
                   clusterName,
-                  `/apis/${mrGroup}/${mrVersion}/namespaces/${mrNamespace}/${mrPluralKind}/${mrName}`,
+                  k8sPath`/apis/${mrGroup}/${mrVersion}/namespaces/${mrNamespace}/${mrPluralKind}/${mrName}`,
                 );
               }
             } catch (error) {
               // If not found in namespace, try cluster-scoped
               if (!mrGroup && mrVersion === 'v1') {
                 this.logger.info(`Trying core API group cluster-scoped resource: /api/v1/${mrPluralKind}/${mrName}`);
-                managed = await this.proxyKubernetesRequest(
+                managed = await this.proxyKubernetesRequest(credentials, 
                   clusterName,
-                  `/api/v1/${mrPluralKind}/${mrName}`,
+                  k8sPath`/api/v1/${mrPluralKind}/${mrName}`,
                 );
               } else {
                 this.logger.info(`Trying cluster-scoped managed resource: /apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`);
-                managed = await this.proxyKubernetesRequest(
+                managed = await this.proxyKubernetesRequest(credentials, 
                   clusterName,
-                  `/apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`,
+                  k8sPath`/apis/${mrGroup}/${mrVersion}/${mrPluralKind}/${mrName}`,
                 );
               }
             }
@@ -549,30 +582,30 @@ export class KubernetesService {
                     const mrNamespace = nestedNamespace || namespace;
                     if (!nestedMrGroup || nestedMrGroup === 'v1' || nestedMrVersion === 'v1') {
                       this.logger.info(`Trying core API group namespaced resource: /api/v1/namespaces/${mrNamespace}/${nestedMrPluralKind}/${nestedMrName}`);
-                      nestedManaged = await this.proxyKubernetesRequest(
+                      nestedManaged = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/api/v1/namespaces/${mrNamespace}/${nestedMrPluralKind}/${nestedMrName}`,
+                        k8sPath`/api/v1/namespaces/${mrNamespace}/${nestedMrPluralKind}/${nestedMrName}`,
                       );
                     } else {
                       this.logger.info(`Trying namespaced nested managed resource: /apis/${nestedMrGroup}/${nestedMrVersion}/namespaces/${mrNamespace}/${nestedMrPluralKind}/${nestedMrName}`);
-                      nestedManaged = await this.proxyKubernetesRequest(
+                      nestedManaged = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/apis/${nestedMrGroup}/${nestedMrVersion}/namespaces/${mrNamespace}/${nestedMrPluralKind}/${nestedMrName}`,
+                        k8sPath`/apis/${nestedMrGroup}/${nestedMrVersion}/namespaces/${mrNamespace}/${nestedMrPluralKind}/${nestedMrName}`,
                       );
                     }
                   } catch (error) {
                     // If not found in namespace, try cluster-scoped
                     if (!nestedMrGroup || nestedMrGroup === 'v1' || nestedMrVersion === 'v1') {
                       this.logger.info(`Trying core API group cluster-scoped resource: /api/v1/${nestedMrPluralKind}/${nestedMrName}`);
-                      nestedManaged = await this.proxyKubernetesRequest(
+                      nestedManaged = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/api/v1/${nestedMrPluralKind}/${nestedMrName}`,
+                        k8sPath`/api/v1/${nestedMrPluralKind}/${nestedMrName}`,
                       );
                     } else {
                       this.logger.info(`Trying cluster-scoped nested managed resource: /apis/${nestedMrGroup}/${nestedMrVersion}/${nestedMrPluralKind}/${nestedMrName}`);
-                      nestedManaged = await this.proxyKubernetesRequest(
+                      nestedManaged = await this.proxyKubernetesRequest(credentials, 
                         clusterName,
-                        `/apis/${nestedMrGroup}/${nestedMrVersion}/${nestedMrPluralKind}/${nestedMrName}`,
+                        k8sPath`/apis/${nestedMrGroup}/${nestedMrVersion}/${nestedMrPluralKind}/${nestedMrName}`,
                       );
                     }
                   }
@@ -631,10 +664,11 @@ export class KubernetesService {
 
   async getManagedResourceDefinitions(
     clusterName: string,
+    credentials: BackstageCredentials,
     providerName?: string,
   ): Promise<ManagedResourceDefinitionListResponse> {
     try {
-      const response = await this.proxyKubernetesRequest(
+      const response = await this.proxyKubernetesRequest(credentials, 
         clusterName,
         '/apis/apiextensions.crossplane.io/v1alpha1/managedresourcedefinitions',
       );

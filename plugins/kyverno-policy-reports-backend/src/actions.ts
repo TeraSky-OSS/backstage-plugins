@@ -9,7 +9,7 @@ export function registerMcpActions(
   actionsRegistry: typeof actionsRegistryServiceRef.T,
   service: KubernetesService,
   permissions: PermissionsService,
-  auth: AuthService
+  _auth: AuthService,
 ) {
   // Get Policy Reports
   actionsRegistry.register({
@@ -61,13 +61,12 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const decision = await permissions.authorize(
           [{ permission: showKyvernoReportsPermission }],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
-        if (decision[0].result !== AuthorizeResult.ALLOW) {
+        if (decision.some(d => d.result !== AuthorizeResult.ALLOW)) {
           throw new InputError('Access denied. You do not have permission to view Kyverno policy reports.');
         }
 
@@ -76,7 +75,7 @@ export function registerMcpActions(
             kind: input.entity.kind,
             metadata: input.entity.metadata,
           },
-        });
+        }, credentials);
         return {
           output: {
             reports,
@@ -113,17 +112,17 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const decision = await permissions.authorize(
           [{ permission: viewPolicyYAMLPermission }],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
-        if (decision[0].result !== AuthorizeResult.ALLOW) {
+        if (decision.some(d => d.result !== AuthorizeResult.ALLOW)) {
           throw new InputError('Access denied. You do not have permission to view Kyverno policy YAML.');
         }
 
         const policy = await service.getPolicy(
+          credentials,
           input.clusterName,
           input.namespace,
           input.policyName,
@@ -197,13 +196,12 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       try {
-        const serviceCredentials = await auth.getOwnServiceCredentials();
         const decision = await permissions.authorize(
           [{ permission: showKyvernoReportsPermission }],
-          { credentials: credentials || serviceCredentials }
+          { credentials }
         );
 
-        if (decision[0].result !== AuthorizeResult.ALLOW) {
+        if (decision.some(d => d.result !== AuthorizeResult.ALLOW)) {
           throw new InputError('Access denied. You do not have permission to view Kyverno policy reports.');
         }
 
@@ -211,7 +209,7 @@ export function registerMcpActions(
           entity: {
             metadata: input.entity.metadata,
           },
-        });
+        }, credentials);
         return {
           output: {
             reports,

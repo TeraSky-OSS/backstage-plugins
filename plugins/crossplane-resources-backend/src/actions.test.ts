@@ -1,5 +1,5 @@
 import { registerMcpActions } from './actions';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { InputError, ConflictError } from '@backstage/errors';
@@ -24,6 +24,7 @@ describe('registerMcpActions', () => {
   const mockPermissions = mockServices.permissions.mock();
   const mockAuth = mockServices.auth.mock();
   const mockConfig = new ConfigReader({});
+  const userCredentials = mockCredentials.user('user:default/jane');
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -75,7 +76,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'non-existent' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -90,7 +91,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -118,11 +119,33 @@ describe('registerMcpActions', () => {
 
       const result = await resourcesAction.action({
         input: { backstageEntityName: 'test-entity' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
-      expect(mockService.getResources).toHaveBeenCalled();
+      expect(mockService.getResources).toHaveBeenCalledWith(
+        expect.any(Object),
+        userCredentials,
+      );
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(expect.any(Array), {
+        credentials: userCredentials,
+      });
       expect(result.output).toEqual(mockResult);
+    });
+
+    it('should throw InputError when only some permissions are allowed', async () => {
+      mockPermissions.authorize.mockResolvedValue([
+        { result: AuthorizeResult.ALLOW },
+        { result: AuthorizeResult.DENY },
+        { result: AuthorizeResult.ALLOW },
+      ]);
+
+      await expect(
+        resourcesAction.action({
+          input: { backstageEntityName: 'test-entity' },
+          credentials: userCredentials,
+        })
+      ).rejects.toThrow(InputError);
+      expect(mockService.getResources).not.toHaveBeenCalled();
     });
 
     it('should fetch V2 resources when crossplane-version is v2', async () => {
@@ -149,7 +172,7 @@ describe('registerMcpActions', () => {
 
       const result = await resourcesAction.action({
         input: { backstageEntityName: 'test-entity' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getResources).toHaveBeenCalled();
@@ -173,7 +196,7 @@ describe('registerMcpActions', () => {
       await expect(
         resourcesAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -211,7 +234,7 @@ describe('registerMcpActions', () => {
             kubernetesResourceName: 'test-resource',
             kubernetesResourceKind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -227,7 +250,7 @@ describe('registerMcpActions', () => {
             kubernetesResourceName: 'test-resource',
             kubernetesResourceKind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -248,7 +271,7 @@ describe('registerMcpActions', () => {
             kubernetesResourceName: 'test-resource',
             kubernetesResourceKind: 'Pod',
           },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(ConflictError);
     });
@@ -280,7 +303,7 @@ describe('registerMcpActions', () => {
       await expect(
         graphAction.action({
           input: { backstageEntityName: 'test-entity' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -291,7 +314,7 @@ describe('registerMcpActions', () => {
       await expect(
         graphAction.action({
           input: { backstageEntityName: 'non-existent' },
-          credentials: undefined,
+          credentials: userCredentials,
         })
       ).rejects.toThrow(InputError);
     });
@@ -320,7 +343,7 @@ describe('registerMcpActions', () => {
 
       const result = await graphAction.action({
         input: { backstageEntityName: 'test-entity' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getV2ResourceGraph).toHaveBeenCalled();
@@ -350,7 +373,7 @@ describe('registerMcpActions', () => {
 
       const result = await graphAction.action({
         input: { backstageEntityName: 'test-entity' },
-        credentials: undefined,
+        credentials: userCredentials,
       });
 
       expect(mockService.getResourceGraph).toHaveBeenCalled();

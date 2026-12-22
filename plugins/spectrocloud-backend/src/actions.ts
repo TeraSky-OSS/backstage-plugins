@@ -1,5 +1,6 @@
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
-import { PermissionsService, AuthService } from '@backstage/backend-plugin-api';
+import { PermissionsService, AuthService, BackstageCredentials } from '@backstage/backend-plugin-api';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { CatalogApi } from '@backstage/catalog-client';
 import { Entity } from '@backstage/catalog-model';
 import { InputError, NotAllowedError } from '@backstage/errors';
@@ -25,30 +26,30 @@ export function registerMcpActions(
   const spectroCloudConfig = config.getOptionalConfig('spectrocloud');
   const enablePermissions = spectroCloudConfig?.getOptionalBoolean('enablePermissions') ?? false;
 
-  // Helper to check permission
+  // Helper to check permission against the calling principal's credentials.
+  // Never authorize with the plugin's own service credentials: service
+  // principals are always allowed by the permission framework.
   async function checkPermission(
     permission: typeof viewClusterInfoPermission,
+    credentials: BackstageCredentials,
   ): Promise<void> {
-    if (!enablePermissions || !permissions) {
-      return; // Permissions not enabled or service not available
+    if (!enablePermissions) {
+      return; // Permissions not enabled
     }
-    
+    if (!permissions) {
+      throw new NotAllowedError(`Permission denied: ${permission.name} (permission service unavailable)`);
+    }
+
+    let authorized;
     try {
-      const credentials = await auth.getOwnServiceCredentials();
-      const authorized = await permissions.authorize(
-        [{ permission }],
-        { credentials }
-      );
-      
-      if (authorized.some(a => a.result !== 'ALLOW')) {
-        throw new NotAllowedError(`Permission denied: ${permission.name}`);
-      }
+      authorized = await permissions.authorize([{ permission }], { credentials });
     } catch (error) {
-      if (error instanceof NotAllowedError) {
-        throw error;
-      }
-      // Log but don't block on permission check failures when service is unavailable
-      console.warn(`Permission check failed: ${error}`);
+      // Fail closed if the permission backend cannot be reached
+      throw new NotAllowedError(`Permission check failed for ${permission.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    if (authorized.some(a => a.result !== AuthorizeResult.ALLOW)) {
+      throw new NotAllowedError(`Permission denied: ${permission.name}`);
     }
   }
 
@@ -176,12 +177,11 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       // Check permission to view cluster info
-      await checkPermission(viewClusterInfoPermission);
+      await checkPermission(viewClusterInfoPermission, credentials);
 
       try {
-        const creds = credentials || await auth.getOwnServiceCredentials();
         const { token } = await auth.getPluginRequestToken({
-          onBehalfOf: creds,
+          onBehalfOf: credentials,
           targetPluginId: 'catalog',
         });
 
@@ -251,12 +251,11 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       // Check permission to download kubeconfig
-      await checkPermission(downloadKubeconfigPermission);
+      await checkPermission(downloadKubeconfigPermission, credentials);
 
       try {
-        const creds = credentials || await auth.getOwnServiceCredentials();
         const { token } = await auth.getPluginRequestToken({
-          onBehalfOf: creds,
+          onBehalfOf: credentials,
           targetPluginId: 'catalog',
         });
 
@@ -329,12 +328,11 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       // Check permission to view pack values
-      await checkPermission(viewPackValuesPermission);
+      await checkPermission(viewPackValuesPermission, credentials);
 
       try {
-        const creds = credentials || await auth.getOwnServiceCredentials();
         const { token } = await auth.getPluginRequestToken({
-          onBehalfOf: creds,
+          onBehalfOf: credentials,
           targetPluginId: 'catalog',
         });
 
@@ -413,12 +411,11 @@ export function registerMcpActions(
     },
     action: async ({ input, credentials }) => {
       // Check permission to view profile clusters
-      await checkPermission(viewProfileClustersPermission);
+      await checkPermission(viewProfileClustersPermission, credentials);
 
       try {
-        const creds = credentials || await auth.getOwnServiceCredentials();
         const { token } = await auth.getPluginRequestToken({
-          onBehalfOf: creds,
+          onBehalfOf: credentials,
           targetPluginId: 'catalog',
         });
 
@@ -506,8 +503,8 @@ export function registerMcpActions(
         })).describe('List of clusters'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const clusters = await client.getAllClusters();
@@ -550,8 +547,8 @@ export function registerMcpActions(
         })).describe('List of virtual clusters'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const virtualClusters = await client.getAllVirtualClusters();
@@ -589,8 +586,8 @@ export function registerMcpActions(
         })).describe('List of projects'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const projects = await client.getAllProjects();
@@ -625,8 +622,8 @@ export function registerMcpActions(
         clusterGroups: z.array(z.record(z.unknown())).describe('List of cluster group summaries'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const result = await client.getClusterGroups(input.projectUid);
@@ -664,8 +661,8 @@ export function registerMcpActions(
         })).describe('Matching profiles'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewProfileInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewProfileInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const profiles = await client.searchClusterProfilesByName(input.names, input.projectUid);
@@ -706,15 +703,14 @@ export function registerMcpActions(
       }),
     },
     action: async ({ input, credentials }) => {
-      await checkPermission(viewProfileInfoPermission);
+      await checkPermission(viewProfileInfoPermission, credentials);
       try {
         let profileUid: string;
         let projectUid: string | undefined = input.projectUid;
         let client: SpectroCloudClient;
 
         if (input.profileName) {
-          const creds = credentials || await auth.getOwnServiceCredentials();
-          const { token } = await auth.getPluginRequestToken({ onBehalfOf: creds, targetPluginId: 'catalog' });
+          const { token } = await auth.getPluginRequestToken({ onBehalfOf: credentials, targetPluginId: 'catalog' });
           const entity = await findEntityByTitle(input.profileName, 'spectrocloud-cluster-profile', token);
           const resolved = await getClientForEntity(entity);
           client = resolved.client;
@@ -764,8 +760,8 @@ export function registerMcpActions(
         })).describe('Profiles in the project'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewProfileInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewProfileInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const profiles = await client.getProjectClusterProfiles(input.projectUid, input.cloudType, input.profileType);
@@ -808,15 +804,14 @@ export function registerMcpActions(
       }),
     },
     action: async ({ input, credentials }) => {
-      await checkPermission(viewPackManifestsPermission);
+      await checkPermission(viewPackManifestsPermission, credentials);
       try {
         let clusterUid: string;
         let projectUid: string | undefined = input.projectUid;
         let client: SpectroCloudClient;
 
         if (input.clusterName) {
-          const creds = credentials || await auth.getOwnServiceCredentials();
-          const { token } = await auth.getPluginRequestToken({ onBehalfOf: creds, targetPluginId: 'catalog' });
+          const { token } = await auth.getPluginRequestToken({ onBehalfOf: credentials, targetPluginId: 'catalog' });
           const entity = await findEntityByTitle(input.clusterName, 'spectrocloud-cluster', token);
           const resolved = await getClientForEntity(entity);
           client = resolved.client;
@@ -864,15 +859,14 @@ export function registerMcpActions(
       }),
     },
     action: async ({ input, credentials }) => {
-      await checkPermission(viewPackValuesPermission);
+      await checkPermission(viewPackValuesPermission, credentials);
       try {
         let clusterUid: string;
         let projectUid: string | undefined = input.projectUid;
         let client: SpectroCloudClient;
 
         if (input.clusterName) {
-          const creds = credentials || await auth.getOwnServiceCredentials();
-          const { token } = await auth.getPluginRequestToken({ onBehalfOf: creds, targetPluginId: 'catalog' });
+          const { token } = await auth.getPluginRequestToken({ onBehalfOf: credentials, targetPluginId: 'catalog' });
           const entity = await findEntityByTitle(input.clusterName, 'spectrocloud-cluster', token);
           const resolved = await getClientForEntity(entity);
           client = resolved.client;
@@ -920,8 +914,8 @@ export function registerMcpActions(
         }),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const virtualCluster = await client.getVirtualCluster(input.virtualClusterUid, input.projectUid);
@@ -968,8 +962,8 @@ export function registerMcpActions(
         accessType: z.string(),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(downloadKubeconfigPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(downloadKubeconfigPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const kubeconfig = await client.getClientKubeConfig(input.virtualClusterUid, input.projectUid, input.frp ?? true);
@@ -1009,8 +1003,8 @@ export function registerMcpActions(
         clusterGroup: z.record(z.unknown()).describe('Cluster group object from SpectroCloud'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const clusterGroup = await client.getClusterGroup(input.clusterGroupUid, input.projectUid);
@@ -1045,8 +1039,8 @@ export function registerMcpActions(
         })).describe('List of cloud accounts'),
       }),
     },
-    action: async ({ input }) => {
-      await checkPermission(viewClusterInfoPermission);
+    action: async ({ input, credentials }) => {
+      await checkPermission(viewClusterInfoPermission, credentials);
       try {
         const client = getClientFromConfig(input.instanceName);
         const accounts = await client.getCloudAccounts(input.cloudType, input.projectUid);

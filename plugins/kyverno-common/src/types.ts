@@ -86,6 +86,23 @@ export interface PolicyPathEntry {
   path: string;
 }
 
+// Builds a Kubernetes API path from untrusted values. Every interpolated value
+// is URI-encoded as a single path segment, so it can never add segments ("/"),
+// a query ("?") or a fragment ("#"). Dot segments ("." / "..") are rejected
+// because URL normalisation would resolve them and move the request to a
+// different API path (for example a cluster-wide Secret list).
+function k8sPath(strings: TemplateStringsArray, ...values: unknown[]): string {
+  let path = strings[0];
+  values.forEach((value, i) => {
+    const segment = String(value ?? '');
+    if (segment === '.' || segment === '..') {
+      throw new Error(`Invalid Kubernetes path segment: "${segment}"`);
+    }
+    path += encodeURIComponent(segment) + strings[i + 1];
+  });
+  return path;
+}
+
 // Maps a PolicyReport result `source` value to the specific API path(s) to try.
 // Returns null when the source is unknown or not provided (caller uses full fallback order).
 export function getPolicyPathsForSource(
@@ -96,40 +113,40 @@ export function getPolicyPathsForSource(
   switch (source) {
     case 'kyverno':
       return [
-        { path: `/apis/kyverno.io/v1/clusterpolicies/${policyName}` },
+        { path: k8sPath`/apis/kyverno.io/v1/clusterpolicies/${policyName}` },
         ...(namespace
-          ? [{ path: `/apis/kyverno.io/v1/namespaces/${namespace}/policies/${policyName}` }]
+          ? [{ path: k8sPath`/apis/kyverno.io/v1/namespaces/${namespace}/policies/${policyName}` }]
           : []),
       ];
     case 'KyvernoValidatingPolicy':
-      return [{ path: `/apis/policies.kyverno.io/v1/validatingpolicies/${policyName}` }];
+      return [{ path: k8sPath`/apis/policies.kyverno.io/v1/validatingpolicies/${policyName}` }];
     case 'KyvernoNamespacedValidatingPolicy':
       return namespace
-        ? [{ path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedvalidatingpolicies/${policyName}` }]
+        ? [{ path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedvalidatingpolicies/${policyName}` }]
         : null;
     case 'KyvernoMutatingPolicy':
-      return [{ path: `/apis/policies.kyverno.io/v1/mutatingpolicies/${policyName}` }];
+      return [{ path: k8sPath`/apis/policies.kyverno.io/v1/mutatingpolicies/${policyName}` }];
     case 'KyvernoNamespacedMutatingPolicy':
       return namespace
-        ? [{ path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedmutatingpolicies/${policyName}` }]
+        ? [{ path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedmutatingpolicies/${policyName}` }]
         : null;
     case 'KyvernoDeletingPolicy':
-      return [{ path: `/apis/policies.kyverno.io/v1/deletingpolicies/${policyName}` }];
+      return [{ path: k8sPath`/apis/policies.kyverno.io/v1/deletingpolicies/${policyName}` }];
     case 'KyvernoNamespacedDeletingPolicy':
       return namespace
-        ? [{ path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespaceddeletingpolicies/${policyName}` }]
+        ? [{ path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespaceddeletingpolicies/${policyName}` }]
         : null;
     case 'KyvernoGeneratingPolicy':
-      return [{ path: `/apis/policies.kyverno.io/v1/generatingpolicies/${policyName}` }];
+      return [{ path: k8sPath`/apis/policies.kyverno.io/v1/generatingpolicies/${policyName}` }];
     case 'KyvernoNamespacedGeneratingPolicy':
       return namespace
-        ? [{ path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedgeneratingpolicies/${policyName}` }]
+        ? [{ path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedgeneratingpolicies/${policyName}` }]
         : null;
     case 'KyvernoImageValidatingPolicy':
-      return [{ path: `/apis/policies.kyverno.io/v1/imagevalidatingpolicies/${policyName}` }];
+      return [{ path: k8sPath`/apis/policies.kyverno.io/v1/imagevalidatingpolicies/${policyName}` }];
     case 'KyvernoNamespacedImageValidatingPolicy':
       return namespace
-        ? [{ path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedimagevalidatingpolicies/${policyName}` }]
+        ? [{ path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedimagevalidatingpolicies/${policyName}` }]
         : null;
     // Native Kubernetes admission policies (not Kyverno CRDs) can also appear as a
     // PolicyReport result `source` when reported via the built-in ValidatingAdmissionPolicy
@@ -137,15 +154,15 @@ export function getPolicyPathsForSource(
     // through multiple versions (v1alpha1 -> v1beta1 -> v1), so try all of them.
     case 'ValidatingAdmissionPolicy':
       return [
-        { path: `/apis/admissionregistration.k8s.io/v1/validatingadmissionpolicies/${policyName}` },
-        { path: `/apis/admissionregistration.k8s.io/v1beta1/validatingadmissionpolicies/${policyName}` },
-        { path: `/apis/admissionregistration.k8s.io/v1alpha1/validatingadmissionpolicies/${policyName}` },
+        { path: k8sPath`/apis/admissionregistration.k8s.io/v1/validatingadmissionpolicies/${policyName}` },
+        { path: k8sPath`/apis/admissionregistration.k8s.io/v1beta1/validatingadmissionpolicies/${policyName}` },
+        { path: k8sPath`/apis/admissionregistration.k8s.io/v1alpha1/validatingadmissionpolicies/${policyName}` },
       ];
     case 'MutatingAdmissionPolicy':
       return [
-        { path: `/apis/admissionregistration.k8s.io/v1/mutatingadmissionpolicies/${policyName}` },
-        { path: `/apis/admissionregistration.k8s.io/v1beta1/mutatingadmissionpolicies/${policyName}` },
-        { path: `/apis/admissionregistration.k8s.io/v1alpha1/mutatingadmissionpolicies/${policyName}` },
+        { path: k8sPath`/apis/admissionregistration.k8s.io/v1/mutatingadmissionpolicies/${policyName}` },
+        { path: k8sPath`/apis/admissionregistration.k8s.io/v1beta1/mutatingadmissionpolicies/${policyName}` },
+        { path: k8sPath`/apis/admissionregistration.k8s.io/v1alpha1/mutatingadmissionpolicies/${policyName}` },
       ];
     default:
       return null;
@@ -159,31 +176,31 @@ export function getAllPolicyFallbackPaths(
   namespace?: string,
 ): PolicyPathEntry[] {
   const paths: PolicyPathEntry[] = [
-    { path: `/apis/kyverno.io/v1/clusterpolicies/${policyName}` },
+    { path: k8sPath`/apis/kyverno.io/v1/clusterpolicies/${policyName}` },
   ];
   if (namespace) {
-    paths.push({ path: `/apis/kyverno.io/v1/namespaces/${namespace}/policies/${policyName}` });
+    paths.push({ path: k8sPath`/apis/kyverno.io/v1/namespaces/${namespace}/policies/${policyName}` });
   }
   paths.push(
-    { path: `/apis/policies.kyverno.io/v1/deletingpolicies/${policyName}` },
-    { path: `/apis/policies.kyverno.io/v1/generatingpolicies/${policyName}` },
-    { path: `/apis/policies.kyverno.io/v1/imagevalidatingpolicies/${policyName}` },
-    { path: `/apis/policies.kyverno.io/v1/mutatingpolicies/${policyName}` },
-    { path: `/apis/policies.kyverno.io/v1/validatingpolicies/${policyName}` },
-    { path: `/apis/admissionregistration.k8s.io/v1/validatingadmissionpolicies/${policyName}` },
-    { path: `/apis/admissionregistration.k8s.io/v1beta1/validatingadmissionpolicies/${policyName}` },
-    { path: `/apis/admissionregistration.k8s.io/v1alpha1/validatingadmissionpolicies/${policyName}` },
-    { path: `/apis/admissionregistration.k8s.io/v1/mutatingadmissionpolicies/${policyName}` },
-    { path: `/apis/admissionregistration.k8s.io/v1beta1/mutatingadmissionpolicies/${policyName}` },
-    { path: `/apis/admissionregistration.k8s.io/v1alpha1/mutatingadmissionpolicies/${policyName}` },
+    { path: k8sPath`/apis/policies.kyverno.io/v1/deletingpolicies/${policyName}` },
+    { path: k8sPath`/apis/policies.kyverno.io/v1/generatingpolicies/${policyName}` },
+    { path: k8sPath`/apis/policies.kyverno.io/v1/imagevalidatingpolicies/${policyName}` },
+    { path: k8sPath`/apis/policies.kyverno.io/v1/mutatingpolicies/${policyName}` },
+    { path: k8sPath`/apis/policies.kyverno.io/v1/validatingpolicies/${policyName}` },
+    { path: k8sPath`/apis/admissionregistration.k8s.io/v1/validatingadmissionpolicies/${policyName}` },
+    { path: k8sPath`/apis/admissionregistration.k8s.io/v1beta1/validatingadmissionpolicies/${policyName}` },
+    { path: k8sPath`/apis/admissionregistration.k8s.io/v1alpha1/validatingadmissionpolicies/${policyName}` },
+    { path: k8sPath`/apis/admissionregistration.k8s.io/v1/mutatingadmissionpolicies/${policyName}` },
+    { path: k8sPath`/apis/admissionregistration.k8s.io/v1beta1/mutatingadmissionpolicies/${policyName}` },
+    { path: k8sPath`/apis/admissionregistration.k8s.io/v1alpha1/mutatingadmissionpolicies/${policyName}` },
   );
   if (namespace) {
     paths.push(
-      { path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespaceddeletingpolicies/${policyName}` },
-      { path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedgeneratingpolicies/${policyName}` },
-      { path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedimagevalidatingpolicies/${policyName}` },
-      { path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedmutatingpolicies/${policyName}` },
-      { path: `/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedvalidatingpolicies/${policyName}` },
+      { path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespaceddeletingpolicies/${policyName}` },
+      { path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedgeneratingpolicies/${policyName}` },
+      { path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedimagevalidatingpolicies/${policyName}` },
+      { path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedmutatingpolicies/${policyName}` },
+      { path: k8sPath`/apis/policies.kyverno.io/v1/namespaces/${namespace}/namespacedvalidatingpolicies/${policyName}` },
     );
   }
   return paths;

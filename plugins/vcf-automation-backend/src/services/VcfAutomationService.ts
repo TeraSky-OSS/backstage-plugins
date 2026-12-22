@@ -1,6 +1,9 @@
 import { Config } from '@backstage/config';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import fetch, { RequestInit } from 'node-fetch';
+import { InputError } from '@backstage/errors';
+import { vcfPath } from './vcfPath';
+import { getAllowedManifestKinds, validateManifestTarget } from './manifestKinds';
 
 interface VcfAuthResponse {
   cspAuthToken: string;
@@ -29,6 +32,7 @@ interface VcfInstance {
 export class VcfAutomationService {
   private readonly instances: VcfInstance[];
   private readonly defaultInstance: VcfInstance;
+  private readonly allowedManifestKinds: Set<string>;
 
   constructor(config: Config, private readonly logger: LoggerService) {
     // Get instances configuration
@@ -85,6 +89,7 @@ export class VcfAutomationService {
 
     this.instances = instances;
     this.defaultInstance = instances[0];
+    this.allowedManifestKinds = getAllowedManifestKinds(config);
     this.logger.info(`VcfAutomationService initialized with ${instances.length} instance(s)`);
   }
 
@@ -200,8 +205,11 @@ export class VcfAutomationService {
 
   async getDeploymentHistory(deploymentId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
-      return await this.makeAuthorizedRequest(`/deployment/api/deployments/${deploymentId}/requests`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/deployments/${deploymentId}/requests`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get deployment history for ${deploymentId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -211,8 +219,11 @@ export class VcfAutomationService {
   
   async getDeploymentDetails(deploymentId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
-      return await this.makeAuthorizedRequest(`/deployment/api/deployments/${deploymentId}`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/deployments/${deploymentId}`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get deployment details for ${deploymentId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -222,8 +233,11 @@ export class VcfAutomationService {
 
   async getDeploymentEvents(deploymentId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
-      return await this.makeAuthorizedRequest(`/deployment/api/deployments/${deploymentId}/userEvents`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/deployments/${deploymentId}/userEvents`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get deployment events for ${deploymentId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -233,8 +247,11 @@ export class VcfAutomationService {
 
   async getResourceDetails(deploymentId: string, resourceId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
-      return await this.makeAuthorizedRequest(`/deployment/api/deployments/${deploymentId}/resources/${resourceId}`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/deployments/${deploymentId}/resources/${resourceId}`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get resource details for deployment ${deploymentId}, resource ${resourceId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -250,11 +267,14 @@ export class VcfAutomationService {
     try {
       // Use different API endpoints based on organization type
       const apiPath = instance.organizationType === 'all-apps' 
-        ? `/project-service/api/projects/${projectId}`
-        : `/iaas/api/projects/${projectId}`;
+        ? vcfPath`/project-service/api/projects/${projectId}`
+        : vcfPath`/iaas/api/projects/${projectId}`;
       
       return await this.makeAuthorizedRequest(apiPath, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get project details for ${projectId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -275,6 +295,9 @@ export class VcfAutomationService {
       
       return await this.makeAuthorizedRequest(apiPath, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get projects list`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -287,6 +310,9 @@ export class VcfAutomationService {
       // Deployment API endpoint is the same for both organization types
       return await this.makeAuthorizedRequest(`/deployment/api/deployments`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get deployments list`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -297,8 +323,11 @@ export class VcfAutomationService {
   async getDeploymentResources(deploymentId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
       // Resources API endpoint is the same for both organization types
-      return await this.makeAuthorizedRequest(`/deployment/api/deployments/${deploymentId}/resources`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/deployments/${deploymentId}/resources`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get resources for deployment ${deploymentId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -311,6 +340,9 @@ export class VcfAutomationService {
       // This endpoint is only available for all-apps organization types
       return await this.makeAuthorizedRequest(`/deployment/api/supervisor-resources`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error('Failed to get supervisor resources', {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -321,8 +353,11 @@ export class VcfAutomationService {
   async getSupervisorResource(resourceId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
       // This endpoint is only available for all-apps organization types
-      return await this.makeAuthorizedRequest(`/deployment/api/supervisor-resources/${resourceId}`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/supervisor-resources/${resourceId}`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get supervisor resource ${resourceId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -335,6 +370,9 @@ export class VcfAutomationService {
       // This endpoint is only available for all-apps organization types
       return await this.makeAuthorizedRequest(`/cci/kubernetes/apis/infrastructure.cci.vmware.com/v1alpha2/supervisornamespaces?limit=500`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get supervisor namespaces`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -345,8 +383,11 @@ export class VcfAutomationService {
   async getSupervisorNamespace(namespaceId: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
       // This endpoint is only available for all-apps organization types
-      return await this.makeAuthorizedRequest(`/cci/kubernetes/apis/infrastructure.cci.vmware.com/v1alpha2/supervisornamespaces/${namespaceId}`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/cci/kubernetes/apis/infrastructure.cci.vmware.com/v1alpha2/supervisornamespaces/${namespaceId}`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get supervisor namespace ${namespaceId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -356,10 +397,16 @@ export class VcfAutomationService {
 
   // VM Power Management for deployment-managed VMs
   async checkVmPowerAction(resourceId: string, action: 'PowerOn' | 'PowerOff', instanceName?: string): Promise<any | VcfErrorResponse> {
+    if (action !== 'PowerOn' && action !== 'PowerOff') {
+      throw new InputError('Invalid action. Must be PowerOn or PowerOff');
+    }
     try {
       const actionId = `CCI.Supervisor.Resource.VirtualMachine.${action}`;
-      return await this.makeAuthorizedRequest(`/deployment/api/resources/${resourceId}/actions/${actionId}?apiVersion=2020-08-25`, instanceName);
+      return await this.makeAuthorizedRequest(vcfPath`/deployment/api/resources/${resourceId}/actions/${actionId}?apiVersion=2020-08-25`, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to check VM power action ${action} for resource ${resourceId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -368,12 +415,15 @@ export class VcfAutomationService {
   }
 
   async executeVmPowerAction(resourceId: string, action: 'PowerOn' | 'PowerOff', instanceName?: string): Promise<any | VcfErrorResponse> {
+    if (action !== 'PowerOn' && action !== 'PowerOff') {
+      throw new InputError('Invalid action. Must be PowerOn or PowerOff');
+    }
     try {
       const actionId = `CCI.Supervisor.Resource.VirtualMachine.${action}`;
       const body = { actionId };
       
       return await this.makeAuthorizedRequest(
-        `/deployment/api/resources/${resourceId}/requests?apiVersion=2020-08-25`,
+        vcfPath`/deployment/api/resources/${resourceId}/requests?apiVersion=2020-08-25`,
         instanceName,
         {
           method: 'POST',
@@ -384,6 +434,9 @@ export class VcfAutomationService {
         }
       );
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to execute VM power action ${action} for resource ${resourceId}`, {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -394,7 +447,7 @@ export class VcfAutomationService {
   // VM Power Management for standalone VMs
   async getStandaloneVmStatus(namespaceUrnId: string, namespaceName: string, vmName: string, instanceName?: string): Promise<any | VcfErrorResponse> {
     try {
-      const apiPath = `/proxy/k8s/namespaces/${namespaceUrnId}/apis/vmoperator.vmware.com/v1alpha3/namespaces/${namespaceName}/virtualmachines/${vmName}`;
+      const apiPath = vcfPath`/proxy/k8s/namespaces/${namespaceUrnId}/apis/vmoperator.vmware.com/v1alpha3/namespaces/${namespaceName}/virtualmachines/${vmName}`;
       this.logger.info(`Fetching standalone VM status for ${vmName}`, {
         namespaceUrnId,
         namespaceName,
@@ -404,6 +457,9 @@ export class VcfAutomationService {
       });
       return await this.makeAuthorizedRequest(apiPath, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get standalone VM status for ${vmName} in namespace ${namespaceName}`, {
         namespaceUrnId,
         namespaceName,
@@ -415,6 +471,9 @@ export class VcfAutomationService {
   }
 
   async executeStandaloneVmPowerAction(namespaceUrnId: string, namespaceName: string, vmName: string, powerState: 'PoweredOn' | 'PoweredOff', vmData: any, instanceName?: string): Promise<any | VcfErrorResponse> {
+    if (powerState !== 'PoweredOn' && powerState !== 'PoweredOff') {
+      throw new InputError('Invalid powerState. Must be PoweredOn or PoweredOff');
+    }
     try {
       // Update the power state in the VM data
       const updatedVmData = {
@@ -426,7 +485,7 @@ export class VcfAutomationService {
       };
 
       return await this.makeAuthorizedRequest(
-        `/proxy/k8s/namespaces/${namespaceUrnId}/apis/vmoperator.vmware.com/v1alpha3/namespaces/${namespaceName}/virtualmachines/${vmName}`,
+        vcfPath`/proxy/k8s/namespaces/${namespaceUrnId}/apis/vmoperator.vmware.com/v1alpha3/namespaces/${namespaceName}/virtualmachines/${vmName}`,
         instanceName,
         {
           method: 'PUT',
@@ -437,10 +496,29 @@ export class VcfAutomationService {
         }
       );
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to execute standalone VM power action for ${vmName} in namespace ${namespaceName}`, {
         error: error instanceof Error ? error.message : String(error),
       });
       return { error: 'Service temporarily unavailable', status: 'error' };
+    }
+  }
+
+  /**
+   * Checks a manifest request against the kind allowlist.
+   *
+   * @returns an error message, or undefined when the target is allowed.
+   */
+  validateManifestTarget(apiVersion: unknown, kind: unknown): string | undefined {
+    return validateManifestTarget(apiVersion, kind, this.allowedManifestKinds);
+  }
+
+  private assertAllowedManifestTarget(apiVersion: unknown, kind: unknown): void {
+    const error = this.validateManifestTarget(apiVersion, kind);
+    if (error) {
+      throw new InputError(error);
     }
   }
 
@@ -453,10 +531,10 @@ export class VcfAutomationService {
     const resourceType = this.kindToResourceType(kind);
     
     if (group) {
-      return `/proxy/k8s/namespaces/${namespaceUrnId}/apis/${group}/${version}/namespaces/${namespaceName}/${resourceType}/${resourceName}`;
+      return vcfPath`/proxy/k8s/namespaces/${namespaceUrnId}/apis/${group}/${version}/namespaces/${namespaceName}/${resourceType}/${resourceName}`;
     } 
       // Core API resources (like pods, services, etc.)
-      return `/proxy/k8s/namespaces/${namespaceUrnId}/api/${version}/namespaces/${namespaceName}/${resourceType}/${resourceName}`;
+      return vcfPath`/proxy/k8s/namespaces/${namespaceUrnId}/api/${version}/namespaces/${namespaceName}/${resourceType}/${resourceName}`;
     
   }
 
@@ -487,6 +565,7 @@ export class VcfAutomationService {
 
   // Supervisor Resource Manifest Management
   async getSupervisorResourceManifest(namespaceUrnId: string, namespaceName: string, resourceName: string, apiVersion: string, kind: string, instanceName?: string): Promise<any | VcfErrorResponse> {
+    this.assertAllowedManifestTarget(apiVersion, kind);
     try {
       const apiPath = this.constructK8sApiPath(namespaceUrnId, namespaceName, resourceName, apiVersion, kind);
       this.logger.info(`Fetching supervisor resource manifest for ${resourceName}`, {
@@ -500,6 +579,9 @@ export class VcfAutomationService {
       });
       return await this.makeAuthorizedRequest(apiPath, instanceName);
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to get supervisor resource manifest for ${resourceName} in namespace ${namespaceName}`, {
         namespaceUrnId,
         namespaceName,
@@ -513,6 +595,7 @@ export class VcfAutomationService {
   }
 
   async updateSupervisorResourceManifest(namespaceUrnId: string, namespaceName: string, resourceName: string, apiVersion: string, kind: string, manifest: any, instanceName?: string): Promise<any | VcfErrorResponse> {
+    this.assertAllowedManifestTarget(apiVersion, kind);
     try {
       const apiPath = this.constructK8sApiPath(namespaceUrnId, namespaceName, resourceName, apiVersion, kind);
       this.logger.info(`Updating supervisor resource manifest for ${resourceName}`, {
@@ -537,6 +620,9 @@ export class VcfAutomationService {
         }
       );
     } catch (error) {
+      if (error instanceof InputError) {
+        throw error;
+      }
       this.logger.error(`Failed to update supervisor resource manifest for ${resourceName} in namespace ${namespaceName}`, {
         namespaceUrnId,
         namespaceName,

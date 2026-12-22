@@ -1,5 +1,6 @@
 import { KubernetesService } from './KubernetesService';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { InputError } from '@backstage/errors';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 
@@ -12,13 +13,13 @@ describe('KubernetesService', () => {
   const mockLogger = mockServices.logger.mock();
   const mockDiscovery = mockServices.discovery.mock();
   const mockAuth = mockServices.auth.mock();
+  const userCredentials = mockCredentials.user('user:default/jane');
 
   let service: KubernetesService;
 
   beforeEach(() => {
     jest.clearAllMocks();
     mockDiscovery.getBaseUrl.mockResolvedValue('http://kubernetes-backend');
-    mockAuth.getOwnServiceCredentials.mockResolvedValue({ $$type: '@backstage/BackstageCredentials', principal: { type: 'service', subject: 'test-service' } } as any);
     mockAuth.getPluginRequestToken.mockResolvedValue({ token: 'test-token' });
 
     service = new KubernetesService(mockLogger, mockDiscovery, mockAuth);
@@ -105,6 +106,7 @@ describe('KubernetesService', () => {
         'instance-123',
         'test-entity',
         'tests.kro.run',
+        userCredentials,
       );
 
       expect(result.resources).toHaveLength(1);
@@ -128,6 +130,7 @@ describe('KubernetesService', () => {
           'instance-123',
           'test-entity',
           'tests.kro.run',
+          userCredentials,
         )
       ).rejects.toThrow('Failed to fetch Kubernetes resources');
     });
@@ -156,6 +159,7 @@ describe('KubernetesService', () => {
         'default',
         'my-pod',
         'Pod',
+        userCredentials,
       );
 
       expect(result).toHaveLength(1);
@@ -170,7 +174,7 @@ describe('KubernetesService', () => {
       );
 
       await expect(
-        service.getEvents('test-cluster', 'default', 'my-pod', 'Pod')
+        service.getEvents('test-cluster', 'default', 'my-pod', 'Pod', userCredentials)
       ).rejects.toThrow();
     });
   });
@@ -227,6 +231,7 @@ describe('KubernetesService', () => {
         'rgd-123',
         'instance-123',
         'test-entity',
+        userCredentials,
       );
 
       expect(result.length).toBeGreaterThan(0);
@@ -257,6 +262,76 @@ describe('KubernetesService', () => {
       expect(getApiGroup('networking.k8s.io/v1')).toBe('networking.k8s.io');
       expect(getApiGroup('v1')).toBe('core');
       expect(getApiGroup(undefined)).toBe('Unknown');
+    });
+  });
+  describe('security', () => {
+    it('requests the proxy token on behalf of the calling user', async () => {
+      server.use(
+        http.get('http://kubernetes-backend/proxy/api/v1/namespaces/default/events', () =>
+          HttpResponse.json({ items: [] }),
+        ),
+      );
+
+      await service.getEvents('test-cluster', 'default', 'my-pod', 'Pod', userCredentials);
+
+      expect(mockAuth.getPluginRequestToken).toHaveBeenCalledWith({
+        onBehalfOf: userCredentials,
+        targetPluginId: 'kubernetes',
+      });
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+    });
+
+    it('encodes caller-controlled namespace values as a single path segment', async () => {
+      let requestedUrl: string | undefined;
+      server.use(
+        http.get('http://kubernetes-backend/proxy/*', ({ request }) => {
+          requestedUrl = request.url;
+          return HttpResponse.json({ items: [] });
+        }),
+      );
+
+      await service.getEvents('test-cluster', 'kube-system/secrets#', 'my-pod', 'Pod', userCredentials);
+
+      expect(requestedUrl).toContain(
+        '/proxy/api/v1/namespaces/kube-system%2Fsecrets%23/events?fieldSelector=',
+      );
+      expect(requestedUrl).not.toContain('/namespaces/kube-system/secrets');
+    });
+
+    it('rejects dot segments in caller-controlled values', async () => {
+      await expect(
+        service.getEvents('test-cluster', '..', 'my-pod', 'Pod', userCredentials),
+      ).rejects.toThrow(InputError);
+      await expect(
+        service.getResourceGraph('test-cluster', 'default', '..', 'rgd-1', 'i-1', 'x', userCredentials),
+      ).rejects.toThrow(InputError);
+      expect(mockAuth.getPluginRequestToken).not.toHaveBeenCalled();
+    });
+
+    it('encodes the RGD name in getResources', async () => {
+      let requestedUrl: string | undefined;
+      server.use(
+        http.get('http://kubernetes-backend/proxy/*', ({ request }) => {
+          requestedUrl = requestedUrl ?? request.url;
+          return new HttpResponse('Not Found', { status: 404 });
+        }),
+      );
+
+      await expect(
+        service.getResources(
+          'test-cluster',
+          'default',
+          '../../../api/v1/secrets',
+          'rgd-1',
+          'i-1',
+          'x',
+          'tests.kro.run',
+          userCredentials,
+        ),
+      ).rejects.toThrow();
+      expect(requestedUrl).toBe(
+        'http://kubernetes-backend/proxy/apis/kro.run/v1alpha1/resourcegraphdefinitions/..%2F..%2F..%2Fapi%2Fv1%2Fsecrets',
+      );
     });
   });
 });

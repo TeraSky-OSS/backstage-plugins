@@ -1,7 +1,8 @@
 import { registerMcpActions } from './actions';
-import { mockServices } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { InputError, NotAllowedError } from '@backstage/errors';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 
 describe('registerMcpActions', () => {
   const mockActionsRegistry = {
@@ -606,6 +607,91 @@ describe('registerMcpActions', () => {
       await expect(
         action.action({ input: {} })
       ).rejects.toThrow(InputError);
+    });
+  });
+  describe('permission enforcement with caller credentials', () => {
+    const userCredentials = mockCredentials.user('user:default/jane');
+    const permConfig = new ConfigReader({
+      spectrocloud: {
+        enablePermissions: true,
+        environments: [
+          {
+            name: 'test-instance',
+            url: 'http://spectrocloud.example.com',
+            tenant: 'test-tenant',
+            apiToken: 'test-token',
+          },
+        ],
+      },
+    });
+
+    const getAction = (name: string) => {
+      registerMcpActions(
+        mockActionsRegistry as any,
+        permConfig,
+        mockCatalogApi as any,
+        mockAuth,
+        mockPermissions,
+      );
+      return mockActionsRegistry.register.mock.calls.find(
+        (call: any[]) => call[0].name === name,
+      )?.[0];
+    };
+
+    it.each(allActionNames)(
+      '%s denies on DENY without touching the catalog or Palette',
+      async name => {
+        mockPermissions.authorize.mockResolvedValue([
+          { result: AuthorizeResult.DENY },
+        ]);
+        const action = getAction(name);
+
+        await expect(
+          action.action({
+            input: { clusterName: 'c', profileName: 'p', profileUid: 'p', projectUid: 'p', clusterGroupUid: 'g', virtualClusterUid: 'v', cloudType: 'aws', names: ['p'] },
+            credentials: userCredentials,
+          }),
+        ).rejects.toThrow(NotAllowedError);
+
+        expect(mockPermissions.authorize).toHaveBeenCalledWith(
+          expect.any(Array),
+          { credentials: userCredentials },
+        );
+        expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+        expect(mockCatalogApi.getEntities).not.toHaveBeenCalled();
+      },
+    );
+
+    it('authorizes with the caller credentials, not the plugin service credentials', async () => {
+      mockPermissions.authorize.mockResolvedValue([
+        { result: AuthorizeResult.ALLOW },
+      ]);
+      mockCatalogApi.getEntities.mockResolvedValue({ items: [] });
+      const action = getAction('get_spectrocloud_kubeconfig_for_cluster');
+
+      await expect(
+        action.action({ input: { clusterName: 'c' }, credentials: userCredentials }),
+      ).rejects.toThrow(InputError);
+
+      expect(mockPermissions.authorize).toHaveBeenCalledWith(
+        [{ permission: expect.objectContaining({ name: 'spectrocloud.cluster.download-kubeconfig' }) }],
+        { credentials: userCredentials },
+      );
+      expect(mockAuth.getOwnServiceCredentials).not.toHaveBeenCalled();
+      expect(mockAuth.getPluginRequestToken).toHaveBeenCalledWith({
+        onBehalfOf: userCredentials,
+        targetPluginId: 'catalog',
+      });
+    });
+
+    it('fails closed when the permission service errors', async () => {
+      mockPermissions.authorize.mockRejectedValue(new Error('unavailable'));
+      const action = getAction('get_spectrocloud_kubeconfig_for_cluster');
+
+      await expect(
+        action.action({ input: { clusterName: 'c' }, credentials: userCredentials }),
+      ).rejects.toThrow(NotAllowedError);
+      expect(mockCatalogApi.getEntities).not.toHaveBeenCalled();
     });
   });
 });

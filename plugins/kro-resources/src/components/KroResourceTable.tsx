@@ -454,6 +454,16 @@ const KroResourceTable = () => {
   // Supporting resources are now fetched as part of getResources
 
   // Utility functions
+  const getResourceType = (resource: KroResource): 'RGD' | 'Instance' | 'Resource' => {
+    if (resource.kind === 'ResourceGraphDefinition') {
+      return 'RGD';
+    }
+    if (resource.metadata?.labels?.['kro.run/resource-graph-definition-id']) {
+      return resource.metadata?.uid === getKroAnnotation(entity.metadata.annotations, annotationPrefix, 'kro-instance-uid') ? 'Instance' : 'Resource';
+    }
+    return 'Resource';
+  };
+
   const fetchEvents = async (resource: KroResource) => {
     setLoadingEvents(true);
     try {
@@ -462,6 +472,7 @@ const KroResourceTable = () => {
         namespace: resource.metadata?.namespace || 'default',
         resourceName: resource.metadata?.name || '',
         resourceKind: resource.kind || '',
+        resourceType: getResourceType(resource),
       });
       setEvents(resourceEvents);
     } catch (error) {
@@ -474,14 +485,7 @@ const KroResourceTable = () => {
   };
 
   const handleOpenDrawer = (resource: KroResource, tab: 'manifest' | 'events') => {
-    let resourceType: string;
-    if (resource.kind === 'ResourceGraphDefinition') {
-      resourceType = 'RGD';
-    } else if (resource.metadata?.labels?.['kro.run/resource-graph-definition-id']) {
-      resourceType = resource.metadata?.uid === getKroAnnotation(entity.metadata.annotations, annotationPrefix, 'kro-instance-uid') ? 'Instance' : 'Resource';
-    } else {
-      resourceType = 'Resource';
-    }
+    const resourceType = getResourceType(resource);
 
     // Check if we can show the requested tab
     if (tab === 'events') {

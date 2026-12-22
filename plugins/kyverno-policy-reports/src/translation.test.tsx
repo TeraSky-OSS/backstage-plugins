@@ -37,7 +37,10 @@ const translationApiWithOverrides = (overrides: Record<string, string>) => {
   });
 };
 
+// Permissions are enabled and usePermission is mocked to deny, so the card
+// renders its "no permission" message without calling the Kyverno API.
 const apis = [[kyvernoApiRef, {}]] as const;
+const config = { kyverno: { enablePermissions: true } };
 
 describe('kyvernoPolicyReportsTranslationRef', () => {
   it('is exported from the main entry point with the plugin id', () => {
@@ -48,7 +51,7 @@ describe('kyvernoPolicyReportsTranslationRef', () => {
   });
 
   it('renders the default English messages', async () => {
-    await renderInTestApp(<KyvernoOverviewCard />, { apis });
+    await renderInTestApp(<KyvernoOverviewCard />, { apis, config });
     expect(
       await screen.findByText('Kyverno Policy Overview'),
     ).toBeInTheDocument();
@@ -61,6 +64,7 @@ describe('kyvernoPolicyReportsTranslationRef', () => {
 
   it('lets a custom translation override a message', async () => {
     await renderInTestApp(<KyvernoOverviewCard />, {
+      config,
       apis: [
         ...apis,
         [

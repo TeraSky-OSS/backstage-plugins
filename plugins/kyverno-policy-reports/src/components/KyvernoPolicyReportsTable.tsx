@@ -111,13 +111,18 @@ const KyvernoPolicyReportsTable = () => {
   const isDark = useThemeMode() === 'dark';
   const config = useApi(coreApis.config);
   const enablePermissions = config.getOptionalBoolean('kyverno.enablePermissions') ?? false;
-  const canSeeReportsTemp = usePermission({ permission: showKyvernoReportsPermission }).allowed;
+  const { allowed: canSeeReportsTemp, loading: canSeeReportsLoading } = usePermission({ permission: showKyvernoReportsPermission });
   const canViewYamlTemp = usePermission({ permission: viewPolicyYAMLPermission }).allowed;
 
-  const canSeeReports = !enablePermissions ? canSeeReportsTemp : true;
-  const canViewYaml = !enablePermissions ? canViewYamlTemp : true;
+  const canSeeReports = enablePermissions ? canSeeReportsTemp : true;
+  // Wait for the permission decision before loading or showing a denial.
+  const permissionPending = enablePermissions && canSeeReportsLoading;
+  const canViewYaml = enablePermissions ? canViewYamlTemp : true;
 
   useEffect(() => {
+    if (permissionPending) {
+      return;
+    }
     if (!canSeeReports) {
       setLoading(false);
       return;
@@ -144,7 +149,7 @@ const KyvernoPolicyReportsTable = () => {
     };
 
     fetchPolicyReports();
-  }, [kyvernoApi, entity, canSeeReports]);
+  }, [kyvernoApi, entity, canSeeReports, permissionPending]);
 
   const handlePolicyClick = async (policyName: string, clusterName: string, namespace: string, source?: string) => {
     setDrawerOpen(true);
@@ -240,7 +245,7 @@ const KyvernoPolicyReportsTable = () => {
     </Box>
   );
 
-  if (!canSeeReports) {
+  if (!permissionPending && !canSeeReports) {
     return (
       <Box p="4">
         <Text variant="title-medium" style={{ display: 'block' }}>

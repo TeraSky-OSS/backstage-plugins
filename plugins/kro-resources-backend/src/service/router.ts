@@ -1,14 +1,19 @@
-import { LoggerService, PermissionsService, DiscoveryService, AuthService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  PermissionsService,
+  DiscoveryService,
+  AuthService,
+  HttpAuthService,
+} from '@backstage/backend-plugin-api';
+import { AuthorizeResult, BasicPermission } from '@backstage/plugin-permission-common';
 import express from 'express';
 import Router from 'express-promise-router';
 import { KubernetesService } from './KubernetesService';
+import { eventsPermissionFor, filterResourcesByPermission } from './permissionFilter';
 import {
   listInstancesPermission,
   listRGDsPermission,
   listResourcesPermission,
-  showEventsInstancesPermission,
-  showEventsRGDsPermission,
-  showEventsResourcesPermission,
   showResourceGraph,
 } from '@terasky/backstage-plugin-kro-common';
 
@@ -17,17 +22,35 @@ export interface RouterOptions {
   permissions: PermissionsService;
   discovery: DiscoveryService;
   auth: AuthService;
+  httpAuth: HttpAuthService;
 }
 
 export async function createRouter(
   options: RouterOptions,
 ): Promise<express.Router> {
-  const { logger, permissions, discovery, auth } = options;
+  const { logger, permissions, discovery, auth, httpAuth } = options;
   const kubernetesService = new KubernetesService(logger, discovery, auth);
 
   logger.info('Initializing Kro backend');
   const router = Router();
   router.use(express.json());
+
+  // Resolves the calling user's credentials and evaluates the given
+  // permissions for them. Returns one boolean per permission.
+  const authorizeRequest = async (
+    req: express.Request,
+    requiredPermissions: BasicPermission[],
+  ) => {
+    const credentials = await httpAuth.credentials(req);
+    const decisions = await permissions.authorize(
+      requiredPermissions.map(permission => ({ permission })),
+      { credentials },
+    );
+    return {
+      credentials,
+      allowed: decisions.map(d => d.result === AuthorizeResult.ALLOW),
+    };
+  };
 
   router.get('/health', (_, response) => {
     logger.info('PONG!');
@@ -48,6 +71,22 @@ export async function createRouter(
       return;
     }
 
+    // Authorize before any request is made to the cluster. The caller needs at
+    // least one of the list permissions; the result is then filtered so that
+    // only the parts covered by a granted permission are returned.
+    const {
+      credentials,
+      allowed: [canListInstances, canListRGDs, canListResources],
+    } = await authorizeRequest(req, [
+      listInstancesPermission,
+      listRGDsPermission,
+      listResourcesPermission,
+    ]);
+    if (!canListInstances && !canListRGDs && !canListResources) {
+      res.status(403).json({ error: 'Insufficient permissions' });
+      return;
+    }
+
     // If kind/group/version are provided, look up the RGD (for nested instances)
     let finalRgdName = rgdName as string;
     let finalCrdName = crdName as string;
@@ -57,6 +96,7 @@ export async function createRouter(
       try {
         // Fetch all RGDs and find the one matching this kind/group
         const rgdList = await kubernetesService.proxyKubernetesRequest(
+          credentials,
           clusterName as string,
           '/apis/kro.run/v1alpha1/resourcegraphdefinitions',
         );
@@ -91,19 +131,6 @@ export async function createRouter(
     }
 
     try {
-      const credentials = await auth.getOwnServiceCredentials();
-      // Check permissions
-      const [canListInstances, canListRGDs, canListResources] = await Promise.all([
-        permissions.authorize([{ permission: listInstancesPermission }], { credentials }),
-        permissions.authorize([{ permission: listRGDsPermission }], { credentials }),
-        permissions.authorize([{ permission: listResourcesPermission }], { credentials }),
-      ]);
-
-      if (!canListInstances[0].result && !canListRGDs[0].result && !canListResources[0].result) {
-        res.status(403).json({ error: 'Insufficient permissions' });
-        return;
-      }
-
       const result = await kubernetesService.getResources(
         clusterName as string,
         namespace as string,
@@ -112,9 +139,16 @@ export async function createRouter(
         instanceId as string,
         instanceName as string,
         finalCrdName,
+        credentials,
       );
 
-      res.json(result);
+      res.json(
+        filterResourcesByPermission(result, {
+          instances: canListInstances,
+          rgds: canListRGDs,
+          resources: canListResources,
+        }),
+      );
     } catch (error) {
       logger.error('Failed to fetch resources:', { error: error instanceof Error ? error.message : String(error) });
       res.status(500).json({ error: 'Failed to fetch resources' });
@@ -129,32 +163,29 @@ export async function createRouter(
       return;
     }
 
+    // The frontend sends the row type it shows (RGD, Instance or Resource),
+    // because an instance's kind alone does not identify it as an instance.
+    const permission = eventsPermissionFor(
+      resourceKind as string,
+      req.query.resourceType === 'Instance',
+    );
+
+    const {
+      credentials,
+      allowed: [canShowEvents],
+    } = await authorizeRequest(req, [permission]);
+    if (!canShowEvents) {
+      res.status(403).json({ error: 'Insufficient permissions' });
+      return;
+    }
+
     try {
-      const credentials = await auth.getOwnServiceCredentials();
-      // Check permissions based on resource kind
-      let permission;
-      switch (resourceKind) {
-        case 'ResourceGraphDefinition':
-          permission = showEventsRGDsPermission;
-          break;
-        case 'Application':
-          permission = showEventsInstancesPermission;
-          break;
-        default:
-          permission = showEventsResourcesPermission;
-      }
-
-      const authorized = await permissions.authorize([{ permission }], { credentials });
-      if (!authorized[0].result) {
-        res.status(403).json({ error: 'Insufficient permissions' });
-        return;
-      }
-
       const events = await kubernetesService.getEvents(
         clusterName as string,
         namespace as string,
         resourceName as string,
         resourceKind as string,
+        credentials,
       );
 
       res.json({ events });
@@ -172,15 +203,16 @@ export async function createRouter(
       return;
     }
 
-    try {
-      const credentials = await auth.getOwnServiceCredentials();
-      // Check permissions
-      const authorized = await permissions.authorize([{ permission: showResourceGraph }], { credentials });
-      if (!authorized[0].result) {
-        res.status(403).json({ error: 'Insufficient permissions' });
-        return;
-      }
+    const {
+      credentials,
+      allowed: [canShowGraph],
+    } = await authorizeRequest(req, [showResourceGraph]);
+    if (!canShowGraph) {
+      res.status(403).json({ error: 'Insufficient permissions' });
+      return;
+    }
 
+    try {
       const resources = await kubernetesService.getResourceGraph(
         clusterName as string,
         namespace as string,
@@ -188,6 +220,7 @@ export async function createRouter(
         rgdId as string,
         instanceId as string,
         instanceName as string,
+        credentials,
       );
 
       res.json({ resources });

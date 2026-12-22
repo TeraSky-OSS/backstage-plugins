@@ -14,6 +14,9 @@ kyverno:
   enablePermissions: true # Whether to enable permission checks for the kyverno plugin.
 ```
 
+!!! important "Permissions are checked for the signed-in user"
+    The backend checks the kyverno.* permissions for the user who makes the request, and it reads from Kubernetes through the core Kubernetes backend on that user's behalf. When the permission framework is enabled, users therefore also need the `kubernetes.proxy` permission from the Kubernetes plugin, as in the CSV example below.
+
 ## Using the Community RBAC Plugin
 You can use the RBAC plugins from the backstage community and create roles via the UI or via a CSV file.
 ### Example via CSV and config
